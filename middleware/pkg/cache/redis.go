@@ -6,7 +6,7 @@ import (
     "time"
 
     "github.com/go-redis/redis/v8"
-    "github.com/Sankutto/san-rats/middleware/internal/config"
+    "sanrats-middleware/internal/config"
 )
 
 type RedisClient struct {

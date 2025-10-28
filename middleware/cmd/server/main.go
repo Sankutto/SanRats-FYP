@@ -10,12 +10,12 @@ import (
     "syscall"
     "time"
 
-    "github.com/Sankutto/san-rats/middleware/internal/config"
-    "github.com/Sankutto/san-rats/middleware/internal/gateway"
-    "github.com/Sankutto/san-rats/middleware/internal/observability"
-    "github.com/Sankutto/san-rats/middleware/pkg/cache"
-    "github.com/Sankutto/san-rats/middleware/pkg/database"
-    "github.com/Sankutto/san-rats/middleware/pkg/logger"
+    "sanrats-middleware/internal/config"
+    "sanrats-middleware/internal/gateway"
+    "sanrats-middleware/internal/observability"
+    "sanrats-middleware/pkg/cache"
+    "sanrats-middleware/pkg/database"
+    "sanrats-middleware/pkg/logger"
 )
 
 func main() {

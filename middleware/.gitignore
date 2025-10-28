@@ -1,0 +1,116 @@
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+bin/
+dist/
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool
+*.out
+coverage.txt
+coverage.html
+
+# Dependency directories
+vendor/
+
+# Go workspace file
+go.work
+
+# Build output
+/tmp/
+*.tmp
+
+# IDE - GoLand / IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# IDE - VS Code
+.vscode/
+*.code-workspace
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# Environment variables
+.env
+.env.*
+!.env.example
+*.env.local
+
+# Logs
+*.log
+logs/
+log/
+
+# Air (live reload) temp files
+tmp/
+.air/
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# Backup files
+*.bak
+*.swp
+*~
+
+# Configuration files with sensitive data
+config.local.yaml
+config.local.yml
+secrets.yaml
+secrets.yml
+
+# Test cache
+.cache/
+
+# Docker
+docker-compose.override.yml
+
+# Profiling
+*.prof
+*.pprof
+cpu.prof
+mem.prof
+trace.out
+
+# Debugging
+debug
+__debug_bin
+
+# Certificates and keys
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+
+# Mock files (if using mockgen)
+**/mocks/
+
+# Documentation builds
+docs/_build/
+
+# Terraform (if used for infrastructure)
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl

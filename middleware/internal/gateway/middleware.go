@@ -5,7 +5,7 @@ import (
 
     "github.com/gin-gonic/gin"
     "github.com/google/uuid"
-    "github.com/Sankutto/san-rats/middleware/pkg/logger"
+    "sanrats-middleware/pkg/logger"
 )
 
 func LoggerMiddleware() gin.HandlerFunc {

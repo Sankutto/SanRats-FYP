@@ -2,8 +2,8 @@ package gateway
 
 import (
     "github.com/gin-gonic/gin"
-    "github.com/Sankutto/san-rats/middleware/internal/config"
-    "github.com/Sankutto/san-rats/middleware/pkg/cache"
+    "sanrats-middleware/internal/config"
+    "sanrats-middleware/pkg/cache"
     "gorm.io/gorm"
 )
 
