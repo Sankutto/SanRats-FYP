@@ -1,0 +1,153 @@
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { TenantProvider } from './contexts/TenantContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { MainLayout } from './components/Layout';
+import Dashboard from './pages/Dashboard';
+import Employees from './pages/Employees';
+import Leave from './pages/Leave';
+import Attendance from './pages/Attendance';
+import Payroll from './pages/Payroll';
+
+// Protected Route Component
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin w-12 h-12 border-4 border-primary-600 border-t-transparent rounded-full mx-auto"></div>
+          <p className="mt-4 text-gray-600">Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return isAuthenticated ? <>{children}</> : <Navigate to="/login" replace />;
+};
+
+// Simple Login Page (for demonstration)
+const LoginPage: React.FC = () => {
+  const { login } = useAuth();
+  const [loading, setLoading] = React.useState(false);
+  const [tenantId, setTenantId] = React.useState<'tenant-a' | 'tenant-b' | 'tenant-c'>('tenant-a');
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await login({
+        email: 'admin@example.com',
+        password: 'password',
+        tenantId,
+      });
+    } catch (error) {
+      console.error('Login failed:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
+      <div className="max-w-md w-full bg-white rounded-lg shadow-lg p-8">
+        <div className="text-center mb-8">
+          <div className="w-16 h-16 bg-primary-600 rounded-lg flex items-center justify-center text-white text-2xl font-bold mx-auto mb-4">
+            S
+          </div>
+          <h1 className="text-3xl font-bold text-gray-900">SanRats HRM</h1>
+          <p className="text-gray-600 mt-2">Multi-tenant HR Management System</p>
+        </div>
+
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Select Tenant</label>
+            <select
+              value={tenantId}
+              onChange={(e) => setTenantId(e.target.value as any)}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="tenant-a">Tech Company</option>
+              <option value="tenant-b">Healthcare</option>
+              <option value="tenant-c">Manufacturing</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+            <input
+              type="email"
+              defaultValue="admin@example.com"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+              disabled
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+            <input
+              type="password"
+              defaultValue="password"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+              disabled
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-primary-600 text-white py-2 rounded-lg hover:bg-primary-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+          >
+            {loading ? (
+              <>
+                <div className="animate-spin w-5 h-5 border-2 border-white border-t-transparent rounded-full mr-2"></div>
+                Signing in...
+              </>
+            ) : (
+              'Sign In'
+            )}
+          </button>
+        </form>
+
+        <div className="mt-6 p-4 bg-primary-50 border border-primary-200 rounded-lg">
+          <p className="text-xs text-primary-800">
+            <strong>Demo Mode:</strong> Click "Sign In" to login with mock authentication. Select different tenants to see tenant-specific features.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// App Component
+const App: React.FC = () => {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <TenantProvider>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/*"
+              element={
+                <ProtectedRoute>
+                  <MainLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route index element={<Dashboard />} />
+              <Route path="employees" element={<Employees />} />
+              <Route path="leave" element={<Leave />} />
+              <Route path="attendance" element={<Attendance />} />
+              <Route path="payroll" element={<Payroll />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </TenantProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  );
+};
+
+export default App;

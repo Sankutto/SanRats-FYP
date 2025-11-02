@@ -1,30 +1,23 @@
 {
-  "name": "sanrats",
+  "name": "sanrats-hrm",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
-  "type": "module",
+  "description": "Multi-tenant HR ERP System with Micro-Frontend Architecture",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "eslint .",
-    "preview": "vite preview"
-  },
-  "dependencies": {
-    "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "dev": "concurrently \"npm:dev:*\"",
+    "dev:shell": "cd packages/shell && npm run dev",
+    "dev:tech-onboarding": "cd packages/remote-tech-onboarding && npm run dev",
+    "dev:healthcare-license": "cd packages/remote-healthcare-license && npm run dev",
+    "dev:tech-commission": "cd packages/remote-tech-commission && npm run dev",
+    "dev:manufacturing-leave": "cd packages/remote-manufacturing-leave && npm run dev",
+    "dev:tech-project-approval": "cd packages/remote-tech-project-approval && npm run dev",
+    "build": "npm run build --prefix packages/shell && npm run build --prefix packages/remote-tech-onboarding && npm run build --prefix packages/remote-healthcare-license && npm run build --prefix packages/remote-tech-commission && npm run build --prefix packages/remote-manufacturing-leave && npm run build --prefix packages/remote-tech-project-approval",
+    "clean": "rm -rf packages/*/node_modules packages/*/dist node_modules"
   },
   "devDependencies": {
-    "@eslint/js": "^9.36.0",
-    "@types/node": "^24.6.0",
-    "@types/react": "^19.1.16",
-    "@types/react-dom": "^19.1.9",
-    "@vitejs/plugin-react": "^5.0.4",
-    "eslint": "^9.36.0",
-    "eslint-plugin-react-hooks": "^5.2.0",
-    "eslint-plugin-react-refresh": "^0.4.22",
-    "globals": "^16.4.0",
-    "typescript": "~5.9.3",
-    "typescript-eslint": "^8.45.0",
-    "vite": "^7.1.7"
+    "concurrently": "^8.2.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
