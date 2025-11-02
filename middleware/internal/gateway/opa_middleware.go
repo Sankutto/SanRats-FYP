@@ -5,9 +5,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"sanrats-middleware/pkg/logger"
 	"sanrats-middleware/pkg/opa"
+
+	"github.com/gin-gonic/gin"
 )
 
 // OPAMiddleware creates middleware for OPA policy enforcement

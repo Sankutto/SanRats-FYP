@@ -5,8 +5,9 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/open-policy-agent/opa/v1/sdk"
 	"sanrats-middleware/pkg/logger"
+
+	"github.com/open-policy-agent/opa/v1/sdk"
 )
 
 // PolicyEngine wraps OPA SDK for policy evaluation
