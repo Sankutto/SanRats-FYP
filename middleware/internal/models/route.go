@@ -1,28 +1,47 @@
 package models
 
 import (
-    "time"
+	"time"
 
-    "github.com/google/uuid"
-    "gorm.io/gorm"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
-// Route defines API routing configuration
+// Route represents an API route configuration
 type Route struct {
-    ID               uuid.UUID      `gorm:"type:uuid;primary_key;default:gen_random_uuid()" json:"id"`
-    TenantID         uuid.UUID      `gorm:"type:uuid;index" json:"tenant_id"`
-    Path             string         `gorm:"type:varchar(500);not null" json:"path"`
-    Method           string         `gorm:"type:varchar(10);not null" json:"method"` // GET, POST, PUT, DELETE, ANY
-    Backend          string         `gorm:"type:varchar(500);not null" json:"backend"`
-    StripPrefix      bool           `gorm:"default:false" json:"strip_prefix"`
-    Priority         int            `gorm:"default:0" json:"priority"`
-    Timeout          int            `gorm:"default:30" json:"timeout"` // seconds
-    RateLimitEnabled bool           `gorm:"default:false" json:"rate_limit_enabled"`
-    IsActive         bool           `gorm:"default:true" json:"is_active"`
-    Metadata         map[string]interface{} `gorm:"type:jsonb" json:"metadata"`
-    CreatedAt        time.Time      `json:"created_at"`
-    UpdatedAt        time.Time      `json:"updated_at"`
-    DeletedAt        gorm.DeletedAt `gorm:"index" json:"-"`
+	ID          string    `json:"id" gorm:"primaryKey"`
+	Path        string    `json:"path" gorm:"not null;index"`       // e.g., /api/users
+	Method      string    `json:"method" gorm:"not null;index"`     // GET, POST, etc.
+	StripPrefix bool      `json:"strip_prefix" gorm:"default:false"` // Strip /api prefix
+	
+	// Load balancing
+	Strategy string `json:"strategy" gorm:"default:round-robin"` // round-robin, least-connections, weighted
+	
+	// Backends
+	Backends []Backend `json:"backends" gorm:"foreignKey:RouteID"`
+	
+	// Retry configuration
+	MaxRetries      int `json:"max_retries" gorm:"default:3"`
+	RetryTimeout    int `json:"retry_timeout" gorm:"default:1"` // seconds
+	
+	// Timeout configuration
+	RequestTimeout  int `json:"request_timeout" gorm:"default:30"`  // seconds
+	ResponseTimeout int `json:"response_timeout" gorm:"default:30"` // seconds
+	
+	// Circuit breaker
+	CircuitBreakerEnabled   bool `json:"circuit_breaker_enabled" gorm:"default:true"`
+	CircuitBreakerThreshold int  `json:"circuit_breaker_threshold" gorm:"default:5"`
+	CircuitBreakerTimeout   int  `json:"circuit_breaker_timeout" gorm:"default:60"` // seconds
+	
+	// Rate limiting
+	RateLimitEnabled bool `json:"rate_limit_enabled" gorm:"default:false"`
+	RateLimitRPS     int  `json:"rate_limit_rps" gorm:"default:100"`
+	
+	// Metadata
+	IsActive  bool      `json:"is_active" gorm:"default:true"`
+	TenantID  string    `json:"tenant_id" gorm:"index"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 func (Route) TableName() string {

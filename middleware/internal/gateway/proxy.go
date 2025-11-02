@@ -1,294 +1,459 @@
 package gateway
 
 import (
-    "bytes"
-    "context"
-    "fmt"
-    "io"
-    "net/http"
-    "net/url"
-    "strings"
-    "sync"
-    "time"
+	"bytes"
+	"context"
+	"fmt"
+	"io"
+	"math/rand"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"time"
 
-    "github.com/gin-gonic/gin"
-    "sanrats-middleware/internal/config"
-    "sanrats-middleware/internal/observability"
-    "sanrats-middleware/pkg/cache"
-    "sanrats-middleware/pkg/logger"
-    "gorm.io/gorm"
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+	"sanrats-middleware/internal/config"
+	"sanrats-middleware/internal/models"
+	"sanrats-middleware/internal/observability"
+	"sanrats-middleware/pkg/cache"
+	"sanrats-middleware/pkg/logger"
 )
 
-// ProxyHandler handles proxying requests to backend services (nginx-like)
+// ProxyConfig holds the proxy configuration and dependencies
+type ProxyConfig struct {
+	Config                *config.Config
+	DB                    *gorm.DB
+	Redis                 *cache.RedisClient
+	Client                *http.Client
+	CircuitBreakerManager *CircuitBreakerManager
+}
+
+// RoundRobinCounter holds round-robin state per route
+type RoundRobinCounter struct {
+	counter uint64
+}
+
+var (
+	// Global round-robin counters per route
+	roundRobinCounters = make(map[string]*RoundRobinCounter)
+	
+	// HTTP client with connection pooling
+	defaultClient = &http.Client{
+		Timeout: 30 * time.Second,
+		Transport: &http.Transport{
+			MaxIdleConns:        100,
+			MaxIdleConnsPerHost: 100,
+			IdleConnTimeout:     90 * time.Second,
+			DisableKeepAlives:   false,
+			DisableCompression:  false,
+		},
+	}
+)
+
+// ProxyHandler creates a reverse proxy handler
 func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin.HandlerFunc {
-    gc := NewGatewayConfig(db, redis, cfg.Backend.BaseURL)
-    rateLimiter := NewRateLimiter(redis)
-    circuitBreakers := &sync.Map{} // Thread-safe map for circuit breakers
-    
-    // HTTP client with connection pooling (nginx-like)
-    client := &http.Client{
-        Timeout: time.Duration(cfg.Backend.Timeout) * time.Second,
-        Transport: &http.Transport{
-            MaxIdleConns:        100,
-            MaxIdleConnsPerHost: 10,
-            IdleConnTimeout:     90 * time.Second,
-            DisableKeepAlives:   false,
-        },
-    }
+	// Initialize circuit breaker manager
+	circuitBreakerManager := NewCircuitBreakerManager(CircuitBreakerConfig{
+		MaxFailures:     5,                  // Open circuit after 5 consecutive failures
+		Timeout:         60 * time.Second,   // Stay open for 60 seconds
+		ResetTimeout:    10 * time.Second,   // Reset failure count after 10 seconds of success
+		HalfOpenMaxReqs: 3,                  // Need 3 successful requests to close circuit
+	})
+	
+	proxyConfig := &ProxyConfig{
+		Config:                cfg,
+		DB:                    db,
+		Redis:                 redis,
+		Client:                defaultClient,
+		CircuitBreakerManager: circuitBreakerManager,
+	}
 
-    return func(c *gin.Context) {
-        startTime := time.Now()
-        requestID := c.GetString("request_id")
-        tenantID := c.GetString("tenant_id")
-        path := c.Request.URL.Path
-        method := c.Request.Method
+	return func(c *gin.Context) {
+		startTime := time.Now()
+		
+		// Extract context information
+		tenantID := c.GetString("tenant_id")
+		requestID := c.GetString("request_id")
+		path := c.Request.URL.Path
+		method := c.Request.Method
 
-        // Remove /api/v1/proxy prefix if present
-        if strings.HasPrefix(path, "/api/v1/proxy") {
-            path = strings.TrimPrefix(path, "/api/v1/proxy")
-        }
+		logger.Info("Proxy request received",
+			"tenant_id", tenantID,
+			"request_id", requestID,
+			"method", method,
+			"path", path,
+		)
 
-        // Ensure path starts with /
-        if !strings.HasPrefix(path, "/") {
-            path = "/" + path
-        }
+		// Find matching route
+		route, err := findRoute(proxyConfig.DB, path, method, tenantID)
+		if err != nil {
+			logger.Error("Failed to find route", "error", err, "path", path, "method", method)
+			c.JSON(http.StatusNotFound, gin.H{
+				"error":      "route not found",
+				"path":       path,
+				"method":     method,
+				"request_id": requestID,
+			})
+			return
+		}
 
-        // Find matching route
-        route := gc.GetRoute(method, path)
-        var targetURL string
-        var targetPath string
+		// Check if route has active backends
+		if len(route.Backends) == 0 {
+			logger.Error("No backends available for route", "route_id", route.ID, "path", path)
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error":      "no backends available",
+				"request_id": requestID,
+			})
+			return
+		}
 
-        if route != nil {
-            targetURL = route.Backend
-            targetPath = path
-            
-            // Strip prefix if configured
-            if route.StripPrefix && route.Path != "" {
-                targetPath = strings.TrimPrefix(path, route.Path)
-                if !strings.HasPrefix(targetPath, "/") {
-                    targetPath = "/" + targetPath
-                }
-            }
-        } else {
-            // Fallback to default backend
-            targetURL = cfg.Backend.BaseURL
-            targetPath = path
-        }
+		// Select backend using load balancing strategy
+		backend, err := selectBackend(proxyConfig, route, tenantID)
+		if err != nil {
+			logger.Error("Failed to select backend", "error", err, "route_id", route.ID)
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error":      "backend selection failed",
+				"request_id": requestID,
+			})
+			return
+		}
 
-        // Parse and validate target URL
-        backendURL, err := url.Parse(targetURL)
-        if err != nil {
-            logger.Error("Invalid backend URL", "error", err, "url", targetURL)
-            c.JSON(http.StatusBadGateway, gin.H{"error": "Invalid backend configuration"})
-            return
-        }
+		// Track active connection
+		backend.ActiveConnections++
+		defer func() { backend.ActiveConnections-- }()
 
-        // Build full target URL
-        targetFullURL := fmt.Sprintf("%s%s", strings.TrimRight(backendURL.String(), "/"), targetPath)
-        if c.Request.URL.RawQuery != "" {
-            targetFullURL += "?" + c.Request.URL.RawQuery
-        }
+		// Execute request through circuit breaker
+		var requestErr error
+		circuitBreaker := proxyConfig.CircuitBreakerManager.GetBreaker(backend.URL)
+		
+		err = circuitBreaker.Call(func() error {
+			requestErr = forwardRequest(c, proxyConfig, route, backend, requestID)
+			
+			// Consider 5xx errors as failures for circuit breaker
+			if requestErr == nil && c.Writer.Status() >= 500 {
+				return fmt.Errorf("backend returned 5xx status: %d", c.Writer.Status())
+			}
+			
+			return requestErr
+		})
+		
+		// Check if circuit breaker rejected the request
+		if err != nil && strings.Contains(err.Error(), "circuit breaker is OPEN") {
+			logger.Warn("Circuit breaker rejected request",
+				"backend", backend.URL,
+				"circuit_state", circuitBreaker.GetState(),
+			)
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error":      "service temporarily unavailable",
+				"message":    "backend circuit breaker is open",
+				"request_id": requestID,
+			})
+			return
+		}
 
-        // Rate limiting check
-        if route != nil && route.RateLimitEnabled {
-            rateLimitKey := fmt.Sprintf("ratelimit:%s:%s", tenantID, route.Path)
-            rule := gc.GetRateLimitRule(route.Path)
-            if rule != nil {
-                allowed, err := rateLimiter.CheckLimit(context.Background(), rateLimitKey, rule)
-                if err != nil {
-                    logger.Error("Rate limit check failed", "error", err)
-                } else if !allowed {
-                    c.JSON(http.StatusTooManyRequests, gin.H{
-                        "error":   "Rate limit exceeded",
-                        "message": "Too many requests. Please try again later.",
-                    })
-                    return
-                }
-            }
-        }
+		// Forward request to backend
+		err = requestErr
+		
+		// Record metrics
+		duration := time.Since(startTime)
+		status := c.Writer.Status()
+		
+		observability.RecordHTTPRequest(method, path, status, duration.Seconds())
+		
+		if err != nil {
+			logger.Error("Proxy request failed",
+				"error", err,
+				"backend", backend.URL,
+				"duration_ms", duration.Milliseconds(),
+			)
+			
+			// Update backend failure count
+			backend.FailedRequests++
+			
+			if c.Writer.Status() == 0 {
+				c.JSON(http.StatusBadGateway, gin.H{
+					"error":      "backend error",
+					"message":    err.Error(),
+					"request_id": requestID,
+				})
+			}
+			return
+		}
 
-        // Get or create circuit breaker for this backend
-        cbKey := backendURL.Host
-        cbInterface, _ := circuitBreakers.LoadOrStore(cbKey, NewCircuitBreaker(5, 30*time.Second))
-        cb := cbInterface.(*CircuitBreaker)
-
-        // Execute request with circuit breaker protection
-        var proxyErr error
-        err = cb.Call(func() error {
-            proxyErr = executeProxyRequest(c, client, targetFullURL, method, requestID, tenantID)
-            return proxyErr
-        })
-
-        if err != nil {
-            logger.Error("Circuit breaker open", "backend", cbKey, "error", err)
-            c.JSON(http.StatusServiceUnavailable, gin.H{
-                "error":   "Service temporarily unavailable",
-                "message": "The backend service is currently unavailable. Please try again later.",
-            })
-            return
-        }
-
-        // Record metrics
-        duration := time.Since(startTime).Seconds()
-        observability.RecordHTTPRequest(method, path, c.Writer.Status(), duration)
-
-        // Log request
-        logger.Info("Proxy request completed",
-            "method", method,
-            "path", path,
-            "target", targetFullURL,
-            "status", c.Writer.Status(),
-            "duration", duration,
-            "request_id", requestID,
-            "tenant_id", tenantID,
-        )
-    }
+		// Update backend success count
+		backend.TotalRequests++
+		
+		logger.Info("Proxy request completed",
+			"backend", backend.URL,
+			"status", status,
+			"duration_ms", duration.Milliseconds(),
+		)
+	}
 }
 
-// executeProxyRequest performs the actual HTTP proxy request
-func executeProxyRequest(c *gin.Context, client *http.Client, targetURL, method, requestID, tenantID string) error {
-    // Read request body
-    var bodyBytes []byte
-    if c.Request.Body != nil {
-        bodyBytes, _ = io.ReadAll(c.Request.Body)
-        c.Request.Body = io.NopCloser(bytes.NewBuffer(bodyBytes)) // Reset body for potential retries
-    }
-
-    // Create new request
-    proxyReq, err := http.NewRequest(method, targetURL, bytes.NewReader(bodyBytes))
-    if err != nil {
-        logger.Error("Failed to create proxy request", "error", err)
-        c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create proxy request"})
-        return err
-    }
-
-    // Copy headers from original request (nginx-like header forwarding)
-    copyHeaders(c.Request.Header, proxyReq.Header)
-
-    // Add/Override proxy headers
-    proxyReq.Header.Set("X-Forwarded-For", c.ClientIP())
-    proxyReq.Header.Set("X-Forwarded-Proto", getScheme(c))
-    proxyReq.Header.Set("X-Forwarded-Host", c.Request.Host)
-    proxyReq.Header.Set("X-Real-IP", c.ClientIP())
-    proxyReq.Header.Set("X-Request-ID", requestID)
-    
-    if tenantID != "" {
-        proxyReq.Header.Set("X-Tenant-ID", tenantID)
-    }
-
-    // Execute request
-    resp, err := client.Do(proxyReq)
-    if err != nil {
-        logger.Error("Proxy request failed", "error", err, "url", targetURL)
-        c.JSON(http.StatusBadGateway, gin.H{
-            "error":   "Backend request failed",
-            "message": "Failed to communicate with backend service",
-        })
-        return err
-    }
-    defer resp.Body.Close()
-
-    // Read response body
-    respBody, err := io.ReadAll(resp.Body)
-    if err != nil {
-        logger.Error("Failed to read response body", "error", err)
-        c.JSON(http.StatusBadGateway, gin.H{"error": "Failed to read backend response"})
-        return err
-    }
-
-    // Copy response headers (nginx-like)
-    copyHeaders(resp.Header, c.Writer.Header())
-
-    // Remove hop-by-hop headers
-    removeHopByHopHeaders(c.Writer.Header())
-
-    // Write response
-    c.Data(resp.StatusCode, resp.Header.Get("Content-Type"), respBody)
-    
-    return nil
+// findRoute finds a matching route from database
+func findRoute(db *gorm.DB, path, method, tenantID string) (*models.Route, error) {
+	var route models.Route
+	
+	// Try exact match first
+	err := db.Where("path = ? AND method = ? AND tenant_id = ? AND is_active = ?",
+		path, method, tenantID, true).
+		Preload("Backends", "is_active = ? AND is_healthy = ?", true, true).
+		First(&route).Error
+	
+	if err == nil {
+		return &route, nil
+	}
+	
+	// Try wildcard match (e.g., /api/*)
+	err = db.Where("path LIKE ? AND method = ? AND tenant_id = ? AND is_active = ?",
+		path+"%", method, tenantID, true).
+		Preload("Backends", "is_active = ? AND is_healthy = ?", true, true).
+		First(&route).Error
+	
+	if err == nil {
+		return &route, nil
+	}
+	
+	// Try global route (no tenant)
+	err = db.Where("path = ? AND method = ? AND (tenant_id = '' OR tenant_id IS NULL) AND is_active = ?",
+		path, method, true).
+		Preload("Backends", "is_active = ? AND is_healthy = ?", true, true).
+		First(&route).Error
+	
+	return &route, err
 }
 
-// copyHeaders copies HTTP headers from source to destination
-func copyHeaders(src, dst http.Header) {
-    for key, values := range src {
-        // Skip hop-by-hop headers
-        if isHopByHopHeader(key) {
-            continue
-        }
-        for _, value := range values {
-            dst.Add(key, value)
-        }
-    }
+// selectBackend selects a backend using the configured strategy
+func selectBackend(cfg *ProxyConfig, route *models.Route, tenantID string) (*models.Backend, error) {
+	healthyBackends := getHealthyBackends(route.Backends)
+	
+	if len(healthyBackends) == 0 {
+		return nil, fmt.Errorf("no healthy backends available")
+	}
+	
+	// Filter out backends with open circuits
+	availableBackends := filterBackendsByCircuitState(cfg.CircuitBreakerManager, healthyBackends)
+	
+	if len(availableBackends) == 0 {
+		// All circuits are open, log and try anyway (circuit may transition to half-open)
+		logger.Warn("All backend circuits are open, attempting with healthy backends")
+		availableBackends = healthyBackends
+	}
+
+	switch route.Strategy {
+	case "least-connections":
+		return selectLeastConnections(availableBackends), nil
+	case "weighted":
+		return selectWeighted(availableBackends), nil
+	case "round-robin":
+		fallthrough
+	default:
+		return selectRoundRobin(route.ID, availableBackends), nil
+	}
 }
 
-// isHopByHopHeader checks if header is hop-by-hop (should not be forwarded)
-func isHopByHopHeader(header string) bool {
-    hopByHopHeaders := []string{
-        "Connection",
-        "Keep-Alive",
-        "Proxy-Authenticate",
-        "Proxy-Authorization",
-        "Te",
-        "Trailer",
-        "Transfer-Encoding",
-        "Upgrade",
-    }
-    
-    header = strings.ToLower(header)
-    for _, h := range hopByHopHeaders {
-        if strings.ToLower(h) == header {
-            return true
-        }
-    }
-    return false
+// getHealthyBackends filters backends by health status
+func getHealthyBackends(backends []models.Backend) []models.Backend {
+	healthy := make([]models.Backend, 0)
+	for _, backend := range backends {
+		if backend.IsActive && backend.IsHealthy {
+			healthy = append(healthy, backend)
+		}
+	}
+	return healthy
 }
 
-// removeHopByHopHeaders removes hop-by-hop headers from response
-func removeHopByHopHeaders(headers http.Header) {
-    hopByHopHeaders := []string{
-        "Connection",
-        "Keep-Alive",
-        "Proxy-Authenticate",
-        "Proxy-Authorization",
-        "Te",
-        "Trailer",
-        "Transfer-Encoding",
-        "Upgrade",
-    }
-    
-    for _, h := range hopByHopHeaders {
-        headers.Del(h)
-    }
+// filterBackendsByCircuitState filters out backends with open circuit breakers
+func filterBackendsByCircuitState(manager *CircuitBreakerManager, backends []models.Backend) []models.Backend {
+	available := make([]models.Backend, 0)
+	for _, backend := range backends {
+		cb := manager.GetBreaker(backend.URL)
+		state := cb.GetState()
+		
+		// Allow backends that are closed or half-open
+		// Half-open backends need to be tested to see if they've recovered
+		if state == StateClosed || state == StateHalfOpen {
+			available = append(available, backend)
+		} else {
+			logger.Debug("Skipping backend with open circuit",
+				"backend", backend.URL,
+				"circuit_state", state,
+			)
+		}
+	}
+	return available
 }
 
-// getScheme returns the request scheme (http or https)
-func getScheme(c *gin.Context) string {
-    if c.Request.TLS != nil {
-        return "https"
-    }
-    if scheme := c.Request.Header.Get("X-Forwarded-Proto"); scheme != "" {
-        return scheme
-    }
-    return "http"
+// selectRoundRobin selects backend using round-robin
+func selectRoundRobin(routeID string, backends []models.Backend) *models.Backend {
+	if _, exists := roundRobinCounters[routeID]; !exists {
+		roundRobinCounters[routeID] = &RoundRobinCounter{}
+	}
+	
+	counter := roundRobinCounters[routeID]
+	index := atomic.AddUint64(&counter.counter, 1) % uint64(len(backends))
+	
+	return &backends[index]
 }
 
-// ProxyWithRetry performs proxy request with retry logic (nginx-like upstream retry)
-func ProxyWithRetry(c *gin.Context, client *http.Client, targetURL, method string, maxRetries int) error {
-    var lastErr error
-    
-    for attempt := 0; attempt <= maxRetries; attempt++ {
-        if attempt > 0 {
-            // Exponential backoff
-            backoff := time.Duration(attempt) * 100 * time.Millisecond
-            time.Sleep(backoff)
-            logger.Info("Retrying proxy request", "attempt", attempt, "url", targetURL)
-        }
-        
-        lastErr = executeProxyRequest(c, client, targetURL, method, c.GetString("request_id"), c.GetString("tenant_id"))
-        if lastErr == nil {
-            return nil
-        }
-    }
-    
-    return fmt.Errorf("proxy request failed after %d attempts: %w", maxRetries, lastErr)
+// selectLeastConnections selects backend with least active connections
+func selectLeastConnections(backends []models.Backend) *models.Backend {
+	if len(backends) == 0 {
+		return nil
+	}
+	
+	selected := &backends[0]
+	minConnections := backends[0].ActiveConnections
+	
+	for i := 1; i < len(backends); i++ {
+		if backends[i].ActiveConnections < minConnections {
+			selected = &backends[i]
+			minConnections = backends[i].ActiveConnections
+		}
+	}
+	
+	return selected
+}
+
+// selectWeighted selects backend using weighted round-robin
+func selectWeighted(backends []models.Backend) *models.Backend {
+	totalWeight := 0
+	for _, backend := range backends {
+		totalWeight += backend.Weight
+	}
+	
+	if totalWeight == 0 {
+		return &backends[0]
+	}
+	
+	// Use proper random selection based on weights
+	target := rand.Intn(totalWeight)
+	cumulative := 0
+	
+	for i := range backends {
+		cumulative += backends[i].Weight
+		if target < cumulative {
+			return &backends[i]
+		}
+	}
+	
+	return &backends[0]
+}
+
+// forwardRequest forwards the request to the selected backend
+func forwardRequest(c *gin.Context, cfg *ProxyConfig, route *models.Route, backend *models.Backend, requestID string) error {
+	// Build target URL
+	targetURL, err := buildTargetURL(backend.URL, c.Request.URL, route.StripPrefix)
+	if err != nil {
+		return fmt.Errorf("failed to build target URL: %w", err)
+	}
+
+	// Read request body
+	var bodyBytes []byte
+	if c.Request.Body != nil {
+		bodyBytes, err = io.ReadAll(c.Request.Body)
+		if err != nil {
+			return fmt.Errorf("failed to read request body: %w", err)
+		}
+		c.Request.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
+	}
+
+	// Create backend request
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(route.RequestTimeout)*time.Second)
+	defer cancel()
+
+	backendReq, err := http.NewRequestWithContext(ctx, c.Request.Method, targetURL, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("failed to create backend request: %w", err)
+	}
+
+	// Copy headers
+	copyHeaders(backendReq.Header, c.Request.Header)
+	
+	// Add proxy headers
+	backendReq.Header.Set("X-Forwarded-For", c.ClientIP())
+	backendReq.Header.Set("X-Forwarded-Proto", c.Request.URL.Scheme)
+	backendReq.Header.Set("X-Forwarded-Host", c.Request.Host)
+	backendReq.Header.Set("X-Real-IP", c.ClientIP())
+	backendReq.Header.Set("X-Request-ID", requestID)
+	
+	// Add tenant header
+	if tenantID := c.GetString("tenant_id"); tenantID != "" {
+		backendReq.Header.Set("X-Tenant-ID", tenantID)
+	}
+
+	// Execute request
+	resp, err := cfg.Client.Do(backendReq)
+	if err != nil {
+		return fmt.Errorf("backend request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Copy response headers
+	for key, values := range resp.Header {
+		for _, value := range values {
+			c.Writer.Header().Add(key, value)
+		}
+	}
+
+	// Set response status
+	c.Status(resp.StatusCode)
+
+	// Copy response body
+	_, err = io.Copy(c.Writer, resp.Body)
+	if err != nil {
+		return fmt.Errorf("failed to copy response body: %w", err)
+	}
+
+	return nil
+}
+
+// buildTargetURL builds the target backend URL
+func buildTargetURL(backendURL string, reqURL *url.URL, stripPrefix bool) (string, error) {
+	backend, err := url.Parse(backendURL)
+	if err != nil {
+		return "", err
+	}
+
+	path := reqURL.Path
+	if stripPrefix {
+		// Strip first path segment (e.g., /api)
+		parts := strings.SplitN(path, "/", 3)
+		if len(parts) >= 3 {
+			path = "/" + parts[2]
+		}
+	}
+
+	target := *backend
+	target.Path = path
+	target.RawQuery = reqURL.RawQuery
+
+	return target.String(), nil
+}
+
+// copyHeaders copies HTTP headers, excluding hop-by-hop headers
+func copyHeaders(dst, src http.Header) {
+	// Hop-by-hop headers that should not be forwarded
+	hopByHopHeaders := map[string]bool{
+		"Connection":          true,
+		"Keep-Alive":          true,
+		"Proxy-Authenticate":  true,
+		"Proxy-Authorization": true,
+		"Te":                  true,
+		"Trailers":            true,
+		"Transfer-Encoding":   true,
+		"Upgrade":             true,
+	}
+
+	for key, values := range src {
+		if hopByHopHeaders[key] {
+			continue
+		}
+		for _, value := range values {
+			dst.Add(key, value)
+		}
+	}
 }

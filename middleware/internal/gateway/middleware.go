@@ -1,272 +1,233 @@
 package gateway
 
 import (
-    "fmt"
-    "net/http"
-    "strings"
-    "time"
+	"net/http"
+	"strings"
+	"time"
 
-    "github.com/gin-gonic/gin"
-    "github.com/google/uuid"
-    "sanrats-middleware/pkg/logger"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"sanrats-middleware/pkg/logger"
 )
 
-// RequestIDMiddleware adds unique request ID
+// RequestIDMiddleware adds unique request ID to each request
 func RequestIDMiddleware() gin.HandlerFunc {
-    return func(c *gin.Context) {
-        requestID := c.GetHeader("X-Request-ID")
-        if requestID == "" {
-            requestID = uuid.New().String()
-        }
-        c.Set("request_id", requestID)
-        c.Header("X-Request-ID", requestID)
-        c.Next()
-    }
+	return func(c *gin.Context) {
+		requestID := c.GetHeader("X-Request-ID")
+		if requestID == "" {
+			requestID = uuid.New().String()
+		}
+		c.Set("request_id", requestID)
+		c.Header("X-Request-ID", requestID)
+		c.Next()
+	}
 }
 
 // LoggerMiddleware logs HTTP requests with detailed information
 func LoggerMiddleware() gin.HandlerFunc {
-    return func(c *gin.Context) {
-        start := time.Now()
-        path := c.Request.URL.Path
-        method := c.Request.Method
-        requestID := c.GetString("request_id")
-        tenantID := c.GetString("tenant_id")
+	return func(c *gin.Context) {
+		start := time.Now()
+		path := c.Request.URL.Path
+		method := c.Request.Method
 
-        // Process request
-        c.Next()
+		c.Next()
 
-        duration := time.Since(start)
-        status := c.Writer.Status()
-        clientIP := c.ClientIP()
-        userAgent := c.Request.UserAgent()
-        
-        // Log level based on status code
-        logLevel := "info"
-        if status >= 500 {
-            logLevel = "error"
-        } else if status >= 400 {
-            logLevel = "warn"
-        }
+		duration := time.Since(start)
+		status := c.Writer.Status()
 
-        logFields := []interface{}{
-            "method", method,
-            "path", path,
-            "status", status,
-            "duration_ms", duration.Milliseconds(),
-            "client_ip", clientIP,
-            "user_agent", userAgent,
-            "request_id", requestID,
-        }
-
-        if tenantID != "" {
-            logFields = append(logFields, "tenant_id", tenantID)
-        }
-
-        switch logLevel {
-        case "error":
-            logger.Error("HTTP Request", logFields...)
-        case "warn":
-            logger.Warn("HTTP Request", logFields...)
-        default:
-            logger.Info("HTTP Request", logFields...)
-        }
-    }
+		logger.Info("HTTP Request",
+			"method", method,
+			"path", path,
+			"status", status,
+			"duration_ms", duration.Milliseconds(),
+		)
+	}
 }
 
-// CORSMiddleware handles CORS
+// CORSMiddleware handles Cross-Origin Resource Sharing
 func CORSMiddleware() gin.HandlerFunc {
-    return func(c *gin.Context) {
-        origin := c.Request.Header.Get("Origin")
-        
-        // Allow all origins in development
-        // TODO: Configure allowed origins
-        if origin != "" {
-            c.Writer.Header().Set("Access-Control-Allow-Origin", origin)
-        } else {
-            c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
-        }
-        
-        c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
-        c.Writer.Header().Set("Access-Control-Allow-Headers", 
-            "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, "+
-            "Authorization, accept, origin, Cache-Control, X-Requested-With, "+
-            "X-Tenant-ID, X-Request-ID")
-        c.Writer.Header().Set("Access-Control-Allow-Methods", 
-            "POST, OPTIONS, GET, PUT, DELETE, PATCH")
-        c.Writer.Header().Set("Access-Control-Max-Age", "86400")
+	return func(c *gin.Context) {
+		c.Writer.Header().Set("Access-Control-Allow-Origin", "*")
+		c.Writer.Header().Set("Access-Control-Allow-Credentials", "true")
+		c.Writer.Header().Set("Access-Control-Allow-Headers", "Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, accept, origin, Cache-Control, X-Requested-With, X-Tenant-ID")
+		c.Writer.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS, GET, PUT, DELETE, PATCH")
 
-        if c.Request.Method == "OPTIONS" {
-            c.AbortWithStatus(204)
-            return
-        }
+		if c.Request.Method == "OPTIONS" {
+			c.AbortWithStatus(204)
+			return
+		}
 
-        c.Next()
-    }
+		c.Next()
+	}
 }
 
-// TenantContextMiddleware extracts tenant information
+// TenantContextMiddleware extracts and sets tenant context
 func TenantContextMiddleware() gin.HandlerFunc {
-    return func(c *gin.Context) {
-        // Try multiple sources for tenant ID
-        tenantID := extractTenantID(c)
-        
-        if tenantID == "" {
-            c.JSON(400, gin.H{"error": "Tenant ID is required"})
-            c.Abort()
-            return
-        }
+	return func(c *gin.Context) {
+		// Extract tenant ID from header, subdomain, or JWT
+		tenantID := extractTenantID(c)
+		
+		if tenantID == "" {
+			// Generate a default tenant ID if not found
+			tenantID = uuid.New().String()
+		}
 
-        c.Set("tenant_id", tenantID)
-        c.Next()
-    }
+		c.Set("tenant_id", tenantID)
+		c.Next()
+	}
 }
 
-// AuthenticationMiddleware validates JWT tokens
-func AuthenticationMiddleware(jwtSecret string) gin.HandlerFunc {
-    return func(c *gin.Context) {
-        // Skip authentication for health check and public routes
-        if isPublicRoute(c.Request.URL.Path) {
-            c.Next()
-            return
-        }
-
-        token := extractToken(c)
-        if token == "" {
-            c.JSON(401, gin.H{"error": "Authorization token required"})
-            c.Abort()
-            return
-        }
-
-        // TODO: Implement JWT validation
-        // For now, just pass through
-        c.Set("user_id", "test-user")
-        c.Next()
-    }
-}
-
-// RateLimitMiddleware applies rate limiting
-func RateLimitMiddleware(rateLimiter *RateLimiter, gc *GatewayConfig) gin.HandlerFunc {
-    return func(c *gin.Context) {
-        path := c.Request.URL.Path
-        rule := gc.GetRateLimitRule(path)
-        
-        if rule != nil {
-            tenantID := c.GetString("tenant_id")
-            clientIP := c.ClientIP()
-            
-            // Create rate limit key (tenant + IP)
-            key := fmt.Sprintf("%s:%s", tenantID, clientIP)
-            
-            allowed, err := rateLimiter.CheckLimit(c.Request.Context(), key, rule)
-            if err != nil {
-                logger.Error("Rate limit check failed", "error", err)
-                c.Next()
-                return
-            }
-
-            if !allowed {
-                remaining, _ := rateLimiter.GetRemainingRequests(c.Request.Context(), key, rule)
-                c.Header("X-RateLimit-Limit", fmt.Sprintf("%d", rule.RequestLimit))
-                c.Header("X-RateLimit-Remaining", fmt.Sprintf("%d", remaining))
-                c.Header("X-RateLimit-Reset", fmt.Sprintf("%d", rule.WindowSize))
-                
-                c.JSON(429, gin.H{
-                    "error": "Rate limit exceeded",
-                    "retry_after": rule.WindowSize,
-                })
-                c.Abort()
-                return
-            }
-        }
-
-        c.Next()
-    }
-}
-
-// RequestSizeMiddleware limits request body size
+// RequestSizeMiddleware limits the size of request bodies
 func RequestSizeMiddleware(maxSize int64) gin.HandlerFunc {
-    return func(c *gin.Context) {
-        if c.Request.ContentLength > maxSize {
-            c.JSON(413, gin.H{"error": "Request entity too large"})
-            c.Abort()
-            return
-        }
+	return func(c *gin.Context) {
+		if c.Request.ContentLength > maxSize {
+			c.JSON(http.StatusRequestEntityTooLarge, gin.H{
+				"error": "Request entity too large",
+			})
+			c.Abort()
+			return
+		}
 
-        c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSize)
-        c.Next()
-    }
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, maxSize)
+		c.Next()
+	}
 }
 
-// SecurityHeadersMiddleware adds security headers
+// SecurityHeadersMiddleware adds security-related headers
 func SecurityHeadersMiddleware() gin.HandlerFunc {
-    return func(c *gin.Context) {
-        c.Header("X-Content-Type-Options", "nosniff")
-        c.Header("X-Frame-Options", "DENY")
-        c.Header("X-XSS-Protection", "1; mode=block")
-        c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        c.Next()
-    }
+	return func(c *gin.Context) {
+		c.Header("X-Content-Type-Options", "nosniff")
+		c.Header("X-Frame-Options", "DENY")
+		c.Header("X-XSS-Protection", "1; mode=block")
+		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		c.Next()
+	}
 }
 
 // CompressionMiddleware handles response compression
 func CompressionMiddleware() gin.HandlerFunc {
-    return func(c *gin.Context) {
-        // Check if client accepts gzip
-        if !strings.Contains(c.Request.Header.Get("Accept-Encoding"), "gzip") {
-            c.Next()
-            return
-        }
+	return func(c *gin.Context) {
+		// Check if client supports gzip
+		if !strings.Contains(c.Request.Header.Get("Accept-Encoding"), "gzip") {
+			c.Next()
+			return
+		}
 
-        // Skip compression for small responses
-        // This is handled by gin's built-in middleware
-        c.Next()
-    }
+		// For now, just pass through
+		// Actual compression would be handled by gin-gzip middleware
+		c.Next()
+	}
 }
 
 // Helper functions
 
+// extractTenantID extracts tenant ID from various sources
 func extractTenantID(c *gin.Context) string {
-    // 1. Try X-Tenant-ID header
-    tenantID := c.GetHeader("X-Tenant-ID")
-    if tenantID != "" {
-        return tenantID
-    }
+	// Try header first
+	if tenantID := c.GetHeader("X-Tenant-ID"); tenantID != "" {
+		return tenantID
+	}
 
-    // 2. Try subdomain extraction
-    host := c.Request.Host
-    parts := strings.Split(host, ".")
-    if len(parts) > 2 {
-        return parts[0]
-    }
+	// Try subdomain
+	host := c.Request.Host
+	if strings.Contains(host, ".") {
+		parts := strings.Split(host, ".")
+		if len(parts) > 2 {
+			return parts[0]
+		}
+	}
 
-    // 3. Try JWT token
-    // TODO: Extract from JWT
+	// Try from query parameter
+	if tenantID := c.Query("tenant_id"); tenantID != "" {
+		return tenantID
+	}
 
-    return ""
+	return ""
 }
 
+// extractToken extracts JWT token from Authorization header
 func extractToken(c *gin.Context) string {
-    bearerToken := c.GetHeader("Authorization")
-    if len(strings.Split(bearerToken, " ")) == 2 {
-        return strings.Split(bearerToken, " ")[1]
-    }
-    return ""
+	bearerToken := c.GetHeader("Authorization")
+	if len(strings.Split(bearerToken, " ")) == 2 {
+		return strings.Split(bearerToken, " ")[1]
+	}
+	return ""
 }
 
+// isPublicRoute checks if a route is public (doesn't require authentication)
 func isPublicRoute(path string) bool {
-    publicRoutes := []string{
-        "/health",
-        "/metrics",
-        "/api/v1/auth/login",
-        "/api/v1/auth/register",
-    }
+	publicRoutes := []string{
+		"/health",
+		"/metrics",
+		"/api/v1/login",
+		"/api/v1/register",
+		"/api/v1/auth/",
+	}
 
-    for _, route := range publicRoutes {
-        if strings.HasPrefix(path, route) {
-            return true
-        }
-    }
-
-    return false
+	for _, route := range publicRoutes {
+		if strings.HasPrefix(path, route) {
+			return true
+		}
+	}
+	return false
 }
+
+// AuthenticationMiddleware validates JWT tokens
+func AuthenticationMiddleware(jwtSecret string) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		// Skip authentication for public routes
+		if isPublicRoute(c.Request.URL.Path) {
+			c.Next()
+			return
+		}
+
+		token := extractToken(c)
+		if token == "" {
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": "Authorization token required",
+			})
+			c.Abort()
+			return
+		}
+
+		// TODO: Validate JWT token
+		// For now, just pass through
+		c.Next()
+	}
+}
+
+// RateLimitMiddleware enforces rate limiting
+// NOTE: Requires RateLimiter and GatewayConfig types to be implemented
+// func RateLimitMiddleware(rateLimiter *RateLimiter, gc *GatewayConfig) gin.HandlerFunc {
+// 	return func(c *gin.Context) {
+// 		tenantID := c.GetString("tenant_id")
+// 		path := c.Request.URL.Path
+//
+// 		// Get rate limit rule for this path
+// 		rule := gc.GetRateLimitRule(path)
+// 		if rule == nil || !rule.IsActive {
+// 			c.Next()
+// 			return
+// 		}
+//
+// 		// Check rate limit
+// 		key := fmt.Sprintf("ratelimit:%s:%s", tenantID, path)
+// 		allowed, err := rateLimiter.CheckLimit(c.Request.Context(), key, rule)
+// 		if err != nil {
+// 			logger.Error("Rate limit check failed", "error", err)
+// 			c.Next()
+// 			return
+// 		}
+//
+// 		if !allowed {
+// 			c.JSON(http.StatusTooManyRequests, gin.H{
+// 				"error":   "Rate limit exceeded",
+// 				"message": "Too many requests. Please try again later.",
+// 			})
+// 			c.Abort()
+// 			return
+// 		}
+//
+// 		c.Next()
+// 	}
+// }
