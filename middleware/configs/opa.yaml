@@ -1,0 +1,126 @@
+# OPA Configuration for Middleware
+
+opa:
+  # Policy bundle configuration
+  bundle:
+    path: "./policies"
+    name: "sanrats"
+    
+  # Decision paths for different policy types
+  decisions:
+    route_access: "tenant/route/allow"
+    extension_access: "tenant/extension/allow"
+    tenant_extensions: "tenant/extensions"
+    
+  # Performance settings
+  performance:
+    # Timeout for policy evaluation (milliseconds)
+    evaluation_timeout: 100
+    # Enable result caching
+    cache_enabled: true
+    # Cache TTL (seconds)
+    cache_ttl: 60
+    
+  # Logging settings
+  logging:
+    # Enable decision logging
+    enabled: true
+    # Log level (debug, info, warn, error)
+    level: "info"
+    # Log decisions to console
+    console: false
+    # Log file path (optional)
+    file: "./logs/opa-decisions.log"
+    
+  # Metrics settings
+  metrics:
+    # Enable Prometheus metrics
+    enabled: true
+    # Metrics endpoint path
+    path: "/metrics"
+    
+  # Security settings
+  security:
+    # Require tenant ID for all policy evaluations
+    require_tenant_id: true
+    # Validate tenant ID format
+    validate_tenant_id: true
+    # Tenant ID regex pattern
+    tenant_id_pattern: "^tenant-[a-z0-9-]+$"
+
+# Extension point definitions
+extensions:
+  circuit_breaker:
+    name: "Circuit Breaker"
+    description: "Fault tolerance with circuit breaker pattern"
+    tier_requirement: "enterprise"
+    
+  rate_limiting:
+    name: "Rate Limiting"
+    description: "Request rate limiting per tenant"
+    tier_requirement: "basic"
+    
+  load_balancing:
+    name: "Load Balancing"
+    description: "Backend load distribution strategies"
+    tier_requirement: "pro"
+    
+  caching:
+    name: "Response Caching"
+    description: "Cache responses for faster delivery"
+    tier_requirement: "pro"
+    
+  compression:
+    name: "Compression"
+    description: "Response compression (gzip, deflate)"
+    tier_requirement: "free"
+    
+  authentication:
+    name: "Authentication"
+    description: "JWT and OAuth authentication"
+    tier_requirement: "basic"
+    
+  cors:
+    name: "CORS"
+    description: "Cross-Origin Resource Sharing"
+    tier_requirement: "free"
+    
+  monitoring:
+    name: "Monitoring"
+    description: "Metrics, tracing, and observability"
+    tier_requirement: "enterprise"
+
+# Route categories and access patterns
+routes:
+  categories:
+    public:
+      description: "Publicly accessible endpoints"
+      tier_requirement: "free"
+      paths:
+        - "/health"
+        - "/metrics"
+        - "/api/v1/public/*"
+        
+    authenticated:
+      description: "Authenticated user endpoints"
+      tier_requirement: "basic"
+      paths:
+        - "/api/v1/users/*"
+        - "/api/v1/data/*"
+        - "/api/v1/files/*"
+        
+    premium:
+      description: "Premium feature endpoints"
+      tier_requirement: "pro"
+      paths:
+        - "/api/v1/analytics/*"
+        - "/api/v1/reports/*"
+        - "/api/v1/export/*"
+        
+    admin:
+      description: "Administrative endpoints"
+      tier_requirement: "enterprise"
+      paths:
+        - "/api/v1/admin/*"
+        - "/api/v1/tenants/*"
+        - "/api/v1/policies/*"
