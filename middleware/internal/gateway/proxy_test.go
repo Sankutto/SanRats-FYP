@@ -73,7 +73,11 @@ func TestProxyBasicFlowWithMockBackend(t *testing.T) {
 	}
 
 	// Test backend selection
-	selectedBackend, err := selectBackend(route, "")
+	proxyConfig := &ProxyConfig{
+		Client:                defaultClient,
+		CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+	}
+	selectedBackend, err := selectBackend(proxyConfig, route, "")
 	assert.NoError(t, err)
 	assert.NotNil(t, selectedBackend)
 	assert.Equal(t, backend.URL, selectedBackend.URL)
@@ -102,9 +106,13 @@ func TestLoadBalancerRoundRobin(t *testing.T) {
 	}
 
 	// Test round-robin selection
+	proxyConfig := &ProxyConfig{
+		Client:                defaultClient,
+		CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+	}
 	results := make(map[string]int)
 	for i := 0; i < 9; i++ {
-		backend, err := selectBackend(route, "")
+		backend, err := selectBackend(proxyConfig, route, "")
 		assert.NoError(t, err)
 		assert.NotNil(t, backend)
 		results[backend.ID]++
@@ -132,7 +140,11 @@ func TestLoadBalancerLeastConnections(t *testing.T) {
 	}
 
 	// Should select backend-2 (2 connections - least)
-	backend, err := selectBackend(route, "")
+	proxyConfig := &ProxyConfig{
+		Client:                defaultClient,
+		CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+	}
+	backend, err := selectBackend(proxyConfig, route, "")
 	assert.NoError(t, err)
 	assert.Equal(t, "backend-2", backend.ID)
 	assert.Equal(t, 2, backend.ActiveConnections)
@@ -151,9 +163,13 @@ func TestLoadBalancerWeighted(t *testing.T) {
 	}
 
 	// Test weighted selection (backend-1 should be selected more often)
+	proxyConfig := &ProxyConfig{
+		Client:                defaultClient,
+		CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+	}
 	results := make(map[string]int)
 	for i := 0; i < 1000; i++ { // Increased iterations for better statistical distribution
-		backend, err := selectBackend(route, "")
+		backend, err := selectBackend(proxyConfig, route, "")
 		assert.NoError(t, err)
 		results[backend.ID]++
 	}

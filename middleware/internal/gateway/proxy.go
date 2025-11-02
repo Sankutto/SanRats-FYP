@@ -23,10 +23,11 @@ import (
 
 // ProxyConfig holds the proxy configuration and dependencies
 type ProxyConfig struct {
-	Config *config.Config
-	DB     *gorm.DB
-	Redis  *cache.RedisClient
-	Client *http.Client
+	Config                *config.Config
+	DB                    *gorm.DB
+	Redis                 *cache.RedisClient
+	Client                *http.Client
+	CircuitBreakerManager *CircuitBreakerManager
 }
 
 // RoundRobinCounter holds round-robin state per route
@@ -53,11 +54,20 @@ var (
 
 // ProxyHandler creates a reverse proxy handler
 func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin.HandlerFunc {
+	// Initialize circuit breaker manager
+	circuitBreakerManager := NewCircuitBreakerManager(CircuitBreakerConfig{
+		MaxFailures:     5,                  // Open circuit after 5 consecutive failures
+		Timeout:         60 * time.Second,   // Stay open for 60 seconds
+		ResetTimeout:    10 * time.Second,   // Reset failure count after 10 seconds of success
+		HalfOpenMaxReqs: 3,                  // Need 3 successful requests to close circuit
+	})
+	
 	proxyConfig := &ProxyConfig{
-		Config: cfg,
-		DB:     db,
-		Redis:  redis,
-		Client: defaultClient,
+		Config:                cfg,
+		DB:                    db,
+		Redis:                 redis,
+		Client:                defaultClient,
+		CircuitBreakerManager: circuitBreakerManager,
 	}
 
 	return func(c *gin.Context) {
@@ -100,7 +110,7 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		}
 
 		// Select backend using load balancing strategy
-		backend, err := selectBackend(route, tenantID)
+		backend, err := selectBackend(proxyConfig, route, tenantID)
 		if err != nil {
 			logger.Error("Failed to select backend", "error", err, "route_id", route.ID)
 			c.JSON(http.StatusServiceUnavailable, gin.H{
@@ -114,8 +124,37 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		backend.ActiveConnections++
 		defer func() { backend.ActiveConnections-- }()
 
+		// Execute request through circuit breaker
+		var requestErr error
+		circuitBreaker := proxyConfig.CircuitBreakerManager.GetBreaker(backend.URL)
+		
+		err = circuitBreaker.Call(func() error {
+			requestErr = forwardRequest(c, proxyConfig, route, backend, requestID)
+			
+			// Consider 5xx errors as failures for circuit breaker
+			if requestErr == nil && c.Writer.Status() >= 500 {
+				return fmt.Errorf("backend returned 5xx status: %d", c.Writer.Status())
+			}
+			
+			return requestErr
+		})
+		
+		// Check if circuit breaker rejected the request
+		if err != nil && strings.Contains(err.Error(), "circuit breaker is OPEN") {
+			logger.Warn("Circuit breaker rejected request",
+				"backend", backend.URL,
+				"circuit_state", circuitBreaker.GetState(),
+			)
+			c.JSON(http.StatusServiceUnavailable, gin.H{
+				"error":      "service temporarily unavailable",
+				"message":    "backend circuit breaker is open",
+				"request_id": requestID,
+			})
+			return
+		}
+
 		// Forward request to backend
-		err = forwardRequest(c, proxyConfig, route, backend, requestID)
+		err = requestErr
 		
 		// Record metrics
 		duration := time.Since(startTime)
@@ -188,22 +227,31 @@ func findRoute(db *gorm.DB, path, method, tenantID string) (*models.Route, error
 }
 
 // selectBackend selects a backend using the configured strategy
-func selectBackend(route *models.Route, tenantID string) (*models.Backend, error) {
+func selectBackend(cfg *ProxyConfig, route *models.Route, tenantID string) (*models.Backend, error) {
 	healthyBackends := getHealthyBackends(route.Backends)
 	
 	if len(healthyBackends) == 0 {
 		return nil, fmt.Errorf("no healthy backends available")
 	}
+	
+	// Filter out backends with open circuits
+	availableBackends := filterBackendsByCircuitState(cfg.CircuitBreakerManager, healthyBackends)
+	
+	if len(availableBackends) == 0 {
+		// All circuits are open, log and try anyway (circuit may transition to half-open)
+		logger.Warn("All backend circuits are open, attempting with healthy backends")
+		availableBackends = healthyBackends
+	}
 
 	switch route.Strategy {
 	case "least-connections":
-		return selectLeastConnections(healthyBackends), nil
+		return selectLeastConnections(availableBackends), nil
 	case "weighted":
-		return selectWeighted(healthyBackends), nil
+		return selectWeighted(availableBackends), nil
 	case "round-robin":
 		fallthrough
 	default:
-		return selectRoundRobin(route.ID, healthyBackends), nil
+		return selectRoundRobin(route.ID, availableBackends), nil
 	}
 }
 
@@ -216,6 +264,27 @@ func getHealthyBackends(backends []models.Backend) []models.Backend {
 		}
 	}
 	return healthy
+}
+
+// filterBackendsByCircuitState filters out backends with open circuit breakers
+func filterBackendsByCircuitState(manager *CircuitBreakerManager, backends []models.Backend) []models.Backend {
+	available := make([]models.Backend, 0)
+	for _, backend := range backends {
+		cb := manager.GetBreaker(backend.URL)
+		state := cb.GetState()
+		
+		// Allow backends that are closed or half-open
+		// Half-open backends need to be tested to see if they've recovered
+		if state == StateClosed || state == StateHalfOpen {
+			available = append(available, backend)
+		} else {
+			logger.Debug("Skipping backend with open circuit",
+				"backend", backend.URL,
+				"circuit_state", state,
+			)
+		}
+	}
+	return available
 }
 
 // selectRoundRobin selects backend using round-robin
