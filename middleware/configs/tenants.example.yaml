@@ -1,0 +1,52 @@
+# Example: Tenant Configuration Data
+# This would typically be stored in a database and loaded into OPA
+
+tenants:
+  # Free tier tenant
+  - id: "tenant-free-001"
+    name: "Free User"
+    tier: "free"
+    created_at: "2024-01-01T00:00:00Z"
+    
+  # Basic tier tenant
+  - id: "tenant-basic-001"
+    name: "Basic Company"
+    tier: "basic"
+    created_at: "2024-01-15T00:00:00Z"
+    
+  # Pro tier tenant
+  - id: "tenant-pro-001"
+    name: "Pro Enterprise"
+    tier: "pro"
+    created_at: "2024-02-01T00:00:00Z"
+    custom_extensions:
+      - "monitoring"
+    
+  # Enterprise tier tenant
+  - id: "tenant-ent-001"
+    name: "Enterprise Corp"
+    tier: "enterprise"
+    created_at: "2024-02-15T00:00:00Z"
+    
+  # Demo tenant with special access
+  - id: "tenant-demo-123"
+    name: "Demo Account"
+    tier: "basic"
+    custom_extensions:
+      - "circuit_breaker"
+      - "monitoring"
+    custom_routes:
+      allowed_paths:
+        - "/api/v1/demo/*"
+      blocked_paths: []
+      
+  # Trial tenant with limited access
+  - id: "tenant-trial-456"
+    name: "Trial Account"
+    tier: "pro"
+    trial_expires: "2024-12-31T23:59:59Z"
+    custom_routes:
+      allowed_paths:
+        - "/api/v1/trial/*"
+      blocked_paths:
+        - "/api/v1/analytics/export"
