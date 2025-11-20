@@ -1,12 +1,13 @@
 package cache
 
 import (
-    "context"
-    "fmt"
-    "time"
+	"context"
+	"fmt"
+	"time"
 
-    "github.com/go-redis/redis/v8"
-    "sanrats-middleware/internal/config"
+	"sanrats-middleware/internal/config"
+
+	"github.com/go-redis/redis/v8"
 )
 
 type RedisClient struct {
@@ -59,3 +60,6 @@ func (r *RedisClient) Exists(ctx context.Context, key string) (bool, error) {
 func (r *RedisClient) Close() error {
     return r.client.Close()
 }
+
+// RedisCache is an alias for RedisClient for backward compatibility
+type RedisCache = RedisClient
