@@ -34,20 +34,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         if (!isExpired) {
           setUser(savedUser);
         } else {
-          // Try to refresh token
-          try {
-            await refreshToken();
-          } catch (error) {
-            // Refresh failed, clear storage
-            storage.remove('user');
-            storage.remove('tokens');
-          }
+          // Token expired, clear storage
+          storage.remove('user');
+          storage.remove('tokens');
         }
       }
       setIsLoading(false);
     };
 
     initAuth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const login = async (credentials: LoginCredentials) => {
