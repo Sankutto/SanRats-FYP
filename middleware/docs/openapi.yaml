@@ -1,0 +1,930 @@
+openapi: 3.0.3
+info:
+  title: SAN-RATS Middleware API
+  description: |
+    Version-Aware Schema Validation Middleware for Multi-Tenant Microservice Orchestration
+    
+    ## Features
+    - Dynamic schema registration and validation
+    - Version negotiation (URL > Header > Tenant Config > Default)
+    - Breaking change detection with CI/CD integration
+    - Policy versioning with shadow mode testing
+    - Hot-reload capabilities for policies and schemas
+    
+    ## Research Context
+    This middleware is part of the SAN-RATS research project exploring:
+    - Multi-tenant API gateway patterns
+    - Schema evolution management
+    - Policy versioning with shadow mode evaluation
+    - Cross-layer validation architectures
+    
+  version: 1.0.0
+  contact:
+    email: sankutto@research.sliit.lk
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+  - url: https://api.san-rats.research
+    description: Research deployment server
+
+tags:
+  - name: Schema Registry
+    description: Schema management operations
+  - name: CI/CD Webhooks
+    description: Pre-deployment validation
+  - name: Version Management
+    description: Tenant version configuration
+  - name: Policy Management
+    description: Policy versioning and shadow mode
+  - name: Admin
+    description: Administrative operations
+
+paths:
+  /internal/schemas:
+    post:
+      tags:
+        - Schema Registry
+      summary: Register new schema version
+      description: Registers a new OpenAPI schema version with automatic deduplication
+      operationId: registerSchema
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterSchemaRequest'
+      responses:
+        '201':
+          description: Schema registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchemaVersionResponse'
+        '400':
+          description: Invalid schema
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /internal/schemas/{service}/{version}:
+    get:
+      tags:
+        - Schema Registry
+      summary: Get specific schema version
+      operationId: getSchema
+      parameters:
+        - name: service
+          in: path
+          required: true
+          schema:
+            type: string
+            example: user-service
+        - name: version
+          in: path
+          required: true
+          schema:
+            type: string
+            example: 2.0.0
+      responses:
+        '200':
+          description: Schema retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchemaVersion'
+        '404':
+          description: Schema not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /internal/schemas/{service}:
+    get:
+      tags:
+        - Schema Registry
+      summary: List schema versions for a service
+      operationId: listSchemaVersions
+      parameters:
+        - name: service
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: active_only
+          in: query
+          schema:
+            type: boolean
+            default: false
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Schema versions list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSchemasResponse'
+
+  /webhooks/schema-validation:
+    post:
+      tags:
+        - CI/CD Webhooks
+      summary: Validate schema changes pre-deployment
+      description: CI/CD webhook for breaking change detection before deployment
+      operationId: validateSchemaWebhook
+      security:
+        - webhookKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchemaValidationRequest'
+      responses:
+        '200':
+          description: Validation complete (approved or rejected)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ValidationApproved'
+                  - $ref: '#/components/schemas/ValidationRejected'
+
+  /admin/tenants/{id}/version-config:
+    get:
+      tags:
+        - Version Management
+      summary: Get tenant version configuration
+      operationId: getTenantVersionConfig
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Tenant configuration
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantVersionConfig'
+        '404':
+          description: Configuration not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    post:
+      tags:
+        - Version Management
+      summary: Set tenant version configuration
+      operationId: setTenantVersionConfig
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetVersionConfigRequest'
+      responses:
+        '200':
+          description: Configuration updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TenantVersionConfigResponse'
+
+  /admin/tenants/{id}/migrate-version:
+    post:
+      tags:
+        - Version Management
+      summary: Migrate tenant to new API version
+      operationId: migrateTenantVersion
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigrateTenantRequest'
+      responses:
+        '200':
+          description: Migration initiated or dry-run complete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MigrateTenantResponse'
+        '409':
+          description: Incompatible version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/versions/usage:
+    get:
+      tags:
+        - Version Management
+      summary: Get version usage statistics
+      operationId: getVersionUsageStats
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: service
+          in: query
+          schema:
+            type: string
+        - name: group_by
+          in: query
+          schema:
+            type: string
+            enum: [version, service]
+            default: version
+      responses:
+        '200':
+          description: Usage statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VersionUsageStats'
+
+  /admin/policies:
+    post:
+      tags:
+        - Policy Management
+      summary: Create new policy version
+      operationId: createPolicyVersion
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePolicyRequest'
+      responses:
+        '201':
+          description: Policy created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolicyVersionResponse'
+        '400':
+          description: Invalid Rego content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    get:
+      tags:
+        - Policy Management
+      summary: List policy versions
+      operationId: listPolicyVersions
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: name
+          in: query
+          schema:
+            type: string
+        - name: active_only
+          in: query
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Policy list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListPoliciesResponse'
+
+  /admin/policies/{id}/activate:
+    put:
+      tags:
+        - Policy Management
+      summary: Activate policy version
+      operationId: activatePolicy
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Policy activated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivatePolicyResponse'
+        '404':
+          description: Policy not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/policies/{id}/shadow:
+    put:
+      tags:
+        - Policy Management
+      summary: Enable/disable shadow mode for policy testing
+      operationId: enableShadowMode
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EnableShadowRequest'
+      responses:
+        '200':
+          description: Shadow mode updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnableShadowResponse'
+
+  /admin/policies/{id}/divergence:
+    get:
+      tags:
+        - Policy Management
+      summary: Get divergence statistics for shadow policy
+      operationId: getPolicyDivergence
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Divergence statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DivergenceStats'
+        '400':
+          description: Policy not in shadow mode
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/policies/reload:
+    post:
+      tags:
+        - Policy Management
+      summary: Hot-reload policies from files
+      operationId: hotReloadPolicies
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Policies reloaded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReloadResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token for admin/internal APIs
+    webhookKey:
+      type: apiKey
+      in: header
+      name: X-Webhook-Key
+      description: API key for CI/CD webhooks
+
+  schemas:
+    RegisterSchemaRequest:
+      type: object
+      required:
+        - service_name
+        - version
+        - api_version
+        - openapi_spec
+        - registered_by
+      properties:
+        service_name:
+          type: string
+          example: user-service
+        version:
+          type: string
+          example: 2.0.0
+        api_version:
+          type: string
+          example: v2
+        openapi_spec:
+          type: object
+          description: Full OpenAPI 3.0 specification
+        registered_by:
+          type: string
+          example: ci-cd-pipeline
+
+    SchemaVersionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        service_name:
+          type: string
+        version:
+          type: string
+        api_version:
+          type: string
+        schema_hash:
+          type: string
+        registered_at:
+          type: string
+          format: date-time
+        is_active:
+          type: boolean
+
+    SchemaVersion:
+      allOf:
+        - $ref: '#/components/schemas/SchemaVersionResponse'
+        - type: object
+          properties:
+            openapi_spec:
+              type: object
+            breaking_changes:
+              type: array
+              items:
+                type: string
+            previous_version:
+              type: string
+
+    ListSchemasResponse:
+      type: object
+      properties:
+        service_name:
+          type: string
+        total:
+          type: integer
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchemaVersionResponse'
+
+    SchemaValidationRequest:
+      type: object
+      required:
+        - service
+        - new_version
+        - openapi_spec
+      properties:
+        service:
+          type: string
+        new_version:
+          type: string
+        previous_version:
+          type: string
+        openapi_spec:
+          type: object
+        deployment_id:
+          type: string
+        triggered_by:
+          type: string
+
+    ValidationApproved:
+      type: object
+      properties:
+        approved:
+          type: boolean
+          enum: [true]
+        deployment_id:
+          type: string
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchemaChange'
+        compatibility_matrix_updated:
+          type: boolean
+        compatible_api_versions:
+          type: array
+          items:
+            type: string
+
+    ValidationRejected:
+      type: object
+      properties:
+        approved:
+          type: boolean
+          enum: [false]
+        deployment_id:
+          type: string
+        reason:
+          type: string
+        changes:
+          type: array
+          items:
+            $ref: '#/components/schemas/SchemaChange'
+        recommendations:
+          type: array
+          items:
+            type: string
+
+    SchemaChange:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [BREAKING, NON_BREAKING]
+        category:
+          type: string
+          example: field_removed
+        path:
+          type: string
+          example: /components/schemas/User/properties/phone
+        severity:
+          type: string
+          enum: [HIGH, MEDIUM, LOW]
+        message:
+          type: string
+
+    TenantVersionConfig:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          format: uuid
+        preferred_api_version:
+          type: string
+        fallback_api_version:
+          type: string
+        pinned_backend_version:
+          type: string
+          nullable: true
+        enabled_features:
+          type: array
+          items:
+            type: string
+        rollout_percentage:
+          type: integer
+          minimum: 0
+          maximum: 100
+        migration_status:
+          type: string
+          enum: [NOT_STARTED, IN_PROGRESS, COMPLETED, FAILED, ROLLED_BACK]
+        migrated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    SetVersionConfigRequest:
+      type: object
+      required:
+        - preferred_api_version
+      properties:
+        preferred_api_version:
+          type: string
+        fallback_api_version:
+          type: string
+        enabled_features:
+          type: array
+          items:
+            type: string
+        rollout_percentage:
+          type: integer
+          minimum: 0
+          maximum: 100
+
+    TenantVersionConfigResponse:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+        preferred_api_version:
+          type: string
+        fallback_api_version:
+          type: string
+        rollout_percentage:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+
+    MigrateTenantRequest:
+      type: object
+      required:
+        - target_version
+      properties:
+        target_version:
+          type: string
+        dry_run:
+          type: boolean
+          default: false
+        force:
+          type: boolean
+          default: false
+
+    MigrateTenantResponse:
+      type: object
+      properties:
+        migration_id:
+          type: string
+          format: uuid
+        tenant_id:
+          type: string
+        from_version:
+          type: string
+        to_version:
+          type: string
+        status:
+          type: string
+          enum: [IN_PROGRESS, COMPLETED, FAILED]
+        compatibility_check:
+          type: string
+          enum: [PASSED, FAILED]
+        started_at:
+          type: string
+          format: date-time
+        dry_run:
+          type: boolean
+        estimated_duration:
+          type: string
+        potential_issues:
+          type: array
+          items:
+            type: string
+
+    VersionUsageStats:
+      type: object
+      properties:
+        total_tenants:
+          type: integer
+        versions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VersionUsage'
+        deprecation_candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeprecationCandidate'
+
+    VersionUsage:
+      type: object
+      properties:
+        api_version:
+          type: string
+        tenant_count:
+          type: integer
+        percentage:
+          type: number
+          format: float
+        backends:
+          type: integer
+        last_activity:
+          type: string
+          format: date-time
+
+    DeprecationCandidate:
+      type: object
+      properties:
+        api_version:
+          type: string
+        tenant_count:
+          type: integer
+        recommendation:
+          type: string
+
+    CreatePolicyRequest:
+      type: object
+      required:
+        - name
+        - version
+        - rego_content
+        - author
+      properties:
+        name:
+          type: string
+          example: tenant_route
+        version:
+          type: string
+          example: v3.0.0
+        rego_content:
+          type: string
+          example: |
+            package tenant_route
+            allow {
+              input.tenant_tier == "enterprise"
+            }
+        author:
+          type: string
+          example: admin@example.com
+        changelog:
+          type: string
+          example: Added enterprise tier check
+
+    PolicyVersionResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: string
+        is_active:
+          type: boolean
+        is_shadow:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+
+    ListPoliciesResponse:
+      type: object
+      properties:
+        policies:
+          type: array
+          items:
+            $ref: '#/components/schemas/PolicySummary'
+
+    PolicySummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: string
+        is_active:
+          type: boolean
+        is_shadow:
+          type: boolean
+        evaluation_count:
+          type: integer
+          format: int64
+        decision_divergence:
+          type: number
+          format: float
+          description: Percentage of divergent decisions (0.0 to 1.0)
+        created_at:
+          type: string
+          format: date-time
+        activated_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    ActivatePolicyResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: string
+        is_active:
+          type: boolean
+        activated_at:
+          type: string
+          format: date-time
+        previous_version:
+          type: string
+
+    EnableShadowRequest:
+      type: object
+      required:
+        - enable
+      properties:
+        enable:
+          type: boolean
+
+    EnableShadowResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: string
+        is_shadow:
+          type: boolean
+        evaluation_count:
+          type: integer
+          format: int64
+        decision_divergence:
+          type: number
+          format: float
+
+    DivergenceStats:
+      type: object
+      properties:
+        policy_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        version:
+          type: string
+        evaluation_count:
+          type: integer
+          format: int64
+        decision_divergence:
+          type: number
+          format: float
+        divergence_percent:
+          type: string
+          example: "15.32%"
+
+    ReloadResponse:
+      type: object
+      properties:
+        reloaded:
+          type: boolean
+        policies_updated:
+          type: array
+          items:
+            type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          example: invalid_schema
+        message:
+          type: string
+          example: OpenAPI spec validation failed
+        details:
+          type: object
+          additionalProperties: true
+        request_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
