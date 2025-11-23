@@ -58,13 +58,11 @@ module.exports = (env, argv) => {
     plugins: [
       new ModuleFederationPlugin({
         name: 'shell',
-        remotes: {
-          techOnboarding: 'techOnboarding@http://localhost:3001/remoteEntry.js',
-          healthcareLicense: 'healthcareLicense@http://localhost:3002/remoteEntry.js',
-          techCommission: 'techCommission@http://localhost:3003/remoteEntry.js',
-          manufacturingLeave: 'manufacturingLeave@http://localhost:3004/remoteEntry.js',
-          techProjectApproval: 'techProjectApproval@http://localhost:3005/remoteEntry.js',
-        },
+        // RESEARCH-GRADE ARCHITECTURE: No hardcoded remotes!
+        // Remotes are loaded dynamically at runtime via useDynamicRemote hook.
+        // This enables true runtime composition without rebuilds.
+        // See: src/hooks/useDynamicRemote.ts
+        remotes: {},
         shared: {
           react: {
             singleton: true,

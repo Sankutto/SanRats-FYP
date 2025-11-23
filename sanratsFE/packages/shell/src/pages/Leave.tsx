@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Calendar as CalendarIcon } from 'lucide-react';
 import { Card, Button, Input, Modal, Badge } from '../components/UI';
-import RemoteLoader from '../components/RemoteLoader';
+import WidgetSlot from '../components/WidgetSlot';
 import { useTenant } from '../contexts/TenantContext';
+import { useManifest } from '../contexts/ManifestContext';
 import { leaveService } from '../services/api';
 import type { LeaveRequest, CreateLeaveRequestInput, LeaveType } from '@sanrats/types';
 import { formatDate, calculateDaysBetween } from '@sanrats/utils';
 
 const Leave: React.FC = () => {
-  const { currentTenant, hasFeature } = useTenant();
+  const { currentTenant } = useTenant();
+  const { hasWidgetsInSlot } = useManifest();
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -37,14 +39,14 @@ const Leave: React.FC = () => {
     try {
       const newLeave = await leaveService.create(data);
 
-      // SCENARIO 3: Multi-Step Workflow
-      // For Tenant A (Tech Company), trigger project approval step
-      if (currentTenant.id === 'tenant-a' && hasFeature('project-approval')) {
+      // SCENARIO 3: Multi-Step Workflow - Manifest-driven
+      // Check if leave-approval-workflow slot has widgets (indicates multi-step)
+      if (hasWidgetsInSlot('leave', 'leave-approval-workflow')) {
         setPendingLeaveData(newLeave);
         setWorkflowStep(2); // Move to step 2
         setIsRequestModalOpen(false);
       } else {
-        // For other tenants, just close modal and refresh
+        // Single-step workflow for tenants without approval widget
         await loadLeaveRequests();
         setIsRequestModalOpen(false);
       }
@@ -99,17 +101,21 @@ const Leave: React.FC = () => {
       </div>
 
       {/* SCENARIO 3: Multi-Step Workflow Indicator */}
+      {/* RESEARCH-GRADE: Workflow triggered by manifest presence, not hardcoded logic */}
       {workflowStep === 2 && pendingLeaveData && (
         <Card className="mb-6 border-2 border-warning-300 bg-warning-50">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-semibold text-warning-900">
-                  Step 2: Project-Based Approval Required
+                  Step 2: Approval Workflow
                 </h3>
                 <p className="text-sm text-warning-700 mt-1">
-                  Your leave request has been submitted. Please complete the project approval process below.
+                  Your leave request has been submitted. Complete the approval process below.
                 </p>
+                <span className="inline-block mt-2 px-2 py-1 bg-warning-200 text-warning-800 rounded text-xs font-medium">
+                  Scenario 3: Multi-Step Workflow - Manifest-Driven
+                </span>
               </div>
               <div className="text-right">
                 <p className="text-xs text-warning-600">Workflow Step</p>
@@ -117,28 +123,19 @@ const Leave: React.FC = () => {
               </div>
             </div>
 
-            {/* Load Project Approval Widget */}
+            {/* Load Approval Widget Dynamically */}
             <div className="mt-4 bg-white rounded-lg p-4">
-              <RemoteLoader
-                moduleName="techProjectApproval/ProjectBasedApproval"
-                props={{
+              <WidgetSlot
+                slotId="leave-approval-workflow"
+                widgetProps={{
                   employeeId: pendingLeaveData.employeeId,
+                  leaveRequestId: pendingLeaveData.id,
                   onComplete: handleProjectApprovalComplete,
                 }}
               />
             </div>
           </div>
         </Card>
-      )}
-
-      {/* Tenant-Specific Leave Eligibility Widget (Tenant C - Manufacturing) */}
-      {hasFeature('leave-eligibility') && currentTenant.id === 'tenant-c' && (
-        <div className="mb-6">
-          <h2 className="text-xl font-semibold text-gray-900 mb-3">Leave Eligibility Check</h2>
-          <Card>
-            <RemoteLoader moduleName="manufacturingLeave/LeaveEligibility" />
-          </Card>
-        </div>
       )}
 
       {/* Leave Requests Table */}

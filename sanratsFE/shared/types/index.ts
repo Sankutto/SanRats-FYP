@@ -302,3 +302,6 @@ export interface RemoteComponentProps {
   onComplete?: () => void;
   onError?: (error: Error) => void;
 }
+
+// Re-export manifest types
+export * from './manifest';

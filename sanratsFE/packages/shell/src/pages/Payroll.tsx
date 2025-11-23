@@ -1,14 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { DollarSign, TrendingUp } from 'lucide-react';
 import { Card, Badge } from '../components/UI';
-import RemoteLoader from '../components/RemoteLoader';
+import WidgetSlot from '../components/WidgetSlot';
 import { useTenant } from '../contexts/TenantContext';
+import { useManifest } from '../contexts/ManifestContext';
 import { payrollService } from '../services/api';
 import type { PayrollRecord } from '@sanrats/types';
 import { formatCurrency } from '@sanrats/utils';
 
 const Payroll: React.FC = () => {
-  const { currentTenant, hasFeature } = useTenant();
+  const { currentTenant } = useTenant();
+  const { hasWidgetsInSlot } = useManifest();
   const [payrollRecords, setPayrollRecords] = useState<PayrollRecord[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -46,17 +48,18 @@ const Payroll: React.FC = () => {
         </div>
       </div>
 
-      {/* SCENARIO 2: FEATURE EXISTENCE - Commission Calculator (Only for Tenant A) */}
-      {hasFeature('commission') && currentTenant.id === 'tenant-a' && (
+      {/* SCENARIO 2: FEATURE EXISTENCE - Commission Calculator */}
+      {/* RESEARCH-GRADE: Feature only exists if manifest defines it - no if/else */}
+      {hasWidgetsInSlot('payroll', 'payroll-calculator') && (
         <div className="mb-6">
           <div className="flex items-center space-x-2 mb-3">
             <h2 className="text-2xl font-bold text-gray-900">Commission Calculator</h2>
             <span className="px-2 py-1 bg-primary-100 text-primary-700 rounded text-xs font-medium">
-              Scenario 2: Feature Existence Demo
+              Scenario 2: Feature Existence - Manifest-Driven
             </span>
           </div>
           <Card>
-            <RemoteLoader moduleName="techCommission/CommissionCalculation" />
+            <WidgetSlot slotId="payroll-calculator" />
           </Card>
         </div>
       )}

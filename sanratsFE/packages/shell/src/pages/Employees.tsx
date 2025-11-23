@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Edit, Trash2, Search, X } from 'lucide-react';
 import { Card, Button, Input, Modal, Badge } from '../components/UI';
-import RemoteLoader from '../components/RemoteLoader';
+import WidgetSlot from '../components/WidgetSlot';
 import { useTenant } from '../contexts/TenantContext';
 import { employeeService } from '../services/api';
 import type { Employee, CreateEmployeeInput } from '@sanrats/types';
@@ -214,31 +214,26 @@ const Employees: React.FC = () => {
         )}
       </Card>
 
-      {/* SCENARIO 1: COMPONENT SWAP - Tenant-Specific Onboarding Widget */}
+      {/* SCENARIO 1: COMPONENT SWAP - Tenant-Specific Widget */}
+      {/* RESEARCH-GRADE: Zero hardcoded tenant logic - manifest-driven */}
       <div className="mt-8">
         <h2 className="text-2xl font-bold text-gray-900 mb-4">
-          Onboarding Tasks
+          Tenant-Specific Features
           <span className="ml-3 text-sm font-normal text-gray-500">
-            (Scenario 1: Component Swap Demo)
+            (Scenario 1: Component Swap - Manifest-Driven)
           </span>
         </h2>
         <Card>
-          {hasFeature('onboarding') && currentTenant.id === 'tenant-a' ? (
-            <RemoteLoader
-              moduleName="techOnboarding/OnboardingWorkflow"
-              props={{ employeeId: employees[0]?.id }}
-            />
-          ) : hasFeature('license-verification') && currentTenant.id === 'tenant-b' ? (
-            <RemoteLoader
-              moduleName="healthcareLicense/LicenseVerification"
-              props={{ employeeId: employees[0]?.id }}
-            />
-          ) : (
-            <div className="text-center py-8 text-gray-500">
-              <p>No tenant-specific onboarding widgets for {currentTenant.name}</p>
-              <p className="text-sm mt-2">Standard onboarding process applies</p>
-            </div>
-          )}
+          <WidgetSlot
+            slotId="employee-header-widget"
+            widgetProps={{ employeeId: employees[0]?.id }}
+            emptyComponent={
+              <div className="text-center py-8 text-gray-500">
+                <p>No tenant-specific widgets configured for {currentTenant.name}</p>
+                <p className="text-sm mt-2">Standard process applies</p>
+              </div>
+            }
+          />
         </Card>
       </div>
 
