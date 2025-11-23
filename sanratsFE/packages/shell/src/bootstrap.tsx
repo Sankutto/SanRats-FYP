@@ -5,7 +5,13 @@ import './index.css';
 // Import the full app
 import App from './App';
 
+// Performance: Initialize performance monitoring
+import { initPerformanceMonitoring } from './utils/performanceMonitoring';
+
 console.log('Bootstrap: Starting application...');
+
+// Start performance monitoring
+initPerformanceMonitoring();
 
 const container = document.getElementById('root');
 if (!container) {

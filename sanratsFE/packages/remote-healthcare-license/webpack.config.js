@@ -39,8 +39,11 @@ module.exports = {
         './LicenseVerification': './src/LicenseVerification',
       },
       shared: {
-        react: { singleton: true, requiredVersion: '^19.1.1' },
-        'react-dom': { singleton: true, requiredVersion: '^19.1.1' },
+        react: { singleton: true, requiredVersion: '^19.1.1', eager: false },
+        'react-dom': { singleton: true, requiredVersion: '^19.1.1', eager: false },
+        // Performance: Share types and utils to reduce bundle size
+        '@sanrats/types': { singleton: true, eager: true },
+        '@sanrats/utils': { singleton: true, eager: true },
       },
     }),
     new HtmlWebpackPlugin({

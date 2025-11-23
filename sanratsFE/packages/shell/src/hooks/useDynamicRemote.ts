@@ -18,6 +18,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import type { RemoteModule } from '@sanrats/types';
+import { performanceMonitor } from '../utils/performanceMonitoring';
 
 interface UseDynamicRemoteResult {
   Component: React.ComponentType<any> | null;
@@ -152,8 +153,13 @@ export function useDynamicRemote(
 
     try {
       console.log(`[Dynamic Remote] Loading: ${remote.scope}${modulePath}`);
+      const startTime = performance.now();
 
       const Module = await loadRemoteModule(remote.scope, modulePath, remote.url);
+
+      // Performance: Track remote load time
+      const loadTime = performance.now() - startTime;
+      performanceMonitor.trackRemoteLoad(remote.id, remote.url, loadTime);
 
       // Handle both default and named exports
       const ComponentToRender = Module.default || Module;

@@ -2,6 +2,7 @@ import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { LayoutDashboard, Users, Calendar, Clock, DollarSign } from 'lucide-react';
 import { cn } from '@sanrats/utils';
+import { createHoverPrefetchHandler } from '../../utils/remotePreloader';
 
 interface NavItem {
   to: string;
@@ -46,6 +47,8 @@ const Sidebar: React.FC = () => {
             key={item.to}
             to={item.to}
             end={item.to === '/'}
+            // Performance: Prefetch remotes when user hovers (predictive loading)
+            onMouseEnter={createHoverPrefetchHandler(item.to)}
             className={({ isActive }) =>
               cn(
                 'flex items-center space-x-3 px-4 py-3 rounded-lg transition-colors',
