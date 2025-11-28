@@ -1,329 +1,177 @@
 package resolution
 
 import (
+	"context"
+	"net/http"
 	"testing"
-	"time"
 
-	"net/http/httptest"
 	"sanrats-middleware/internal/models"
 
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
-func init() {
-	gin.SetMode(gin.TestMode)
-	// Logger will use default noop logger if not initialized
+func setupTestDB(t *testing.T) *gorm.DB {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+
+	// Auto-migrate models
+	err = db.AutoMigrate(&models.Backend{}, &models.TenantVersionConfig{})
+	require.NoError(t, err)
+
+	return db
 }
 
-func TestExtractVersionFromURL(t *testing.T) {
-	vr := &VersionResolver{}
+func TestVersionResolver_ResolveVersion(t *testing.T) {
+	db := setupTestDB(t)
+	logger := zap.NewNop()
+	resolver := NewVersionResolver(db, logger)
 
-	tests := []struct {
-		name     string
-		path     string
-		expected string
-		found    bool
-	}{
-		{
-			name:     "Extract v2 from URL",
-			path:     "/api/v2/users",
-			expected: "v2",
-			found:    true,
-		},
-		{
-			name:     "Extract v2.1 from URL",
-			path:     "/api/v2.1/users",
-			expected: "v2.1",
-			found:    true,
-		},
-		{
-			name:     "Extract v2.1.0 from URL",
-			path:     "/api/v2.1.0/users",
-			expected: "v2.1.0",
-			found:    true,
-		},
-		{
-			name:     "No version in URL",
-			path:     "/api/users",
-			expected: "",
-			found:    false,
-		},
-		{
-			name:     "Version at end",
-			path:     "/api/v3",
-			expected: "v3",
-			found:    true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			version, found := vr.extractVersionFromURL(tt.path)
-			assert.Equal(t, tt.expected, version)
-			assert.Equal(t, tt.found, found)
-		})
-	}
-}
-
-func TestGetCleanPath(t *testing.T) {
-	vr := &VersionResolver{}
-
-	tests := []struct {
-		name     string
-		path     string
-		expected string
-	}{
-		{
-			name:     "Remove v2 from path",
-			path:     "/api/v2/users",
-			expected: "/api/users",
-		},
-		{
-			name:     "Remove v2.1 from path",
-			path:     "/api/v2.1/users/123",
-			expected: "/api/users/123",
-		},
-		{
-			name:     "No version to remove",
-			path:     "/api/users",
-			expected: "/api/users",
-		},
-		{
-			name:     "Complex path with version",
-			path:     "/api/v3/users/123/orders",
-			expected: "/api/users/123/orders",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := vr.GetCleanPath(tt.path)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestBuildVersionInfo(t *testing.T) {
-	vr := &VersionResolver{}
-	tenantID := uuid.New()
-
-	tests := []struct {
-		name          string
-		version       string
-		source        models.VersionSource
-		expectError   bool
-		expectedMajor string
-		expectedMinor string
-		expectedPatch string
-	}{
-		{
-			name:          "Parse v2",
-			version:       "v2",
-			source:        models.VersionSourceURL,
-			expectError:   false,
-			expectedMajor: "2",
-			expectedMinor: "0",
-			expectedPatch: "0",
-		},
-		{
-			name:          "Parse v2.1",
-			version:       "v2.1",
-			source:        models.VersionSourceAcceptHeader,
-			expectError:   false,
-			expectedMajor: "2",
-			expectedMinor: "1",
-			expectedPatch: "0",
-		},
-		{
-			name:          "Parse v2.1.5",
-			version:       "v2.1.5",
-			source:        models.VersionSourceAPIHeader,
-			expectError:   false,
-			expectedMajor: "2",
-			expectedMinor: "1",
-			expectedPatch: "5",
-		},
-		{
-			name:          "Parse without v prefix",
-			version:       "3",
-			source:        models.VersionSourceDefault,
-			expectError:   false,
-			expectedMajor: "3",
-			expectedMinor: "0",
-			expectedPatch: "0",
-		},
-		{
-			name:        "Invalid version format",
-			version:     "invalid",
-			source:      models.VersionSourceURL,
-			expectError: true,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			info, err := vr.buildVersionInfo(tt.version, tt.source, tenantID)
-
-			if tt.expectError {
-				assert.Error(t, err)
-				assert.Nil(t, info)
-			} else {
-				assert.NoError(t, err)
-				assert.NotNil(t, info)
-				assert.Equal(t, tt.expectedMajor, info.MajorVersion)
-				assert.Equal(t, tt.expectedMinor, info.MinorVersion)
-				assert.Equal(t, tt.expectedPatch, info.PatchVersion)
-				assert.Equal(t, tt.source, info.Source)
-			}
-		})
-	}
-}
-
-func TestResolveVersionPrecedence(t *testing.T) {
-	// Create resolver without database (will skip tenant config lookup)
-	vr := &VersionResolver{
-		db:    nil,
-		cache: nil,
-	}
-	tenantID := uuid.New()
-
-	t.Run("URL takes precedence over headers", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest("GET", "/api/v2/users", nil)
-		c.Request.Header.Set("Accept-Version", "v1")
-		c.Request.Header.Set("X-API-Version", "v3")
-
-		info, err := vr.ResolveVersion(c, tenantID)
-		assert.NoError(t, err)
-		assert.Equal(t, "v2", info.Version)
-		assert.Equal(t, models.VersionSourceURL, info.Source)
-	})
-
-	t.Run("Accept-Version header takes precedence over X-API-Version", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest("GET", "/api/users", nil)
-		c.Request.Header.Set("Accept-Version", "v2")
-		c.Request.Header.Set("X-API-Version", "v3")
-
-		info, err := vr.ResolveVersion(c, tenantID)
-		assert.NoError(t, err)
-		assert.Equal(t, "v2", info.Version)
-		assert.Equal(t, models.VersionSourceAcceptHeader, info.Source)
-	})
-
-	t.Run("X-API-Version used when no URL or Accept-Version", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest("GET", "/api/users", nil)
-		c.Request.Header.Set("X-API-Version", "v3")
-
-		info, err := vr.ResolveVersion(c, tenantID)
-		assert.NoError(t, err)
-		assert.Equal(t, "v3", info.Version)
-		assert.Equal(t, models.VersionSourceAPIHeader, info.Source)
-	})
-
-	t.Run("Default to v1 when no version specified", func(t *testing.T) {
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		c.Request = httptest.NewRequest("GET", "/api/users", nil)
-
-		info, err := vr.ResolveVersion(c, tenantID)
-		assert.NoError(t, err)
-		assert.Equal(t, "v1", info.Version)
-		assert.Equal(t, models.VersionSourceDefault, info.Source)
-	})
-}
-
-func TestValidateVersionFormat(t *testing.T) {
-	tests := []struct {
-		version string
-		valid   bool
-	}{
-		{"v1", true},
-		{"v2", true},
-		{"v2.1", true},
-		{"v2.1.0", true},
-		{"1", true},
-		{"2.1", true},
-		{"2.1.5", true},
-		{"invalid", false},
-		{"v", false},
-		{"v1.2.3.4", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.version, func(t *testing.T) {
-			result := ValidateVersionFormat(tt.version)
-			assert.Equal(t, tt.valid, result)
-		})
-	}
-}
-
-func TestCompareVersions(t *testing.T) {
-	tests := []struct {
-		name     string
-		v1       string
-		v2       string
-		expected int
-	}{
-		{"Equal versions", "v1.0.0", "v1.0.0", 0},
-		{"v1 less than v2", "v1.0.0", "v2.0.0", -1},
-		{"v2 greater than v1", "v2.0.0", "v1.0.0", 1},
-		{"Minor version difference", "v1.1.0", "v1.2.0", -1},
-		{"Patch version difference", "v1.1.1", "v1.1.2", -1},
-		{"Without v prefix", "1.0.0", "2.0.0", -1},
-		{"Mixed formats", "v1", "1.0.0", 0},
-		{"v2.1 vs v2.0", "v2.1", "v2.0", 1},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := CompareVersions(tt.v1, tt.v2)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestVersionInfo(t *testing.T) {
-	info := &models.VersionInfo{
-		Version:      "v2",
-		MajorVersion: "2",
-		MinorVersion: "1",
-		PatchVersion: "0",
-		Source:       models.VersionSourceURL,
-		IsDeprecated: false,
-		Features:     []string{"pagination", "filtering"},
-	}
-
-	assert.Equal(t, "v2", info.Version)
-	assert.Equal(t, "2", info.MajorVersion)
-	assert.False(t, info.IsDeprecated)
-	assert.Len(t, info.Features, 2)
-	assert.Contains(t, info.Features, "pagination")
-}
-
-func TestTenantVersionConfig(t *testing.T) {
-	config := &models.TenantVersionConfig{
-		ID:                  uuid.New(),
-		TenantID:            uuid.New(),
+	// Create tenant config
+	tenantConfig := &models.TenantVersionConfig{
+		ID:                  "config-1",
+		TenantID:            "tenant-123",
 		PreferredAPIVersion: "v2",
 		FallbackAPIVersion:  "v1",
-		EnabledFeatures:     []string{"pagination", "filtering", "sorting"},
-		RolloutPercentage:   50,
-		MigrationStatus:     "migrating",
-		IsActive:            true,
-		CreatedAt:           time.Now(),
-		UpdatedAt:           time.Now(),
+	}
+	db.Create(tenantConfig)
+
+	tests := []struct {
+		name           string
+		urlPath        string
+		acceptHeader   string
+		apiHeader      string
+		tenantID       string
+		expectedVer    string
+		expectedSource string
+	}{
+		{
+			name:           "URL version takes precedence",
+			urlPath:        "/api/v3/users",
+			acceptHeader:   "v2",
+			apiHeader:      "v1",
+			tenantID:       "tenant-123",
+			expectedVer:    "v3",
+			expectedSource: "url",
+		},
+		{
+			name:           "Accept-Version header fallback",
+			urlPath:        "/api/users",
+			acceptHeader:   "v2",
+			apiHeader:      "",
+			tenantID:       "tenant-123",
+			expectedVer:    "v2",
+			expectedSource: "header",
+		},
+		{
+			name:           "X-API-Version header fallback",
+			urlPath:        "/api/users",
+			acceptHeader:   "",
+			apiHeader:      "2.1.0",
+			tenantID:       "tenant-123",
+			expectedVer:    "v2.1.0",
+			expectedSource: "header",
+		},
+		{
+			name:           "Tenant config fallback",
+			urlPath:        "/api/users",
+			acceptHeader:   "",
+			apiHeader:      "",
+			tenantID:       "tenant-123",
+			expectedVer:    "v2",
+			expectedSource: "tenant_config",
+		},
+		{
+			name:           "Default version fallback",
+			urlPath:        "/api/users",
+			acceptHeader:   "",
+			apiHeader:      "",
+			tenantID:       "tenant-456",
+			expectedVer:    "v1",
+			expectedSource: "default",
+		},
+		{
+			name:           "Complex URL version v2.0.0",
+			urlPath:        "/api/v2.0.0/users",
+			acceptHeader:   "",
+			apiHeader:      "",
+			tenantID:       "tenant-123",
+			expectedVer:    "v2.0.0",
+			expectedSource: "url",
+		},
 	}
 
-	assert.Equal(t, "v2", config.PreferredAPIVersion)
-	assert.Equal(t, "v1", config.FallbackAPIVersion)
-	assert.Equal(t, 50, config.RolloutPercentage)
-	assert.Equal(t, "migrating", config.MigrationStatus)
-	assert.Len(t, config.EnabledFeatures, 3)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Create mock HTTP request
+			req, _ := http.NewRequest("GET", tt.urlPath, nil)
+			if tt.acceptHeader != "" {
+				req.Header.Set("Accept-Version", tt.acceptHeader)
+			}
+			if tt.apiHeader != "" {
+				req.Header.Set("X-API-Version", tt.apiHeader)
+			}
+
+			result, err := resolver.ResolveVersion(context.Background(), req, tt.tenantID)
+			assert.NoError(t, err)
+			assert.Equal(t, tt.expectedVer, result.APIVersion)
+			assert.Equal(t, tt.expectedSource, result.Source)
+		})
+	}
+}
+
+func TestVersionResolver_NormalizeVersion(t *testing.T) {
+	db := setupTestDB(t)
+	logger := zap.NewNop()
+	resolver := NewVersionResolver(db, logger)
+
+	tests := []struct {
+		input    string
+		expected string
+	}{
+		{"2", "v2"},
+		{"v2", "v2"},
+		{"2.0", "v2.0"},
+		{"v2.0", "v2.0"},
+		{"2.0.0", "v2.0.0"},
+		{"v2.0.0", "v2.0.0"},
+		{"", ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.input, func(t *testing.T) {
+			result := resolver.NormalizeVersion(tt.input)
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
+func TestVersionResolver_IsVersionCompatible(t *testing.T) {
+	db := setupTestDB(t)
+	logger := zap.NewNop()
+	resolver := NewVersionResolver(db, logger)
+
+	compatibleVersions := []string{"v2", "v2.0", "v2.1"}
+
+	tests := []struct {
+		requested string
+		expected  bool
+	}{
+		{"v2", true},
+		{"v2.0", true},
+		{"v2.1", true},
+		{"v2.2", false},
+		{"v3", false},
+		{"v1", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.requested, func(t *testing.T) {
+			result := resolver.IsVersionCompatible(tt.requested, compatibleVersions)
+			assert.Equal(t, tt.expected, result)
+		})
+	}
 }

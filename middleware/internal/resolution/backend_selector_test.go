@@ -1,230 +1,246 @@
 package resolution
 
 import (
+	"context"
 	"testing"
 
 	"sanrats-middleware/internal/models"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.uber.org/zap"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
 )
 
-func TestIsVersionCompatible(t *testing.T) {
-	bs := &BackendSelector{}
+func TestBackendSelector_SelectBackend(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+
+	err = db.AutoMigrate(&models.Backend{}, &models.Route{})
+	require.NoError(t, err)
+
+	logger := zap.NewNop()
+	resolver := NewVersionResolver(db, logger)
+	selector := NewBackendSelector(db, resolver, logger)
+
+	// Create test route
+	route := &models.Route{
+		ID:       "route-1",
+		TenantID: "tenant-123",
+		Path:     "/users",
+		Method:   "GET",
+	}
+	db.Create(route)
+
+	// Create test backends
+	backends := []models.Backend{
+		{
+			ID:                    "backend-1",
+			RouteID:               "route-1",
+			ServiceVersion:        "2.0.0",
+			APIVersion:            "v2",
+			CompatibleAPIVersions: models.StringArray{"v2", "v2.0"},
+			SupportedFeatures:     models.StringArray{"pagination", "filtering"},
+			IsActive:              true,
+			IsHealthy:             true,
+			Weight:                100,
+			ActiveConnections:     10,
+		},
+		{
+			ID:                    "backend-2",
+			RouteID:               "route-1",
+			ServiceVersion:        "2.1.0",
+			APIVersion:            "v2",
+			CompatibleAPIVersions: models.StringArray{"v2", "v2.0", "v2.1"},
+			SupportedFeatures:     models.StringArray{"pagination", "filtering", "sorting"},
+			IsActive:              true,
+			IsHealthy:             true,
+			Weight:                100,
+			ActiveConnections:     5,
+		},
+		{
+			ID:                    "backend-3",
+			RouteID:               "route-1",
+			ServiceVersion:        "1.0.0",
+			APIVersion:            "v1",
+			CompatibleAPIVersions: models.StringArray{"v1"},
+			SupportedFeatures:     models.StringArray{},
+			IsActive:              true,
+			IsHealthy:             true,
+			Weight:                50,
+			ActiveConnections:     20,
+		},
+		{
+			ID:                    "backend-4",
+			RouteID:               "route-1",
+			ServiceVersion:        "2.0.0",
+			APIVersion:            "v2",
+			CompatibleAPIVersions: models.StringArray{"v2"},
+			SupportedFeatures:     models.StringArray{"pagination"},
+			IsActive:              false, // Inactive
+			IsHealthy:             true,
+			Weight:                100,
+			ActiveConnections:     0,
+		},
+	}
+
+	for _, b := range backends {
+		db.Create(&b)
+	}
 
 	tests := []struct {
 		name             string
-		backendURL       string
+		routeID          string
 		requestedVersion string
-		expected         bool
+		requiredFeatures []string
+		expectBackendID  string
+		expectError      bool
 	}{
 		{
-			name:             "Exact version match in URL path",
-			backendURL:       "http://service.com/v2/api",
+			name:             "Select v2 backend with lowest load",
+			routeID:          "route-1",
 			requestedVersion: "v2",
-			expected:         true,
+			requiredFeatures: []string{"pagination"},
+			expectBackendID:  "backend-2", // Lower load ratio (5/100 < 10/100)
+			expectError:      false,
 		},
 		{
-			name:             "Version in subdomain prefix",
-			backendURL:       "http://v2-service.example.com",
+			name:             "Select backend with required features",
+			routeID:          "route-1",
 			requestedVersion: "v2",
-			expected:         true,
+			requiredFeatures: []string{"sorting"},
+			expectBackendID:  "backend-2", // Only one with sorting
+			expectError:      false,
 		},
 		{
-			name:             "Version in subdomain suffix",
-			backendURL:       "http://service-v2.example.com",
-			requestedVersion: "v2",
-			expected:         true,
-		},
-		{
-			name:             "No version matches v1 default",
-			backendURL:       "http://service.example.com",
-			requestedVersion: "v1",
-			expected:         true,
-		},
-		{
-			name:             "No version doesn't match v2",
-			backendURL:       "http://service.example.com",
-			requestedVersion: "v2",
-			expected:         false,
-		},
-		{
-			name:             "Wrong version in URL",
-			backendURL:       "http://service.com/v1/api",
-			requestedVersion: "v2",
-			expected:         false,
-		},
-		{
-			name:             "Version at end of path",
-			backendURL:       "http://service.com/api/v3",
+			name:             "No compatible backend",
+			routeID:          "route-1",
 			requestedVersion: "v3",
-			expected:         true,
+			requiredFeatures: []string{},
+			expectBackendID:  "",
+			expectError:      true,
+		},
+		{
+			name:             "Missing required features",
+			routeID:          "route-1",
+			requestedVersion: "v1",
+			requiredFeatures: []string{"pagination"},
+			expectBackendID:  "",
+			expectError:      true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			backend := models.Backend{
-				URL: tt.backendURL,
+			criteria := SelectionCriteria{
+				RouteID:          tt.routeID,
+				RequestedVersion: tt.requestedVersion,
+				RequiredFeatures: tt.requiredFeatures,
+				TenantID:         "tenant-123",
 			}
-			result := bs.isVersionCompatible(backend, tt.requestedVersion)
-			assert.Equal(t, tt.expected, result)
+			backend, err := selector.SelectBackend(context.Background(), criteria)
+
+			if tt.expectError {
+				assert.Error(t, err)
+				assert.Nil(t, backend)
+			} else {
+				assert.NoError(t, err)
+				assert.NotNil(t, backend)
+				assert.Equal(t, tt.expectBackendID, backend.ID)
+			}
 		})
 	}
 }
 
-func TestFilterByVersion(t *testing.T) {
-	bs := &BackendSelector{}
+func TestBackendSelector_GetCompatibleBackends(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
 
-	backends := []models.Backend{
-		{ID: "1", Name: "v1-backend", URL: "http://service-v1.com"},
-		{ID: "2", Name: "v2-backend", URL: "http://service-v2.com"},
-		{ID: "3", Name: "default-backend", URL: "http://service.com"},
-		{ID: "4", Name: "v3-backend", URL: "http://v3-service.com"},
-	}
+	err = db.AutoMigrate(&models.Backend{})
+	require.NoError(t, err)
 
-	versionInfo := &models.VersionInfo{
-		Version: "v2",
-	}
+	logger := zap.NewNop()
+	resolver := NewVersionResolver(db, logger)
+	selector := NewBackendSelector(db, resolver, logger)
 
-	compatible := bs.filterByVersion(backends, versionInfo)
-
-	assert.Len(t, compatible, 1)
-	assert.Equal(t, "v2-backend", compatible[0].Name)
-}
-
-func TestScoreBackend(t *testing.T) {
-	bs := &BackendSelector{}
-	versionInfo := &models.VersionInfo{
-		Version: "v2",
-	}
-
-	t.Run("High score for exact version match and healthy", func(t *testing.T) {
-		backend := models.Backend{
-			URL:               "http://service-v2.com",
-			IsHealthy:         true,
-			Weight:            10,
-			ActiveConnections: 0,
-			TotalRequests:     100,
-			FailedRequests:    5,
-		}
-
-		score := bs.ScoreBackend(backend, versionInfo)
-		assert.Greater(t, score, 150) // 100 (version) + 50 (healthy) + 25 (no connections) + 10 (weight)
-	})
-
-	t.Run("Lower score for wrong version", func(t *testing.T) {
-		backend := models.Backend{
-			URL:               "http://service-v1.com",
-			IsHealthy:         true,
-			Weight:            10,
-			ActiveConnections: 0,
-		}
-
-		score := bs.ScoreBackend(backend, versionInfo)
-		assert.Less(t, score, 100) // No version match bonus
-	})
-
-	t.Run("Penalty for high failure rate", func(t *testing.T) {
-		backend := models.Backend{
-			URL:               "http://service-v2.com",
-			IsHealthy:         true,
-			Weight:            10,
-			ActiveConnections: 0,
-			TotalRequests:     100,
-			FailedRequests:    20, // 20% failure rate
-		}
-
-		score := bs.ScoreBackend(backend, versionInfo)
-		// Should have penalty applied
-		assert.Less(t, score, 200)
-	})
-}
-
-func TestRankBackends(t *testing.T) {
-	bs := &BackendSelector{}
-	versionInfo := &models.VersionInfo{
-		Version: "v2",
-	}
-
+	// Create test backends
 	backends := []models.Backend{
 		{
-			ID:                "1",
-			Name:              "low-score",
-			URL:               "http://service-v1.com",
-			Weight:            1,
-			IsHealthy:         true,
-			ActiveConnections: 10,
+			ID:                    "backend-1",
+			RouteID:               "route-1",
+			APIVersion:            "v2",
+			CompatibleAPIVersions: models.StringArray{"v2", "v2.0"},
+			SupportedFeatures:     models.StringArray{"pagination"},
+			IsActive:              true,
+			IsHealthy:             true,
 		},
 		{
-			ID:                "2",
-			Name:              "high-score",
-			URL:               "http://service-v2.com",
-			Weight:            10,
-			IsHealthy:         true,
-			ActiveConnections: 0,
+			ID:                    "backend-2",
+			RouteID:               "route-1",
+			APIVersion:            "v2",
+			CompatibleAPIVersions: models.StringArray{"v2", "v2.1"},
+			SupportedFeatures:     models.StringArray{"pagination", "filtering"},
+			IsActive:              true,
+			IsHealthy:             true,
 		},
 		{
-			ID:                "3",
-			Name:              "medium-score",
-			URL:               "http://service-v2.com",
-			Weight:            5,
-			IsHealthy:         true,
-			ActiveConnections: 5,
+			ID:                    "backend-3",
+			RouteID:               "route-2",
+			APIVersion:            "v2",
+			CompatibleAPIVersions: models.StringArray{"v2"},
+			SupportedFeatures:     models.StringArray{},
+			IsActive:              true,
+			IsHealthy:             true,
 		},
 	}
 
-	ranked := bs.RankBackends(backends, versionInfo)
+	for _, b := range backends {
+		db.Create(&b)
+	}
 
-	assert.Len(t, ranked, 3)
-	assert.Equal(t, "high-score", ranked[0].Name, "Highest score should be first")
-	assert.Equal(t, "medium-score", ranked[1].Name, "Medium score should be second")
-	assert.Equal(t, "low-score", ranked[2].Name, "Lowest score should be last")
+	criteria := SelectionCriteria{
+		RouteID:          "route-1",
+		RequestedVersion: "v2",
+		RequiredFeatures: []string{"pagination"},
+	}
+	backends, err = selector.GetCompatibleBackends(context.Background(), criteria)
+	assert.NoError(t, err)
+	assert.Len(t, backends, 2) // backend-1 and backend-2
 }
 
-func TestContainsAnyVersion(t *testing.T) {
-	tests := []struct {
-		url      string
-		expected bool
-	}{
-		{"http://service-v1.com", true},
-		{"http://v2-service.com", true},
-		{"http://service.com/v3/api", true},
-		{"http://service.com", false},
-		{"http://example.com/api", false},
-		{"http://v5.example.com", true},
+func TestBackendSelector_CountCompatibleTenants(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+
+	err = db.AutoMigrate(&models.Backend{}, &models.TenantVersionConfig{})
+	require.NoError(t, err)
+
+	logger := zap.NewNop()
+	resolver := NewVersionResolver(db, logger)
+	selector := NewBackendSelector(db, resolver, logger)
+
+	// Create test backend
+	backend := &models.Backend{
+		ID:                    "backend-1",
+		APIVersion:            "v2",
+		CompatibleAPIVersions: models.StringArray{"v2", "v2.0", "v2.1"},
+	}
+	db.Create(backend)
+
+	// Create tenant configs
+	configs := []models.TenantVersionConfig{
+		{ID: "config-1", TenantID: "tenant-1", PreferredAPIVersion: "v2"},
+		{ID: "config-2", TenantID: "tenant-2", PreferredAPIVersion: "v2.0"},
+		{ID: "config-3", TenantID: "tenant-3", PreferredAPIVersion: "v2.1"},
+		{ID: "config-4", TenantID: "tenant-4", PreferredAPIVersion: "v3"}, // Incompatible
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.url, func(t *testing.T) {
-			result := containsAnyVersion(tt.url)
-			assert.Equal(t, tt.expected, result)
-		})
-	}
-}
-
-func TestSelectBackend(t *testing.T) {
-	bs := &BackendSelector{}
-
-	route := &models.Route{
-		ID:     "route-1",
-		Path:   "/api/users",
-		Method: "GET",
+	for _, c := range configs {
+		db.Create(&c)
 	}
 
-	versionInfo := &models.VersionInfo{
-		Version:  "v2",
-		Features: []string{},
-	}
-
-	t.Run("Returns error when route is nil", func(t *testing.T) {
-		backends, err := bs.SelectBackend(nil, versionInfo)
-		assert.Error(t, err)
-		assert.Nil(t, backends)
-	})
-
-	t.Run("Returns error when versionInfo is nil", func(t *testing.T) {
-		backends, err := bs.SelectBackend(route, nil)
-		assert.Error(t, err)
-		assert.Nil(t, backends)
-	})
+	count, err := selector.CountCompatibleTenants(context.Background(), "backend-1")
+	assert.NoError(t, err)
+	assert.Equal(t, int64(3), count) // tenant-1, tenant-2, tenant-3
 }

@@ -1,195 +1,177 @@
 package resolution
 
 import (
+	"context"
 	"fmt"
-	"strings"
 
 	"sanrats-middleware/internal/models"
-	"sanrats-middleware/pkg/logger"
 
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
-// BackendSelector handles version-aware backend selection
+// BackendSelector selects backends based on version compatibility
 type BackendSelector struct {
-	db *gorm.DB
+	db       *gorm.DB
+	resolver *VersionResolver
+	logger   *zap.Logger
 }
 
 // NewBackendSelector creates a new backend selector
-func NewBackendSelector(db *gorm.DB) *BackendSelector {
-	return &BackendSelector{db: db}
+func NewBackendSelector(db *gorm.DB, resolver *VersionResolver, logger *zap.Logger) *BackendSelector {
+	return &BackendSelector{
+		db:       db,
+		resolver: resolver,
+		logger:   logger,
+	}
 }
 
-// SelectBackend finds compatible backends for the requested version
-func (bs *BackendSelector) SelectBackend(route *models.Route, versionInfo *models.VersionInfo) ([]models.Backend, error) {
-	if route == nil || versionInfo == nil {
-		return nil, fmt.Errorf("route and version info are required")
-	}
+// SelectionCriteria defines criteria for backend selection
+type SelectionCriteria struct {
+	RouteID          string
+	RequestedVersion string
+	RequiredFeatures []string
+	TenantID         string
+}
 
-	// Load all active backends for this route
+// SelectBackend selects a compatible backend for the request
+func (s *BackendSelector) SelectBackend(ctx context.Context, criteria SelectionCriteria) (*models.Backend, error) {
+	// Get all active backends for the route
 	var backends []models.Backend
-	if err := bs.db.Where("route_id = ? AND is_active = ? AND is_healthy = ?",
-		route.ID, true, true).
-		Find(&backends).Error; err != nil {
-		return nil, fmt.Errorf("failed to load backends: %w", err)
+	err := s.db.WithContext(ctx).
+		Where("route_id = ? AND is_active = ? AND is_healthy = ?", criteria.RouteID, true, true).
+		Find(&backends).Error
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch backends: %w", err)
 	}
 
 	if len(backends) == 0 {
-		return nil, fmt.Errorf("no active healthy backends found for route %s", route.ID)
+		return nil, fmt.Errorf("no active backends found for route")
 	}
 
 	// Filter backends by version compatibility
-	compatibleBackends := bs.filterByVersion(backends, versionInfo)
-	
-	if len(compatibleBackends) == 0 {
-		logger.Warn("No version-compatible backends found, falling back to all backends",
-			"route_id", route.ID,
-			"version", versionInfo.Version,
-		)
-		// Fallback to all healthy backends if no version match
-		compatibleBackends = backends
-	}
-
-	// Further filter by feature requirements
-	if len(versionInfo.Features) > 0 {
-		compatibleBackends = bs.filterByFeatures(compatibleBackends, versionInfo.Features)
-	}
-
-	if len(compatibleBackends) == 0 {
-		return nil, fmt.Errorf("no backends match version %s with required features %v",
-			versionInfo.Version, versionInfo.Features)
-	}
-
-	logger.Debug("Selected compatible backends",
-		"count", len(compatibleBackends),
-		"version", versionInfo.Version,
-		"total_backends", len(backends),
-	)
-
-	return compatibleBackends, nil
-}
-
-// filterByVersion filters backends that support the requested API version
-func (bs *BackendSelector) filterByVersion(backends []models.Backend, versionInfo *models.VersionInfo) []models.Backend {
-	var compatible []models.Backend
-
+	compatibleBackends := make([]models.Backend, 0)
 	for _, backend := range backends {
-		if bs.isVersionCompatible(backend, versionInfo.Version) {
-			compatible = append(compatible, backend)
+		if s.isBackendCompatible(backend, criteria) {
+			compatibleBackends = append(compatibleBackends, backend)
 		}
 	}
 
-	return compatible
+	if len(compatibleBackends) == 0 {
+		s.logger.Warn("No version-compatible backends found",
+			zap.String("route_id", criteria.RouteID),
+			zap.String("requested_version", criteria.RequestedVersion),
+			zap.Int("total_backends", len(backends)))
+		
+		return nil, fmt.Errorf("no backends compatible with version %s", criteria.RequestedVersion)
+	}
+
+	// Select backend using load balancing (simple round-robin for now)
+	selected := s.selectWithLoadBalancing(compatibleBackends)
+
+	s.logger.Debug("Backend selected",
+		zap.String("backend_id", selected.ID),
+		zap.String("backend_name", selected.Name),
+		zap.String("api_version", selected.APIVersion),
+		zap.String("requested_version", criteria.RequestedVersion))
+
+	return &selected, nil
 }
 
-// isVersionCompatible checks if backend supports the requested version
-func (bs *BackendSelector) isVersionCompatible(backend models.Backend, requestedVersion string) bool {
-	// Check if backend URL contains version information
-	// Format: http://service-v2.example.com or http://service.example.com/v2
-	
-	backendURL := strings.ToLower(backend.URL)
-	requestedVersion = strings.ToLower(requestedVersion)
-
-	// Check URL path: http://service.com/v2/api
-	if strings.Contains(backendURL, "/"+requestedVersion+"/") ||
-		strings.HasSuffix(backendURL, "/"+requestedVersion) {
-		return true
+// isBackendCompatible checks if a backend is compatible with the selection criteria
+func (s *BackendSelector) isBackendCompatible(backend models.Backend, criteria SelectionCriteria) bool {
+	// Check version compatibility
+	if backend.APIVersion == "" {
+		// Legacy backend without version info - assume compatible with v1 only
+		return criteria.RequestedVersion == "v1"
 	}
 
-	// Check subdomain: http://v2-service.com or http://service-v2.com
-	if strings.Contains(backendURL, requestedVersion+"-") ||
-		strings.Contains(backendURL, "-"+requestedVersion) {
-		return true
+	// Check if requested version is in compatible versions
+	if !s.resolver.IsVersionCompatible(criteria.RequestedVersion, backend.CompatibleAPIVersions) {
+		return false
 	}
 
-	// If backend has no version in URL, assume it supports v1 (default)
-	if requestedVersion == "v1" && !containsAnyVersion(backendURL) {
-		return true
-	}
-
-	// TODO: In future, check backend metadata/tags for explicit version support
-	// This would require extending the Backend model with a supported_versions field
-
-	return false
-}
-
-// filterByFeatures filters backends that support required features
-func (bs *BackendSelector) filterByFeatures(backends []models.Backend, requiredFeatures []string) []models.Backend {
-	if len(requiredFeatures) == 0 {
-		return backends
-	}
-
-	// TODO: Implement feature matching based on backend metadata
-	// For now, return all backends (no feature filtering)
-	// This would require extending the Backend model with a features field
-
-	return backends
-}
-
-// containsAnyVersion checks if URL contains any version identifier
-func containsAnyVersion(url string) bool {
-	versionPatterns := []string{"v1", "v2", "v3", "v4", "v5"}
-	for _, pattern := range versionPatterns {
-		if strings.Contains(url, pattern) {
-			return true
+	// Check feature compatibility
+	if len(criteria.RequiredFeatures) > 0 {
+		backendFeatures := make(map[string]bool)
+		for _, feature := range backend.SupportedFeatures {
+			backendFeatures[feature] = true
 		}
-	}
-	return false
-}
 
-// ScoreBackend calculates a preference score for backend selection
-// Higher score = more preferred
-func (bs *BackendSelector) ScoreBackend(backend models.Backend, versionInfo *models.VersionInfo) int {
-	score := 0
-
-	// Prefer exact version match
-	if bs.isVersionCompatible(backend, versionInfo.Version) {
-		score += 100
-	}
-
-	// Prefer healthy backends (already filtered, but for completeness)
-	if backend.IsHealthy {
-		score += 50
-	}
-
-	// Prefer backends with lower active connections
-	if backend.ActiveConnections == 0 {
-		score += 25
-	} else if backend.ActiveConnections < 10 {
-		score += 10
-	}
-
-	// Consider backend weight
-	score += backend.Weight
-
-	// Penalize backends with high failure rate
-	if backend.TotalRequests > 0 {
-		failureRate := float64(backend.FailedRequests) / float64(backend.TotalRequests)
-		if failureRate > 0.1 { // More than 10% failure
-			score -= 20
-		}
-	}
-
-	return score
-}
-
-// RankBackends sorts backends by preference score
-func (bs *BackendSelector) RankBackends(backends []models.Backend, versionInfo *models.VersionInfo) []models.Backend {
-	// Create a copy to avoid modifying original slice
-	ranked := make([]models.Backend, len(backends))
-	copy(ranked, backends)
-
-	// Simple bubble sort by score (sufficient for small lists)
-	for i := 0; i < len(ranked); i++ {
-		for j := i + 1; j < len(ranked); j++ {
-			scoreI := bs.ScoreBackend(ranked[i], versionInfo)
-			scoreJ := bs.ScoreBackend(ranked[j], versionInfo)
-			
-			if scoreJ > scoreI {
-				ranked[i], ranked[j] = ranked[j], ranked[i]
+		for _, required := range criteria.RequiredFeatures {
+			if !backendFeatures[required] {
+				s.logger.Debug("Backend missing required feature",
+					zap.String("backend_id", backend.ID),
+					zap.String("feature", required))
+				return false
 			}
 		}
 	}
 
-	return ranked
+	return true
+}
+
+// selectWithLoadBalancing selects a backend using load balancing algorithm
+func (s *BackendSelector) selectWithLoadBalancing(backends []models.Backend) models.Backend {
+	if len(backends) == 1 {
+		return backends[0]
+	}
+
+	// Simple weighted round-robin based on backend weight and active connections
+	var selected models.Backend
+	minLoad := float64(1000000) // High initial value
+
+	for _, backend := range backends {
+		// Calculate load: active_connections / weight
+		load := float64(backend.ActiveConnections) / float64(backend.Weight)
+		
+		if load < minLoad {
+			minLoad = load
+			selected = backend
+		}
+	}
+
+	return selected
+}
+
+// GetCompatibleBackends returns all backends compatible with the criteria
+func (s *BackendSelector) GetCompatibleBackends(ctx context.Context, criteria SelectionCriteria) ([]models.Backend, error) {
+	// Get all active backends for the route
+	var backends []models.Backend
+	err := s.db.WithContext(ctx).
+		Where("route_id = ? AND is_active = ? AND is_healthy = ?", criteria.RouteID, true, true).
+		Find(&backends).Error
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch backends: %w", err)
+	}
+
+	// Filter by compatibility
+	compatible := make([]models.Backend, 0)
+	for _, backend := range backends {
+		if s.isBackendCompatible(backend, criteria) {
+			compatible = append(compatible, backend)
+		}
+	}
+
+	return compatible, nil
+}
+
+// CountCompatibleTenants counts how many tenants can use a specific backend
+func (s *BackendSelector) CountCompatibleTenants(ctx context.Context, backendID string) (int64, error) {
+	// Get backend info
+	var backend models.Backend
+	if err := s.db.WithContext(ctx).Where("id = ?", backendID).First(&backend).Error; err != nil {
+		return 0, err
+	}
+
+	// Count tenants with compatible version preferences
+	var count int64
+	err := s.db.WithContext(ctx).
+		Model(&models.TenantVersionConfig{}).
+		Where("preferred_api_version IN (?)", backend.CompatibleAPIVersions).
+		Count(&count).Error
+
+	return count, err
 }
