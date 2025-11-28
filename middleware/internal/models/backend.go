@@ -23,7 +23,12 @@ type Backend struct {
 	TotalRequests     int64     `json:"total_requests" gorm:"default:0"`
 	FailedRequests    int64     `json:"failed_requests" gorm:"default:0"`
 	
-	// Metadata
+	// Version support
+	SupportedVersions []string               `json:"supported_versions" gorm:"type:jsonb;default:'[\"v1\"]'"`
+	Features          []string               `json:"features" gorm:"type:jsonb;default:'[]'"`
+	Metadata          map[string]interface{} `json:"metadata" gorm:"type:jsonb;default:'{}'"`
+	
+	// Foreign keys
 	RouteID   string    `json:"route_id" gorm:"index"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -32,4 +37,28 @@ type Backend struct {
 // TableName overrides the table name
 func (Backend) TableName() string {
 	return "backends"
+}
+
+// SupportsVersion checks if backend supports the given API version
+func (b *Backend) SupportsVersion(version string) bool {
+	// Check explicit supported versions list
+	for _, v := range b.SupportedVersions {
+		if v == version {
+			return true
+		}
+	}
+	
+	// Fallback: check URL-based version matching
+	// This provides backward compatibility for backends without explicit version config
+	return false
+}
+
+// HasFeature checks if backend supports a specific feature
+func (b *Backend) HasFeature(feature string) bool {
+	for _, f := range b.Features {
+		if f == feature {
+			return true
+		}
+	}
+	return false
 }

@@ -12,13 +12,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 	"sanrats-middleware/internal/config"
 	"sanrats-middleware/internal/models"
 	"sanrats-middleware/internal/observability"
+	"sanrats-middleware/internal/resolution"
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/logger"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // ProxyConfig holds the proxy configuration and dependencies
@@ -28,6 +31,8 @@ type ProxyConfig struct {
 	Redis                 *cache.RedisClient
 	Client                *http.Client
 	CircuitBreakerManager *CircuitBreakerManager
+	VersionResolver       *resolution.VersionResolver
+	BackendSelector       *resolution.BackendSelector
 }
 
 // RoundRobinCounter holds round-robin state per route
@@ -62,55 +67,119 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		HalfOpenMaxReqs: 3,                  // Need 3 successful requests to close circuit
 	})
 	
+	// Initialize version resolution components
+	versionResolver := resolution.NewVersionResolver(db, redis)
+	backendSelector := resolution.NewBackendSelector(db)
+	
 	proxyConfig := &ProxyConfig{
 		Config:                cfg,
 		DB:                    db,
 		Redis:                 redis,
 		Client:                defaultClient,
 		CircuitBreakerManager: circuitBreakerManager,
+		VersionResolver:       versionResolver,
+		BackendSelector:       backendSelector,
 	}
 
 	return func(c *gin.Context) {
 		startTime := time.Now()
 		
 		// Extract context information
-		tenantID := c.GetString("tenant_id")
+		tenantIDStr := c.GetString("tenant_id")
 		requestID := c.GetString("request_id")
-		path := c.Request.URL.Path
+		originalPath := c.Request.URL.Path
 		method := c.Request.Method
 
-		logger.Info("Proxy request received",
-			"tenant_id", tenantID,
+		// Parse tenant ID
+		var tenantID uuid.UUID
+		var parseErr error
+		if tenantIDStr != "" {
+			tenantID, parseErr = uuid.Parse(tenantIDStr)
+			if parseErr != nil {
+				logger.Warn("Invalid tenant ID format", "tenant_id", tenantIDStr, "error", parseErr)
+				// Generate a temporary UUID for invalid tenant IDs
+				tenantID = uuid.New()
+			}
+		} else {
+			// Generate tenant ID if not provided
+			tenantID = uuid.New()
+		}
+
+		// **VERSION NEGOTIATION**
+		// Resolve API version from multiple sources (URL > Header > Tenant Config > Default)
+		versionInfo, err := proxyConfig.VersionResolver.ResolveVersion(c, tenantID)
+		if err != nil {
+			logger.Error("Version resolution failed", "error", err)
+			c.JSON(http.StatusBadRequest, gin.H{
+				"error":      "invalid API version",
+				"message":    err.Error(),
+				"request_id": requestID,
+			})
+			return
+		}
+
+		// Get clean path (remove version prefix if present in URL)
+		path := proxyConfig.VersionResolver.GetCleanPath(originalPath)
+
+		logger.Info("Proxy request with version",
+			"tenant_id", tenantID.String(),
 			"request_id", requestID,
 			"method", method,
-			"path", path,
+			"original_path", originalPath,
+			"clean_path", path,
+			"version", versionInfo.Version,
+			"version_source", versionInfo.Source,
 		)
 
+		// Add version info to response headers
+		c.Header("X-API-Version", versionInfo.Version)
+		c.Header("X-Version-Source", string(versionInfo.Source))
+		if versionInfo.IsDeprecated {
+			c.Header("X-API-Deprecated", "true")
+			c.Header("Warning", fmt.Sprintf("299 - \"API version %s is deprecated\"", versionInfo.Version))
+		}
+
 		// Find matching route
-		route, err := findRoute(proxyConfig.DB, path, method, tenantID)
+		route, err := findRoute(proxyConfig.DB, path, method, tenantIDStr)
 		if err != nil {
 			logger.Error("Failed to find route", "error", err, "path", path, "method", method)
+			
+			// Track version usage (error case)
+			_ = proxyConfig.VersionResolver.TrackVersionUsage(tenantID, versionInfo.Version, "unknown", true)
+			
 			c.JSON(http.StatusNotFound, gin.H{
 				"error":      "route not found",
 				"path":       path,
 				"method":     method,
+				"version":    versionInfo.Version,
 				"request_id": requestID,
 			})
 			return
 		}
 
-		// Check if route has active backends
-		if len(route.Backends) == 0 {
-			logger.Error("No backends available for route", "route_id", route.ID, "path", path)
+		// **VERSION-AWARE BACKEND SELECTION**
+		// Filter backends by version compatibility
+		compatibleBackends, err := proxyConfig.BackendSelector.SelectBackend(route, versionInfo)
+		if err != nil {
+			logger.Error("No version-compatible backends", "error", err, "version", versionInfo.Version)
+			
+			// Track version usage (error case)
+			_ = proxyConfig.VersionResolver.TrackVersionUsage(tenantID, versionInfo.Version, route.Path, true)
+			
 			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"error":      "no backends available",
+				"error":      "no compatible backends available",
+				"version":    versionInfo.Version,
+				"message":    err.Error(),
 				"request_id": requestID,
 			})
 			return
 		}
+
+		// Update route backends with filtered compatible backends
+		route.Backends = compatibleBackends
 
 		// Select backend using load balancing strategy
-		backend, err := selectBackend(proxyConfig, route, tenantID)
+		backend, err := selectBackend(proxyConfig, route, tenantIDStr)
 		if err != nil {
 			logger.Error("Failed to select backend", "error", err, "route_id", route.ID)
 			c.JSON(http.StatusServiceUnavailable, gin.H{
@@ -185,10 +254,17 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		// Update backend success count
 		backend.TotalRequests++
 		
+		// **TRACK VERSION USAGE**
+		isError := status >= 400
+		serviceName := route.Path
+		_ = proxyConfig.VersionResolver.TrackVersionUsage(tenantID, versionInfo.Version, serviceName, isError)
+		
 		logger.Info("Proxy request completed",
 			"backend", backend.URL,
 			"status", status,
 			"duration_ms", duration.Milliseconds(),
+			"version", versionInfo.Version,
+			"tenant_id", tenantID.String(),
 		)
 	}
 }
