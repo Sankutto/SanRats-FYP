@@ -28,8 +28,8 @@ func NewShadowEvaluator(service *PolicyVersionService, activeEngine *opa.PolicyE
 	}
 }
 
-// EvaluationContext holds context for policy evaluation
-type EvaluationContext struct {
+// ShadowEvaluationContext holds context for policy evaluation
+type ShadowEvaluationContext struct {
 	TenantID   string
 	Path       string
 	Method     string
@@ -40,8 +40,8 @@ type EvaluationContext struct {
 	Metadata   map[string]interface{}
 }
 
-// EvaluationResult contains results from both active and shadow policy evaluations
-type EvaluationResult struct {
+// ShadowEvaluationResult contains results from both active and shadow policy evaluations
+type ShadowEvaluationResult struct {
 	ActiveResult  *opa.PolicyResult
 	ShadowResults map[string]*ShadowPolicyResult
 	Divergences   []DivergenceRecord
@@ -64,15 +64,15 @@ type DivergenceRecord struct {
 	PolicyVersion  string
 	ActiveDecision bool
 	ShadowDecision bool
-	Context        *EvaluationContext
+	Context        *ShadowEvaluationContext
 	Timestamp      time.Time
 }
 
 // EvaluateWithShadow evaluates both active and shadow policies in parallel
-func (se *ShadowEvaluator) EvaluateWithShadow(ctx context.Context, decisionPath string, evalCtx *EvaluationContext) (*EvaluationResult, error) {
+func (se *ShadowEvaluator) EvaluateWithShadow(ctx context.Context, decisionPath string, evalCtx *ShadowEvaluationContext) (*ShadowEvaluationResult, error) {
 	startTime := time.Now()
 
-	result := &EvaluationResult{
+	result := &ShadowEvaluationResult{
 		ShadowResults: make(map[string]*ShadowPolicyResult),
 		Divergences:   make([]DivergenceRecord, 0),
 		EvaluatedAt:   startTime,

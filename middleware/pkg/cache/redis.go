@@ -61,5 +61,10 @@ func (r *RedisClient) Close() error {
     return r.client.Close()
 }
 
+// GetClient returns the underlying Redis client
+func (r *RedisClient) GetClient() *redis.Client {
+    return r.client
+}
+
 // RedisCache is an alias for RedisClient for backward compatibility
 type RedisCache = RedisClient

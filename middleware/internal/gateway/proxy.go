@@ -12,13 +12,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 	"sanrats-middleware/internal/config"
 	"sanrats-middleware/internal/models"
 	"sanrats-middleware/internal/observability"
+	"sanrats-middleware/internal/policy"
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/logger"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // ProxyConfig holds the proxy configuration and dependencies
@@ -28,6 +30,7 @@ type ProxyConfig struct {
 	Redis                 *cache.RedisClient
 	Client                *http.Client
 	CircuitBreakerManager *CircuitBreakerManager
+	VersionDetector       *policy.VersionMismatchDetector
 }
 
 // RoundRobinCounter holds round-robin state per route
@@ -62,12 +65,19 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		HalfOpenMaxReqs: 3,                  // Need 3 successful requests to close circuit
 	})
 	
+	// Initialize version mismatch detector
+	var versionDetector *policy.VersionMismatchDetector
+	if redis != nil && redis.GetClient() != nil {
+		versionDetector = policy.NewVersionMismatchDetector(db, redis.GetClient())
+	}
+	
 	proxyConfig := &ProxyConfig{
 		Config:                cfg,
 		DB:                    db,
 		Redis:                 redis,
 		Client:                defaultClient,
 		CircuitBreakerManager: circuitBreakerManager,
+		VersionDetector:       versionDetector,
 	}
 
 	return func(c *gin.Context) {
@@ -78,6 +88,32 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		requestID := c.GetString("request_id")
 		path := c.Request.URL.Path
 		method := c.Request.Method
+
+		// Extract customization ID and API version from headers if present
+		customizationID := c.GetHeader("X-Customization-ID")
+		apiVersion := c.GetHeader("X-API-Version")
+		if apiVersion == "" {
+			apiVersion = c.GetHeader("Accept-Version")
+		}
+		
+		// Check for version mismatch if customization is specified
+		if proxyConfig.VersionDetector != nil && customizationID != "" && apiVersion != "" {
+			if err := proxyConfig.VersionDetector.CheckVersionMismatch(
+				c.Request.Context(),
+				tenantID,
+				customizationID,
+				apiVersion,
+				path,
+				method,
+			); err != nil {
+				logger.Error("Version mismatch check failed",
+					"error", err,
+					"tenant_id", tenantID,
+					"customization_id", customizationID,
+				)
+				// Don't fail the request, just log
+			}
+		}
 
 		logger.Info("Proxy request received",
 			"tenant_id", tenantID,

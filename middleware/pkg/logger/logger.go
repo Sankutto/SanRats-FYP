@@ -49,3 +49,8 @@ func Warn(msg string, fields ...interface{}) {
 func Sync() {
     _ = log.Sync()
 }
+
+// GetLogger returns the global logger instance
+func GetLogger() *zap.Logger {
+	return log
+}
