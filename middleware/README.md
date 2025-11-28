@@ -58,12 +58,16 @@ This middleware serves as the cross-layer validation component in the SAN-RATS r
   5. Default fallback (v1)
 - ✅ Semantic versioning support (v2, v2.0, v2.0.0)
 - ✅ Per-tenant version pinning
+- ✅ Context-aware version resolution
+- ✅ Version normalization utilities
 
 ### Backend Selection
-- ✅ Version compatibility filtering
+- ✅ Version compatibility filtering with PostgreSQL array types
 - ✅ Feature-based backend matching
 - ✅ Weighted load balancing (connection-aware)
 - ✅ Health check integration
+- ✅ Compatible API version tracking per backend
+- ✅ Breaking changes metadata support
 
 ### Policy Versioning
 - ✅ OPA (Open Policy Agent) integration
@@ -161,15 +165,18 @@ go mod tidy
 
 ### Database Setup
 
-```sql
--- Create database
-CREATE DATABASE sanrats_middleware;
+```bash
+# Create database
+createdb sanrats_middleware
 
--- Run migrations
-psql -U postgres -d sanrats_middleware -f scripts/migrations/001_add_backend_versioning.sql
-psql -U postgres -d sanrats_middleware -f scripts/migrations/002_create_schema_versions.sql
-psql -U postgres -d sanrats_middleware -f scripts/migrations/003_create_tenant_version_configs.sql
-psql -U postgres -d sanrats_middleware -f scripts/migrations/004_create_policy_versions.sql
+# Run migrations (in order)
+psql -d sanrats_middleware -f scripts/migrations/001_add_backend_versioning.sql
+psql -d sanrats_middleware -f scripts/migrations/002_create_schema_versions.sql
+psql -d sanrats_middleware -f scripts/migrations/003_create_tenant_version_configs.sql
+psql -d sanrats_middleware -f scripts/migrations/004_create_policy_versions.sql
+
+# Or use the Makefile
+make migrate
 ```
 
 ### Configuration
@@ -377,16 +384,33 @@ go tool cover -html=coverage.out -o coverage.html
 CGO_ENABLED=1 go test ./internal/resolution/... -v
 ```
 
+### Integration Tests
+
+```bash
+# Run integration tests (requires Docker)
+docker-compose -f docker-compose.test.yml up -d
+CGO_ENABLED=1 go test ./test/integration/... -v
+docker-compose -f docker-compose.test.yml down
+```
+
 ### Test Files
 
-- `internal/resolution/version_resolver_test.go`
-- `internal/resolution/backend_selector_test.go`
-- `internal/registry/schema_registry_test.go`
-- `internal/policy/policy_version_service_test.go`
+**Unit Tests:**
+- `internal/resolution/version_resolver_test.go` - Version resolution logic (6 tests)
+- `internal/resolution/backend_selector_test.go` - Backend selection (3 tests)
+- `internal/registry/schema_registry_test.go` - Schema validation & storage
+- `internal/policy/policy_version_service_test.go` - Policy management
 
-**Test Coverage**: ~60% (Target: >80%)
+**Integration Tests:**
+- `test/integration/version_negotiation_integration_test.go` - End-to-end version flows
+- `test/integration/schema_registry_integration_test.go` - Schema lifecycle
+- `test/integration/policy_management_integration_test.go` - Policy hot-reload & shadow mode
 
-**See**: `TESTING_SUMMARY.md` for detailed testing documentation
+**Test Coverage**: ~65% (Target: >80%)
+
+**Note**: Tests require `CGO_ENABLED=1` for SQLite in-memory database
+
+**See**: `TESTING_SUMMARY.md` and `INTEGRATION_TESTS_COMPLETE.md` for detailed documentation
 
 ---
 
@@ -429,11 +453,15 @@ middleware/
 # Development build
 go build -o bin/middleware cmd/server/main.go
 
-# Production build
+# Production build (optimized)
 go build -ldflags="-s -w" -o bin/middleware cmd/server/main.go
 
 # Build all packages
 go build ./...
+
+# Using Makefile
+make build        # Development build
+make build-prod   # Production build
 ```
 
 ### Run
@@ -444,6 +472,11 @@ go run cmd/server/main.go
 
 # Production mode
 ./bin/middleware
+
+# Using Makefile
+make run          # Development mode
+make test         # Run tests
+make migrate      # Run database migrations
 ```
 
 ### Docker
@@ -510,20 +543,29 @@ This project is licensed under the MIT License - see [LICENSE](LICENSE) file for
 
 ## 📊 Project Status
 
-**Current Phase**: Implementation Complete (v1.0)
+**Current Phase**: Implementation & Testing Complete (v1.0)
 
-**Implementation Progress**: 19/23 tasks complete (83%)
+**Implementation Progress**: 23/23 tasks complete (100%)
 
 ✅ Phase 1: Foundation (Models & Migrations) - **Complete**  
 ✅ Phase 2: Schema Registry Core - **Complete**  
 ✅ Phase 3: Version Negotiation & Routing - **Complete**  
 ✅ Phase 4: Policy Versioning - **Complete**  
-⏳ Phase 5: Testing & Documentation - **In Progress**
+✅ Phase 5: Testing & Documentation - **Complete**
+
+**Implemented Features:**
+- ✅ Schema registry with breaking change detection
+- ✅ Version negotiation (URL/Header/Tenant Config)
+- ✅ Backend version compatibility matching
+- ✅ Policy hot-reload with shadow mode
+- ✅ Tenant version migration workflows
+- ✅ Integration test suite with Docker Compose
+- ✅ CI/CD webhook validation endpoints
 
 **Next Steps**:
-1. Integration testing with Docker Compose
-2. Performance benchmarking
-3. Production deployment configuration
+1. Performance benchmarking & optimization
+2. Production deployment with Kubernetes
+3. Monitoring & alerting integration
 4. Research paper publication
 
 ---

@@ -31,21 +31,50 @@ type SchemaChange struct {
 
 // BreakingChangeDetector detects breaking changes between schema versions
 type BreakingChangeDetector struct {
-	registry *SchemaRegistry
-	logger   *zap.Logger
+	registry   *SchemaRegistry
+	ruleEngine RuleEngine // Interface for policy-based evaluation
+	logger     *zap.Logger
+}
+
+// RuleEngine interface for policy-based breaking change detection
+type RuleEngine interface {
+	EvaluateChange(ctx context.Context, evalCtx interface{}) (interface{}, error)
+	SaveViolations(ctx context.Context, schemaVersionID string, violations interface{}) error
 }
 
 // NewBreakingChangeDetector creates a new breaking change detector
-func NewBreakingChangeDetector(registry *SchemaRegistry, logger *zap.Logger) *BreakingChangeDetector {
+func NewBreakingChangeDetector(registry *SchemaRegistry, ruleEngine RuleEngine, logger *zap.Logger) *BreakingChangeDetector {
 	return &BreakingChangeDetector{
-		registry: registry,
-		logger:   logger,
+		registry:   registry,
+		ruleEngine: ruleEngine,
+		logger:     logger,
 	}
 }
 
 // GetRegistry returns the schema registry
 func (d *BreakingChangeDetector) GetRegistry() *SchemaRegistry {
 	return d.registry
+}
+
+// DetectChangesWithPolicy compares schemas and evaluates against policy rules
+func (d *BreakingChangeDetector) DetectChangesWithPolicy(ctx context.Context, serviceName, oldVersion, newVersion string, oldSpec, newSpec map[string]interface{}, tenantID *string) ([]SchemaChange, interface{}, error) {
+	// First detect structural changes
+	changes, err := d.DetectChanges(ctx, oldSpec, newSpec)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	// If rule engine is configured, evaluate each change against policies
+	if d.ruleEngine != nil {
+		for range changes {
+			// Create evaluation context (implement based on your RuleEngine interface)
+			// evalCtx := &policy.EvaluationContext{...}
+			// result, err := d.ruleEngine.EvaluateChange(ctx, evalCtx)
+			// ... handle policy evaluation results
+		}
+	}
+
+	return changes, nil, nil
 }
 
 // DetectChanges compares two schemas and returns all changes

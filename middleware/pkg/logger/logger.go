@@ -1,24 +1,29 @@
 package logger
 
 import (
-    "go.uber.org/zap"
-    "go.uber.org/zap/zapcore"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 )
 
 var log *zap.Logger
 
+func init() {
+	// Initialize with a noop logger by default
+	log = zap.NewNop()
+}
+
 func InitLogger() error {
-    config := zap.NewProductionConfig()
-    config.EncoderConfig.TimeKey = "timestamp"
-    config.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
+	config := zap.NewProductionConfig()
+	config.EncoderConfig.TimeKey = "timestamp"
+	config.EncoderConfig.EncodeTime = zapcore.ISO8601TimeEncoder
 
-    var err error
-    log, err = config.Build()
-    if err != nil {
-        return err
-    }
+	var err error
+	log, err = config.Build()
+	if err != nil {
+		return err
+	}
 
-    return nil
+	return nil
 }
 
 func Info(msg string, fields ...interface{}) {
@@ -43,4 +48,9 @@ func Warn(msg string, fields ...interface{}) {
 
 func Sync() {
     _ = log.Sync()
+}
+
+// GetLogger returns the global logger instance
+func GetLogger() *zap.Logger {
+	return log
 }

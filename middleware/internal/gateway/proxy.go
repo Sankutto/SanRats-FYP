@@ -12,22 +12,29 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 	"sanrats-middleware/internal/config"
 	"sanrats-middleware/internal/models"
 	"sanrats-middleware/internal/observability"
+	"sanrats-middleware/internal/policy"
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/logger"
+
+	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
 
 // ProxyConfig holds the proxy configuration and dependencies
 type ProxyConfig struct {
-	Config                *config.Config
-	DB                    *gorm.DB
-	Redis                 *cache.RedisClient
-	Client                *http.Client
-	CircuitBreakerManager *CircuitBreakerManager
+	Config                  *config.Config
+	DB                      *gorm.DB
+	Redis                   *cache.RedisClient
+	Client                  *http.Client
+	CircuitBreakerManager   *CircuitBreakerManager
+	VersionDetector         *policy.VersionMismatchDetector
+	PolicyValidator         *PolicyValidator
+	ConfigValidator         *ConfigValidator
+	CustomizationValidator  *CustomizationValidator
 }
 
 // RoundRobinCounter holds round-robin state per route
@@ -62,12 +69,29 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		HalfOpenMaxReqs: 3,                  // Need 3 successful requests to close circuit
 	})
 	
+	// Initialize version mismatch detector
+	var versionDetector *policy.VersionMismatchDetector
+	if redis != nil && redis.GetClient() != nil {
+		versionDetector = policy.NewVersionMismatchDetector(db, redis.GetClient())
+	}
+	
+	// Initialize validators
+	l, _ := zap.NewProduction()
+	configValidator := NewConfigValidator(l)
+	customizationValidator := NewCustomizationValidator(db, l)
+	// Note: PolicyValidator requires OPA engine - initialize when available
+	var policyValidator *PolicyValidator
+	
 	proxyConfig := &ProxyConfig{
-		Config:                cfg,
-		DB:                    db,
-		Redis:                 redis,
-		Client:                defaultClient,
-		CircuitBreakerManager: circuitBreakerManager,
+		Config:                 cfg,
+		DB:                     db,
+		Redis:                  redis,
+		Client:                 defaultClient,
+		CircuitBreakerManager:  circuitBreakerManager,
+		VersionDetector:        versionDetector,
+		PolicyValidator:        policyValidator,
+		ConfigValidator:        configValidator,
+		CustomizationValidator: customizationValidator,
 	}
 
 	return func(c *gin.Context) {
@@ -79,6 +103,32 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		path := c.Request.URL.Path
 		method := c.Request.Method
 
+		// Extract customization ID and API version from headers if present
+		customizationID := c.GetHeader("X-Customization-ID")
+		apiVersion := c.GetHeader("X-API-Version")
+		if apiVersion == "" {
+			apiVersion = c.GetHeader("Accept-Version")
+		}
+		
+		// Check for version mismatch if customization is specified
+		if proxyConfig.VersionDetector != nil && customizationID != "" && apiVersion != "" {
+			if err := proxyConfig.VersionDetector.CheckVersionMismatch(
+				c.Request.Context(),
+				tenantID,
+				customizationID,
+				apiVersion,
+				path,
+				method,
+			); err != nil {
+				logger.Error("Version mismatch check failed",
+					"error", err,
+					"tenant_id", tenantID,
+					"customization_id", customizationID,
+				)
+				// Don't fail the request, just log
+			}
+		}
+
 		logger.Info("Proxy request received",
 			"tenant_id", tenantID,
 			"request_id", requestID,
@@ -86,38 +136,87 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 			"path", path,
 		)
 
+		// Validate tenant configuration
+		if err := proxyConfig.ConfigValidator.ValidateTenantConfig(c, tenantID); err != nil {
+			// Error response already sent by validator
+			return
+		}
+
+		// Validate request against policies (if policy validator is configured)
+		if proxyConfig.PolicyValidator != nil {
+			if err := proxyConfig.PolicyValidator.ValidateRequest(c, tenantID); err != nil {
+				// Error response already sent by validator
+				return
+			}
+		}
+
 		// Find matching route
 		route, err := findRoute(proxyConfig.DB, path, method, tenantID)
 		if err != nil {
 			logger.Error("Failed to find route", "error", err, "path", path, "method", method)
-			c.JSON(http.StatusNotFound, gin.H{
-				"error":      "route not found",
-				"path":       path,
-				"method":     method,
-				"request_id": requestID,
+			errorResp := models.NewErrorResponse(
+				http.StatusNotFound,
+				"ROUTE_NOT_FOUND",
+				"No route configured for the requested path and method",
+			).WithRequestID(requestID).WithDetails(map[string]interface{}{
+				"path":   path,
+				"method": method,
 			})
+			c.JSON(http.StatusNotFound, errorResp)
 			return
 		}
 
-		// Check if route has active backends
-		if len(route.Backends) == 0 {
-			logger.Error("No backends available for route", "route_id", route.ID, "path", path)
-			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"error":      "no backends available",
-				"request_id": requestID,
-			})
+		// Validate route configuration
+		if err := proxyConfig.ConfigValidator.ValidateRouteConfig(c, route); err != nil {
+			// Error response already sent by validator
 			return
+		}
+
+		// Validate customization access (CRITICAL: Must happen before version check)
+		if len(route.RequiredCustomizationIDs) > 0 && !route.AllowWithoutCustomization {
+			// Use bulk validation for efficiency
+			if err := proxyConfig.CustomizationValidator.ValidateBulkCustomizationAccess(c, tenantID, route.RequiredCustomizationIDs); err != nil {
+				// Error response already sent by validator
+				return
+			}
+		}
+
+		// Check for version mismatches (only after customization is authorized)
+		if proxyConfig.VersionDetector != nil && customizationID != "" {
+			if err := proxyConfig.VersionDetector.CheckVersionMismatch(c.Request.Context(), tenantID, customizationID, apiVersion, path, method); err != nil {
+				// Version mismatch detection logs but doesn't block (fail-open)
+				// This is intentional - we want to track mismatches without disrupting service
+			}
 		}
 
 		// Select backend using load balancing strategy
 		backend, err := selectBackend(proxyConfig, route, tenantID)
 		if err != nil {
 			logger.Error("Failed to select backend", "error", err, "route_id", route.ID)
-			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"error":      "backend selection failed",
-				"request_id": requestID,
+			errorResp := models.NewErrorResponse(
+				http.StatusServiceUnavailable,
+				"BACKEND_UNAVAILABLE",
+				"No healthy backend servers available to handle this request",
+			).WithRequestID(requestID).WithDetails(map[string]interface{}{
+				"route_id": route.ID,
+				"strategy": route.Strategy,
 			})
+			c.JSON(http.StatusServiceUnavailable, errorResp)
 			return
+		}
+
+		// Validate backend configuration
+		if err := proxyConfig.ConfigValidator.ValidateBackendConfig(c, backend); err != nil {
+			// Error response already sent by validator
+			return
+		}
+
+		// Validate API version compatibility if version is specified
+		if apiVersion != "" {
+			if err := proxyConfig.ConfigValidator.ValidateAPIVersion(c, backend, apiVersion); err != nil {
+				// Error response already sent by validator
+				return
+			}
 		}
 
 		// Track active connection
@@ -145,11 +244,16 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 				"backend", backend.URL,
 				"circuit_state", circuitBreaker.GetState(),
 			)
-			c.JSON(http.StatusServiceUnavailable, gin.H{
-				"error":      "service temporarily unavailable",
-				"message":    "backend circuit breaker is open",
-				"request_id": requestID,
+			errorResp := models.NewErrorResponse(
+				http.StatusServiceUnavailable,
+				"CIRCUIT_BREAKER_OPEN",
+				"Service temporarily unavailable due to repeated failures",
+			).WithRequestID(requestID).WithDetails(map[string]interface{}{
+				"backend":       backend.URL,
+				"circuit_state": string(circuitBreaker.GetState()),
+				"retry_after":   "60 seconds",
 			})
+			c.JSON(http.StatusServiceUnavailable, errorResp)
 			return
 		}
 
@@ -173,11 +277,15 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 			backend.FailedRequests++
 			
 			if c.Writer.Status() == 0 {
-				c.JSON(http.StatusBadGateway, gin.H{
-					"error":      "backend error",
-					"message":    err.Error(),
-					"request_id": requestID,
+				errorResp := models.NewErrorResponse(
+					http.StatusBadGateway,
+					"BACKEND_ERROR",
+					"Backend server encountered an error while processing the request",
+				).WithRequestID(requestID).WithDetails(map[string]interface{}{
+					"backend": backend.URL,
+					"error":   err.Error(),
 				})
+				c.JSON(http.StatusBadGateway, errorResp)
 			}
 			return
 		}
