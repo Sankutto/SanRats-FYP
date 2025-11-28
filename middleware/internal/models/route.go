@@ -37,6 +37,10 @@ type Route struct {
 	RateLimitEnabled bool `json:"rate_limit_enabled" gorm:"default:false"`
 	RateLimitRPS     int  `json:"rate_limit_rps" gorm:"default:100"`
 	
+	// Customization requirements
+	RequiredCustomizationIDs []string `json:"required_customization_ids" gorm:"type:text[]"` // PostgreSQL array of customization IDs
+	AllowWithoutCustomization bool    `json:"allow_without_customization" gorm:"default:false"` // Allow access even if customizations missing
+	
 	// Metadata
 	IsActive  bool      `json:"is_active" gorm:"default:true"`
 	TenantID  string    `json:"tenant_id" gorm:"index"`

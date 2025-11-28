@@ -26,14 +26,15 @@ import (
 
 // ProxyConfig holds the proxy configuration and dependencies
 type ProxyConfig struct {
-	Config                *config.Config
-	DB                    *gorm.DB
-	Redis                 *cache.RedisClient
-	Client                *http.Client
-	CircuitBreakerManager *CircuitBreakerManager
-	VersionDetector       *policy.VersionMismatchDetector
-	PolicyValidator       *PolicyValidator
-	ConfigValidator       *ConfigValidator
+	Config                  *config.Config
+	DB                      *gorm.DB
+	Redis                   *cache.RedisClient
+	Client                  *http.Client
+	CircuitBreakerManager   *CircuitBreakerManager
+	VersionDetector         *policy.VersionMismatchDetector
+	PolicyValidator         *PolicyValidator
+	ConfigValidator         *ConfigValidator
+	CustomizationValidator  *CustomizationValidator
 }
 
 // RoundRobinCounter holds round-robin state per route
@@ -77,18 +78,20 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 	// Initialize validators
 	l, _ := zap.NewProduction()
 	configValidator := NewConfigValidator(l)
+	customizationValidator := NewCustomizationValidator(db, l)
 	// Note: PolicyValidator requires OPA engine - initialize when available
 	var policyValidator *PolicyValidator
 	
 	proxyConfig := &ProxyConfig{
-		Config:                cfg,
-		DB:                    db,
-		Redis:                 redis,
-		Client:                defaultClient,
-		CircuitBreakerManager: circuitBreakerManager,
-		VersionDetector:       versionDetector,
-		PolicyValidator:       policyValidator,
-		ConfigValidator:       configValidator,
+		Config:                 cfg,
+		DB:                     db,
+		Redis:                  redis,
+		Client:                 defaultClient,
+		CircuitBreakerManager:  circuitBreakerManager,
+		VersionDetector:        versionDetector,
+		PolicyValidator:        policyValidator,
+		ConfigValidator:        configValidator,
+		CustomizationValidator: customizationValidator,
 	}
 
 	return func(c *gin.Context) {
@@ -167,6 +170,23 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		if err := proxyConfig.ConfigValidator.ValidateRouteConfig(c, route); err != nil {
 			// Error response already sent by validator
 			return
+		}
+
+		// Validate customization access (CRITICAL: Must happen before version check)
+		if len(route.RequiredCustomizationIDs) > 0 && !route.AllowWithoutCustomization {
+			// Use bulk validation for efficiency
+			if err := proxyConfig.CustomizationValidator.ValidateBulkCustomizationAccess(c, tenantID, route.RequiredCustomizationIDs); err != nil {
+				// Error response already sent by validator
+				return
+			}
+		}
+
+		// Check for version mismatches (only after customization is authorized)
+		if proxyConfig.VersionDetector != nil && customizationID != "" {
+			if err := proxyConfig.VersionDetector.CheckVersionMismatch(c.Request.Context(), tenantID, customizationID, apiVersion, path, method); err != nil {
+				// Version mismatch detection logs but doesn't block (fail-open)
+				// This is intentional - we want to track mismatches without disrupting service
+			}
 		}
 
 		// Select backend using load balancing strategy

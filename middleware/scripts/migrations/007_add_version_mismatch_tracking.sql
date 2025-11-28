@@ -10,6 +10,8 @@ CREATE TABLE IF NOT EXISTS customization_version_bindings (
     expected_version VARCHAR(50) NOT NULL,
     binding_source VARCHAR(50) NOT NULL, -- 'declaration', 'inference', 'manual'
     confidence DECIMAL(5,2) DEFAULT 1.0, -- 0.0-1.0 for inferred bindings
+    is_active BOOLEAN DEFAULT TRUE, -- Whether customization is active
+    expires_at TIMESTAMP, -- Optional expiration date
     last_verified TIMESTAMP,
     verification_data JSONB, -- Store evidence of version usage
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -22,6 +24,8 @@ CREATE TABLE IF NOT EXISTS customization_version_bindings (
 CREATE INDEX idx_tenant_customization ON customization_version_bindings(tenant_id, customization_id);
 CREATE INDEX idx_tenant_expected_version ON customization_version_bindings(tenant_id, expected_version);
 CREATE INDEX idx_binding_source ON customization_version_bindings(binding_source);
+CREATE INDEX idx_is_active ON customization_version_bindings(is_active);
+CREATE INDEX idx_expires_at ON customization_version_bindings(expires_at);
 CREATE INDEX idx_deleted_at_bindings ON customization_version_bindings(deleted_at);
 
 -- Table: version_mismatches

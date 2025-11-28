@@ -14,6 +14,8 @@ type CustomizationVersionBinding struct {
 	ExpectedVersion  string         `gorm:"type:varchar(50);not null" json:"expected_version"`
 	BindingSource    string         `gorm:"type:varchar(50);not null" json:"binding_source"` // 'declaration', 'inference', 'manual'
 	Confidence       float64        `gorm:"type:decimal(5,2);default:1.0" json:"confidence"`  // 0.0-1.0 for inferred bindings
+	IsActive         bool           `gorm:"default:true;index" json:"is_active"`              // Whether customization is active
+	ExpiresAt        *time.Time     `gorm:"type:timestamp;index" json:"expires_at"`           // Optional expiration date
 	LastVerified     time.Time      `gorm:"type:timestamp" json:"last_verified"`
 	VerificationData string         `gorm:"type:jsonb" json:"verification_data"` // Store evidence of version usage
 	CreatedAt        time.Time      `json:"created_at"`
