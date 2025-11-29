@@ -1,6 +1,21 @@
 server:
   port: 8084
 
+sanrats:
+  multitenancy:
+    enabled: true
+    header: X-Tenant-ID
+
 spring:
   application:
     name: payroll-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/sanratsdb
+    username: postgres
+    password: root
+    driver-class-name: org.postgresql.Driver
+    
+  jpa:
+    hibernate:
+      ddl-auto: none

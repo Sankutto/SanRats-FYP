@@ -1,6 +1,21 @@
 server:
   port: 8083
 
+sanrats:
+  multitenancy:
+    enabled: true
+    header: X-Tenant-ID
+
 spring:
   application:
     name: attendance-service
+  
+  datasource:
+    url: jdbc:postgresql://localhost:5432/sanratsdb
+    username: postgres
+    password: root
+    driver-class-name: org.postgresql.driver
+
+  jpa:
+    hibernate:
+      ddl-auto: none
