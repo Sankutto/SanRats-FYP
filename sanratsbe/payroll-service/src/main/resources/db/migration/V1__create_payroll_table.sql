@@ -1,0 +1,10 @@
+CREATE TABLE payroll (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    employee_id BIGINT NOT NULL,
+    base_salary DECIMAL(15,2),
+    deductions DECIMAL(15,2),
+    net_salary DECIMAL(15,2),
+    metadata TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);

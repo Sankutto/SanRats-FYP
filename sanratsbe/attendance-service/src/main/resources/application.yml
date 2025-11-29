@@ -14,8 +14,8 @@ spring:
     url: jdbc:postgresql://localhost:5432/sanratsdb
     username: postgres
     password: root
-    driver-class-name: org.postgresql.driver
+    driver-class-name: org.postgresql.Driver
 
   jpa:
     hibernate:
-      ddl-auto: none
+      ddl-auto: update

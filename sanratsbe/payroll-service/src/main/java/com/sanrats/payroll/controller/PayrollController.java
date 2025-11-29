@@ -1,14 +1,49 @@
 package com.sanrats.payroll.controller;
 
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import com.sanrats.payroll.dto.CreatePayrollRequest;
+import com.sanrats.payroll.dto.PayrollDTO;
+import com.sanrats.payroll.dto.UpdatePayrollRequest;
+import com.sanrats.payroll.service.PayrollService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
-@RequestMapping("/payroll")
+@RequestMapping("/api/payroll")
 public class PayrollController {
-    @GetMapping("/ping")
-    public String ping() {
-        return "payroll-service-alive";
+
+    private final PayrollService service;
+
+    public PayrollController(PayrollService service) {
+        this.service = service;
+    }
+
+    @PostMapping
+    public ResponseEntity<PayrollDTO> create(@RequestBody @Valid CreatePayrollRequest req) {
+        return ResponseEntity.ok(service.create(req));
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<PayrollDTO> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(service.getById(id));
+    }
+
+    @GetMapping
+    public ResponseEntity<List<PayrollDTO>> listAll() {
+        return ResponseEntity.ok(service.listAll());
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<PayrollDTO> update(@PathVariable Long id,
+            @RequestBody UpdatePayrollRequest req) {
+        return ResponseEntity.ok(service.update(id, req));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        service.delete(id);
+        return ResponseEntity.noContent().build();
     }
 }
