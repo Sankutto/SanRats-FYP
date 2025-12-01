@@ -24,58 +24,70 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     @Override
     public EmployeeDTO create(CreateEmployeeRequest req) {
-        Employee e = new Employee();
-        e.setFullName(req.getFullName());
-        e.setEmail(req.getEmail());
-        e.setDepartment(req.getDepartment());
-        e.setMetadata(req.getMetadata());
-        Employee saved = repo.save(e);
+        Employee employee = new Employee();
+        employee.setFullName(req.getFullName());
+        employee.setEmail(req.getEmail());
+        employee.setDepartment(req.getDepartment());
+        employee.setMetadata(req.getMetadata());
+
+        Employee saved = repo.save(employee);
         return toDto(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
     public EmployeeDTO getById(Long id) {
-        Employee e = repo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + id));
-        return toDto(e);
+        Employee employee = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + id));
+        return toDto(employee);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<EmployeeDTO> listAll() {
-        return repo.findAll().stream().map(this::toDto).collect(Collectors.toList());
+        return repo.findAll().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
     }
 
     @Override
-    public EmployeeDTO update(UpdateEmployeeRequest req) {
-        Employee e = repo.findById(req.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + req.getId()));
-        if (req.getFullName() != null)
-            e.setFullName(req.getFullName());
-        if (req.getEmail() != null)
-            e.setEmail(req.getEmail());
-        if (req.getDepartment() != null)
-            e.setDepartment(req.getDepartment());
-        if (req.getMetadata() != null)
-            e.setMetadata(req.getMetadata());
-        Employee saved = repo.save(e);
+    public EmployeeDTO update(Long id, UpdateEmployeeRequest req) {
+        Employee employee = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + id));
+
+        if (req.getFullName() != null) {
+            employee.setFullName(req.getFullName());
+        }
+        if (req.getEmail() != null) {
+            employee.setEmail(req.getEmail());
+        }
+        if (req.getDepartment() != null) {
+            employee.setDepartment(req.getDepartment());
+        }
+        if (req.getMetadata() != null) {
+            employee.setMetadata(req.getMetadata());
+        }
+
+        Employee saved = repo.save(employee);
         return toDto(saved);
     }
 
     @Override
     public void delete(Long id) {
-        Employee e = repo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + id));
-        repo.delete(e);
+        Employee employee = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Employee not found: " + id));
+        repo.delete(employee);
     }
 
-    private EmployeeDTO toDto(Employee e) {
-        EmployeeDTO dto = new EmployeeDTO();
-        dto.setId(e.getId());
-        dto.setFullName(e.getFullName());
-        dto.setEmail(e.getEmail());
-        dto.setDepartment(e.getDepartment());
-        dto.setMetadata(e.getMetadata());
-        return dto;
+    private EmployeeDTO toDto(Employee entity) {
+        return EmployeeDTO.builder()
+                .id(entity.getId())
+                .fullName(entity.getFullName())
+                .email(entity.getEmail())
+                .department(entity.getDepartment())
+                .metadata(entity.getMetadata())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
-
 }

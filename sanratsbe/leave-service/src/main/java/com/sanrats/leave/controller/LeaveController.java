@@ -1,9 +1,14 @@
 package com.sanrats.leave.controller;
 
-import com.sanrats.leave.dto.*;
+import com.sanrats.leave.dto.CreateLeaveRequest;
+import com.sanrats.leave.dto.LeaveDTO;
+import com.sanrats.leave.dto.UpdateLeaveRequest;
 import com.sanrats.leave.service.LeaveService;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -17,27 +22,38 @@ public class LeaveController {
     }
 
     @PostMapping
-    public LeaveDTO create(@RequestBody CreateLeaveRequest req) {
-        return service.create(req);
+    public ResponseEntity<LeaveDTO> create(@Valid @RequestBody CreateLeaveRequest req) {
+        LeaveDTO created = service.create(req);
+        return ResponseEntity
+                .created(URI.create("/api/leaves/" + created.getId()))
+                .body(created);
     }
 
     @GetMapping("/{id}")
-    public LeaveDTO get(@PathVariable Long id) {
-        return service.getById(id);
+    public ResponseEntity<LeaveDTO> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(service.getById(id));
     }
 
     @GetMapping
-    public List<LeaveDTO> list() {
-        return service.listAll();
+    public ResponseEntity<List<LeaveDTO>> listAll() {
+        return ResponseEntity.ok(service.listAll());
     }
 
-    @PutMapping
-    public LeaveDTO update(@RequestBody UpdateLeaveRequest req) {
-        return service.update(req);
+    @GetMapping("/employee/{employeeId}")
+    public ResponseEntity<List<LeaveDTO>> getByEmployeeId(@PathVariable Long employeeId) {
+        return ResponseEntity.ok(service.getByEmployeeId(employeeId));
+    }
+
+    @PutMapping("/{id}")
+    public ResponseEntity<LeaveDTO> update(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateLeaveRequest req) {
+        return ResponseEntity.ok(service.update(id, req));
     }
 
     @DeleteMapping("/{id}")
-    public void delete(@PathVariable Long id) {
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.delete(id);
+        return ResponseEntity.noContent().build();
     }
 }

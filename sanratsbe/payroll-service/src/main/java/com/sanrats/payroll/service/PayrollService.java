@@ -14,6 +14,8 @@ public interface PayrollService {
 
     List<PayrollDTO> listAll();
 
+    List<PayrollDTO> getByEmployeeId(Long employeeId);
+
     PayrollDTO update(Long id, UpdatePayrollRequest req);
 
     void delete(Long id);

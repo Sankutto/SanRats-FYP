@@ -1,10 +1,5 @@
 server:
   port: 8082
-    
-sanrats:
-  multitenancy:
-    enabled: true
-    header: X-Tenant-ID
 
 spring:
   application:
@@ -15,7 +10,35 @@ spring:
     username: postgres
     password: root
     driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 30000
+      pool-name: LeaveServiceHikariPool
+      max-lifetime: 1800000
+      connection-timeout: 30000
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: none
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  flyway:
+    enabled: false
+
+# Multi-tenancy configuration
+multitenancy:
+  default-schema: public
+  excluded-paths: /actuator/**,/health,/info
+
+# Logging configuration
+logging:
+  level:
+    root: INFO
+    com.sanrats: DEBUG
+    com.sanrats.common.multitenancy: DEBUG
+    org.hibernate.SQL: DEBUG

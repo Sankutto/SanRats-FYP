@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -23,76 +24,130 @@ public class PayrollServiceImpl implements PayrollService {
         this.repo = repo;
     }
 
-    private BigDecimal calculateNet(BigDecimal base, BigDecimal ded) {
-        if (base == null)
-            base = BigDecimal.ZERO;
-        if (ded == null)
-            ded = BigDecimal.ZERO;
-        return base.subtract(ded);
-    }
-
     @Override
     public PayrollDTO create(CreatePayrollRequest req) {
-        Payroll p = new Payroll();
-        p.setEmployeeId(req.getEmployeeId());
-        p.setBaseSalary(req.getBaseSalary());
-        p.setDeductions(req.getDeductions());
-        p.setNetSalary(calculateNet(req.getBaseSalary(), req.getDeductions()));
-        p.setMetadata(req.getMetadata());
+        Payroll payroll = new Payroll();
+        payroll.setEmployeeId(req.getEmployeeId());
+        payroll.setPayPeriodStart(req.getPayPeriodStart());
+        payroll.setPayPeriodEnd(req.getPayPeriodEnd());
+        payroll.setBaseSalary(req.getBaseSalary());
+        payroll.setDeductions(req.getDeductions() != null ? req.getDeductions() : BigDecimal.ZERO);
+        payroll.setBonuses(req.getBonuses() != null ? req.getBonuses() : BigDecimal.ZERO);
+        payroll.setStatus(req.getStatus() != null ? req.getStatus() : "PENDING");
+        payroll.setMetadata(req.getMetadata());
 
-        Payroll saved = repo.save(p);
+        // Calculate net pay: baseSalary + bonuses - deductions
+        payroll.setNetPay(calculateNetPay(
+                payroll.getBaseSalary(),
+                payroll.getBonuses(),
+                payroll.getDeductions()
+        ));
+
+        Payroll saved = repo.save(payroll);
         return toDto(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
     public PayrollDTO getById(Long id) {
-        Payroll p = repo.findById(id)
+        Payroll payroll = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll not found: " + id));
-        return toDto(p);
+        return toDto(payroll);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PayrollDTO> listAll() {
-        return repo.findAll().stream().map(this::toDto).collect(Collectors.toList());
+        return repo.findAll().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PayrollDTO> getByEmployeeId(Long employeeId) {
+        return repo.findByEmployeeId(employeeId).stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
     }
 
     @Override
     public PayrollDTO update(Long id, UpdatePayrollRequest req) {
-        Payroll p = repo.findById(id)
+        Payroll payroll = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll not found: " + id));
 
+        if (req.getPayPeriodStart() != null) {
+            payroll.setPayPeriodStart(req.getPayPeriodStart());
+        }
+        if (req.getPayPeriodEnd() != null) {
+            payroll.setPayPeriodEnd(req.getPayPeriodEnd());
+        }
         if (req.getBaseSalary() != null) {
-            p.setBaseSalary(req.getBaseSalary());
+            payroll.setBaseSalary(req.getBaseSalary());
         }
         if (req.getDeductions() != null) {
-            p.setDeductions(req.getDeductions());
+            payroll.setDeductions(req.getDeductions());
+        }
+        if (req.getBonuses() != null) {
+            payroll.setBonuses(req.getBonuses());
+        }
+        if (req.getStatus() != null) {
+            payroll.setStatus(req.getStatus());
+            // Auto-set paidAt when status changes to PAID
+            if ("PAID".equals(req.getStatus()) && payroll.getPaidAt() == null) {
+                payroll.setPaidAt(LocalDateTime.now());
+            }
+        }
+        if (req.getPaidAt() != null) {
+            payroll.setPaidAt(req.getPaidAt());
         }
         if (req.getMetadata() != null) {
-            p.setMetadata(req.getMetadata());
+            payroll.setMetadata(req.getMetadata());
         }
 
-        p.setNetSalary(calculateNet(p.getBaseSalary(), p.getDeductions()));
+        // Recalculate net pay
+        payroll.setNetPay(calculateNetPay(
+                payroll.getBaseSalary(),
+                payroll.getBonuses(),
+                payroll.getDeductions()
+        ));
 
-        Payroll saved = repo.save(p);
+        Payroll saved = repo.save(payroll);
         return toDto(saved);
     }
 
     @Override
     public void delete(Long id) {
-        Payroll p = repo.findById(id)
+        Payroll payroll = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payroll not found: " + id));
-        repo.delete(p);
+        repo.delete(payroll);
     }
 
-    private PayrollDTO toDto(Payroll p) {
-        return new PayrollDTO(
-                p.getId(),
-                p.getEmployeeId(),
-                p.getBaseSalary(),
-                p.getDeductions(),
-                p.getNetSalary(),
-                p.getMetadata());
+    /**
+     * Calculate net pay: baseSalary + bonuses - deductions
+     */
+    private BigDecimal calculateNetPay(BigDecimal baseSalary, BigDecimal bonuses, BigDecimal deductions) {
+        BigDecimal base = baseSalary != null ? baseSalary : BigDecimal.ZERO;
+        BigDecimal bonus = bonuses != null ? bonuses : BigDecimal.ZERO;
+        BigDecimal ded = deductions != null ? deductions : BigDecimal.ZERO;
+        return base.add(bonus).subtract(ded);
+    }
+
+    private PayrollDTO toDto(Payroll entity) {
+        return PayrollDTO.builder()
+                .id(entity.getId())
+                .employeeId(entity.getEmployeeId())
+                .payPeriodStart(entity.getPayPeriodStart())
+                .payPeriodEnd(entity.getPayPeriodEnd())
+                .baseSalary(entity.getBaseSalary())
+                .deductions(entity.getDeductions())
+                .bonuses(entity.getBonuses())
+                .netPay(entity.getNetPay())
+                .status(entity.getStatus())
+                .paidAt(entity.getPaidAt())
+                .metadata(entity.getMetadata())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 }

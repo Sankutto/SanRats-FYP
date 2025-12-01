@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.util.List;
 
 @RestController
@@ -21,8 +22,11 @@ public class PayrollController {
     }
 
     @PostMapping
-    public ResponseEntity<PayrollDTO> create(@RequestBody @Valid CreatePayrollRequest req) {
-        return ResponseEntity.ok(service.create(req));
+    public ResponseEntity<PayrollDTO> create(@Valid @RequestBody CreatePayrollRequest req) {
+        PayrollDTO created = service.create(req);
+        return ResponseEntity
+                .created(URI.create("/api/payroll/" + created.getId()))
+                .body(created);
     }
 
     @GetMapping("/{id}")
@@ -35,9 +39,15 @@ public class PayrollController {
         return ResponseEntity.ok(service.listAll());
     }
 
+    @GetMapping("/employee/{employeeId}")
+    public ResponseEntity<List<PayrollDTO>> getByEmployeeId(@PathVariable Long employeeId) {
+        return ResponseEntity.ok(service.getByEmployeeId(employeeId));
+    }
+
     @PutMapping("/{id}")
-    public ResponseEntity<PayrollDTO> update(@PathVariable Long id,
-            @RequestBody UpdatePayrollRequest req) {
+    public ResponseEntity<PayrollDTO> update(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdatePayrollRequest req) {
         return ResponseEntity.ok(service.update(id, req));
     }
 

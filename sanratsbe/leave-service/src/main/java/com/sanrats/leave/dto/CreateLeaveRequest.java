@@ -1,24 +1,33 @@
 package com.sanrats.leave.dto;
 
 import jakarta.validation.constraints.NotNull;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
+
+import java.time.LocalDate;
+import java.util.Map;
 
 @Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class CreateLeaveRequest {
 
-    @NotNull
+    @NotNull(message = "Employee ID is required")
     private Long employeeId;
 
-    @NotNull
+    @NotNull(message = "Leave type is required")
     private String leaveType;
 
-    @NotNull
-    private String startDate;
+    @NotNull(message = "Start date is required")
+    private LocalDate startDate;
 
-    @NotNull
-    private String endDate;
+    @NotNull(message = "End date is required")
+    private LocalDate endDate;
 
     private String reason;
 
-    private String metadata;
+    private Map<String, Object> metadata;
 }

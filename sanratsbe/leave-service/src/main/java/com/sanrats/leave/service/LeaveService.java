@@ -1,6 +1,9 @@
 package com.sanrats.leave.service;
 
-import com.sanrats.leave.dto.*;
+import com.sanrats.leave.dto.CreateLeaveRequest;
+import com.sanrats.leave.dto.LeaveDTO;
+import com.sanrats.leave.dto.UpdateLeaveRequest;
+
 import java.util.List;
 
 public interface LeaveService {
@@ -10,8 +13,10 @@ public interface LeaveService {
     LeaveDTO getById(Long id);
 
     List<LeaveDTO> listAll();
+    
+    List<LeaveDTO> getByEmployeeId(Long employeeId);
 
-    LeaveDTO update(UpdateLeaveRequest req);
+    LeaveDTO update(Long id, UpdateLeaveRequest req);
 
     void delete(Long id);
 }

@@ -1,15 +1,20 @@
 package com.sanrats.leave.service;
 
-import com.sanrats.leave.dto.*;
+import com.sanrats.leave.dto.CreateLeaveRequest;
+import com.sanrats.leave.dto.LeaveDTO;
+import com.sanrats.leave.dto.UpdateLeaveRequest;
 import com.sanrats.leave.entity.Leave;
 import com.sanrats.leave.exception.ResourceNotFoundException;
 import com.sanrats.leave.repository.LeaveRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
+@Transactional
 public class LeaveServiceImpl implements LeaveService {
 
     private final LeaveRepository repo;
@@ -20,67 +25,105 @@ public class LeaveServiceImpl implements LeaveService {
 
     @Override
     public LeaveDTO create(CreateLeaveRequest req) {
-        Leave l = new Leave();
-        l.setEmployeeId(req.getEmployeeId());
-        l.setLeaveType(req.getLeaveType());
-        l.setStartDate(req.getStartDate());
-        l.setEndDate(req.getEndDate());
-        l.setStatus("PENDING");
-        l.setReason(req.getReason());
-        l.setMetadata(req.getMetadata());
-        return toDto(repo.save(l));
+        Leave leave = new Leave();
+        leave.setEmployeeId(req.getEmployeeId());
+        leave.setLeaveType(req.getLeaveType());
+        leave.setStartDate(req.getStartDate());
+        leave.setEndDate(req.getEndDate());
+        leave.setDaysCount(calculateDays(req.getStartDate(), req.getEndDate()));
+        leave.setStatus("PENDING");
+        leave.setReason(req.getReason());
+        leave.setMetadata(req.getMetadata());
+
+        Leave saved = repo.save(leave);
+        return toDto(saved);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public LeaveDTO getById(Long id) {
-        Leave l = repo.findById(id)
+        Leave leave = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Leave not found: " + id));
-        return toDto(l);
+        return toDto(leave);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<LeaveDTO> listAll() {
-        return repo.findAll().stream().map(this::toDto).collect(Collectors.toList());
+        return repo.findAll().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
     }
 
     @Override
-    public LeaveDTO update(UpdateLeaveRequest req) {
-        Leave l = repo.findById(req.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Leave not found: " + req.getId()));
+    @Transactional(readOnly = true)
+    public List<LeaveDTO> getByEmployeeId(Long employeeId) {
+        return repo.findByEmployeeId(employeeId).stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
+    }
 
-        if (req.getLeaveType() != null)
-            l.setLeaveType(req.getLeaveType());
-        if (req.getStartDate() != null)
-            l.setStartDate(req.getStartDate());
-        if (req.getEndDate() != null)
-            l.setEndDate(req.getEndDate());
-        if (req.getStatus() != null)
-            l.setStatus(req.getStatus());
-        if (req.getReason() != null)
-            l.setReason(req.getReason());
-        if (req.getMetadata() != null)
-            l.setMetadata(req.getMetadata());
+    @Override
+    public LeaveDTO update(Long id, UpdateLeaveRequest req) {
+        Leave leave = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Leave not found: " + id));
 
-        return toDto(repo.save(l));
+        if (req.getLeaveType() != null) {
+            leave.setLeaveType(req.getLeaveType());
+        }
+        if (req.getStartDate() != null) {
+            leave.setStartDate(req.getStartDate());
+        }
+        if (req.getEndDate() != null) {
+            leave.setEndDate(req.getEndDate());
+        }
+        if (req.getStatus() != null) {
+            leave.setStatus(req.getStatus());
+        }
+        if (req.getReason() != null) {
+            leave.setReason(req.getReason());
+        }
+        if (req.getMetadata() != null) {
+            leave.setMetadata(req.getMetadata());
+        }
+
+        // Recalculate days if dates changed
+        leave.setDaysCount(calculateDays(leave.getStartDate(), leave.getEndDate()));
+
+        Leave saved = repo.save(leave);
+        return toDto(saved);
     }
 
     @Override
     public void delete(Long id) {
-        Leave l = repo.findById(id)
+        Leave leave = repo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Leave not found: " + id));
-        repo.delete(l);
+        repo.delete(leave);
     }
 
-    private LeaveDTO toDto(Leave l) {
-        LeaveDTO dto = new LeaveDTO();
-        dto.setId(l.getId());
-        dto.setEmployeeId(l.getEmployeeId());
-        dto.setLeaveType(l.getLeaveType());
-        dto.setStartDate(l.getStartDate());
-        dto.setEndDate(l.getEndDate());
-        dto.setStatus(l.getStatus());
-        dto.setReason(l.getReason());
-        dto.setMetadata(l.getMetadata());
-        return dto;
+    private Integer calculateDays(java.time.LocalDate startDate, java.time.LocalDate endDate) {
+        if (startDate == null || endDate == null) {
+            return 0;
+        }
+        // Add 1 to include both start and end dates
+        return (int) ChronoUnit.DAYS.between(startDate, endDate) + 1;
+    }
+
+    private LeaveDTO toDto(Leave entity) {
+        return LeaveDTO.builder()
+                .id(entity.getId())
+                .employeeId(entity.getEmployeeId())
+                .leaveType(entity.getLeaveType())
+                .startDate(entity.getStartDate())
+                .endDate(entity.getEndDate())
+                .daysCount(entity.getDaysCount())
+                .status(entity.getStatus())
+                .reason(entity.getReason())
+                .approvedBy(entity.getApprovedBy())
+                .approvedAt(entity.getApprovedAt())
+                .metadata(entity.getMetadata())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 }

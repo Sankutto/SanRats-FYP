@@ -15,38 +15,40 @@ import java.util.List;
 @RequestMapping("/api/employees")
 public class EmployeeController {
 
-    private final EmployeeService svc;
+    private final EmployeeService service;
 
-    public EmployeeController(EmployeeService svc) {
-        this.svc = svc;
+    public EmployeeController(EmployeeService service) {
+        this.service = service;
     }
 
     @PostMapping
     public ResponseEntity<EmployeeDTO> create(@Valid @RequestBody CreateEmployeeRequest req) {
-        EmployeeDTO created = svc.create(req);
-        return ResponseEntity.created(URI.create("/api/employees/" + created.getId())).body(created);
+        EmployeeDTO created = service.create(req);
+        return ResponseEntity
+                .created(URI.create("/api/employees/" + created.getId()))
+                .body(created);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<EmployeeDTO> get(@PathVariable Long id) {
-        return ResponseEntity.ok(svc.getById(id));
+    public ResponseEntity<EmployeeDTO> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(service.getById(id));
     }
 
     @GetMapping
-    public ResponseEntity<List<EmployeeDTO>> list() {
-        return ResponseEntity.ok(svc.listAll());
+    public ResponseEntity<List<EmployeeDTO>> listAll() {
+        return ResponseEntity.ok(service.listAll());
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<EmployeeDTO> update(@PathVariable Long id, @Valid @RequestBody UpdateEmployeeRequest req) {
-        req.setId(id);
-        EmployeeDTO updated = svc.update(req);
-        return ResponseEntity.ok(updated);
+    public ResponseEntity<EmployeeDTO> update(
+            @PathVariable Long id,
+            @Valid @RequestBody UpdateEmployeeRequest req) {
+        return ResponseEntity.ok(service.update(id, req));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        svc.delete(id);
+        service.delete(id);
         return ResponseEntity.noContent().build();
     }
 }

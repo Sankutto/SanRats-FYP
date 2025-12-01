@@ -1,6 +1,8 @@
 package com.sanrats.attendance.service;
 
-import com.sanrats.attendance.dto.*;
+import com.sanrats.attendance.dto.AttendanceDTO;
+import com.sanrats.attendance.dto.CreateAttendanceRequest;
+import com.sanrats.attendance.dto.UpdateAttendanceRequest;
 import com.sanrats.attendance.entity.Attendance;
 import com.sanrats.attendance.exception.ResourceNotFoundException;
 import com.sanrats.attendance.repository.AttendanceRepository;
@@ -8,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -23,70 +26,101 @@ public class AttendanceServiceImpl implements AttendanceService {
 
     @Override
     public AttendanceDTO create(CreateAttendanceRequest req) {
-        Attendance att = new Attendance();
+        Attendance attendance = new Attendance();
+        attendance.setEmployeeId(req.getEmployeeId());
+        attendance.setDate(req.getDate());
+        attendance.setCheckInTime(req.getCheckInTime());
+        attendance.setCheckOutTime(req.getCheckOutTime());
+        attendance.setStatus(req.getStatus() != null ? req.getStatus() : "PRESENT");
+        attendance.setNotes(req.getNotes());
+        attendance.setMetadata(req.getMetadata());
 
-        att.setEmployeeId(req.getEmployeeId());
-        att.setClockIn(req.getClockIn());
-        att.setClockOut(req.getClockOut());
-        att.setMetadata(req.getMetadata());
-
-        att.setTotalHours(calcHours(req.getClockIn(), req.getClockOut()));
-
-        return toDTO(repo.save(att));
+        Attendance saved = repo.save(attendance);
+        return toDto(saved);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public AttendanceDTO get(Long id) {
-        Attendance att = repo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Attendance Not Found: " + id));
-        return toDTO(att);
+    public AttendanceDTO getById(Long id) {
+        Attendance attendance = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Attendance not found: " + id));
+        return toDto(attendance);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<AttendanceDTO> list() {
-        return repo.findAll().stream().map(this::toDTO).collect(Collectors.toList());
+    public List<AttendanceDTO> listAll() {
+        return repo.findAll().stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AttendanceDTO> getByEmployeeId(Long employeeId) {
+        return repo.findByEmployeeId(employeeId).stream()
+                .map(this::toDto)
+                .collect(Collectors.toList());
     }
 
     @Override
     public AttendanceDTO update(Long id, UpdateAttendanceRequest req) {
-        Attendance att = repo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Attendance Not Found: " + id));
+        Attendance attendance = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Attendance not found: " + id));
 
-        if (req.getClockIn() != null)
-            att.setClockIn(req.getClockIn());
-        if (req.getClockOut() != null)
-            att.setClockOut(req.getClockOut());
-        if (req.getMetadata() != null)
-            att.setMetadata(req.getMetadata());
+        if (req.getDate() != null) {
+            attendance.setDate(req.getDate());
+        }
+        if (req.getCheckInTime() != null) {
+            attendance.setCheckInTime(req.getCheckInTime());
+        }
+        if (req.getCheckOutTime() != null) {
+            attendance.setCheckOutTime(req.getCheckOutTime());
+        }
+        if (req.getStatus() != null) {
+            attendance.setStatus(req.getStatus());
+        }
+        if (req.getNotes() != null) {
+            attendance.setNotes(req.getNotes());
+        }
+        if (req.getMetadata() != null) {
+            attendance.setMetadata(req.getMetadata());
+        }
 
-        att.setTotalHours(calcHours(att.getClockIn(), att.getClockOut()));
-
-        return toDTO(repo.save(att));
+        Attendance saved = repo.save(attendance);
+        return toDto(saved);
     }
 
     @Override
     public void delete(Long id) {
-        Attendance att = repo.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Attendance Not Found: " + id));
-
-        repo.delete(att);
+        Attendance attendance = repo.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Attendance not found: " + id));
+        repo.delete(attendance);
     }
 
-    private Double calcHours(java.time.LocalDateTime in, java.time.LocalDateTime out) {
-        if (in == null || out == null)
+    /**
+     * Calculate total hours worked between check-in and check-out times.
+     */
+    private Double calculateHours(LocalDateTime checkIn, LocalDateTime checkOut) {
+        if (checkIn == null || checkOut == null) {
             return null;
-        return Duration.between(in, out).toMinutes() / 60.0;
+        }
+        return Duration.between(checkIn, checkOut).toMinutes() / 60.0;
     }
 
-    private AttendanceDTO toDTO(Attendance a) {
-        return new AttendanceDTO(
-                a.getId(),
-                a.getEmployeeId(),
-                a.getClockIn(),
-                a.getClockOut(),
-                a.getTotalHours(),
-                a.getMetadata());
+    private AttendanceDTO toDto(Attendance entity) {
+        return AttendanceDTO.builder()
+                .id(entity.getId())
+                .employeeId(entity.getEmployeeId())
+                .date(entity.getDate())
+                .checkInTime(entity.getCheckInTime())
+                .checkOutTime(entity.getCheckOutTime())
+                .status(entity.getStatus())
+                .notes(entity.getNotes())
+                .totalHours(calculateHours(entity.getCheckInTime(), entity.getCheckOutTime()))
+                .metadata(entity.getMetadata())
+                .createdAt(entity.getCreatedAt())
+                .updatedAt(entity.getUpdatedAt())
+                .build();
     }
 }
