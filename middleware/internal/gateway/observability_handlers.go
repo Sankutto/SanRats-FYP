@@ -45,7 +45,7 @@ func (h *ObservabilityHandler) GetMetricsSummary(c *gin.Context) {
 			MAX(value) as max_value,
 			COUNT(CASE WHEN status = 'error' THEN 1 END) as error_count
 		`).
-		Where("timestamp > NOW() - INTERVAL ? hour", hours).
+		Where(fmt.Sprintf("timestamp > NOW() - INTERVAL '%s hours'", hours)).
 		Group("metric_type")
 
 	if tenantID != "" {
@@ -191,7 +191,7 @@ func (h *ObservabilityHandler) GetTimeSeriesMetrics(c *gin.Context) {
 			COUNT(*) as count,
 			COUNT(CASE WHEN status = 'error' THEN 1 END) as error_count
 		`, truncFunc)).
-		Where("timestamp > NOW() - INTERVAL ? hour", hours).
+		Where(fmt.Sprintf("timestamp > NOW() - INTERVAL '%s hours'", hours)).
 		Group(fmt.Sprintf("DATE_TRUNC('%s', timestamp), metric_type", truncFunc)).
 		Order("timestamp DESC")
 
