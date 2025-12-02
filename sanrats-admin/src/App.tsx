@@ -13,6 +13,9 @@ import {
 } from "@ant-design/icons";
 import PolicyListPage from "./pages/PolicyListPage";
 import PolicyBuilderPage from "./pages/PolicyBuilderPage";
+import TenantConfigPage from "./pages/TenantConfigPage";
+import TenantConfigCreatePage from "./pages/TenantConfigCreatePage";
+import TenantRoutePoliciesPage from "./pages/TenantRoutePoliciesPage";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
@@ -53,6 +56,15 @@ function App() {
                   label: "Create Policy",
                   onClick: () => (window.location.href = "/policies/create"),
                 },
+                {
+                  type: "divider",
+                },
+                {
+                  key: "tenants",
+                  icon: <SettingOutlined />,
+                  label: "Tenant Configurations",
+                  onClick: () => (window.location.href = "/tenants"),
+                },
               ]}
             />
           </Sider>
@@ -71,6 +83,19 @@ function App() {
                 <Route
                   path="/policies/create"
                   element={<PolicyBuilderPage />}
+                />
+                <Route path="/tenants" element={<TenantConfigPage />} />
+                <Route
+                  path="/tenants/create"
+                  element={<TenantConfigCreatePage />}
+                />
+                <Route
+                  path="/tenants/:tenantId/edit"
+                  element={<TenantConfigCreatePage />}
+                />
+                <Route
+                  path="/tenants/:tenantId/routes"
+                  element={<TenantRoutePoliciesPage />}
                 />
               </Routes>
             </Content>

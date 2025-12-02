@@ -1,13 +1,14 @@
 package database
 
 import (
-    "fmt"
-    "time"
+	"fmt"
+	"time"
 
-    "sanrats-middleware/internal/config"
-    "gorm.io/driver/postgres"
-    "gorm.io/gorm"
-    "gorm.io/gorm/logger"
+	"sanrats-middleware/internal/config"
+
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func NewPostgresConnection(cfg config.DatabaseConfig) (*gorm.DB, error) {
@@ -46,7 +47,7 @@ func NewPostgresConnection(cfg config.DatabaseConfig) (*gorm.DB, error) {
 }
 
 func RunMigrations(db *gorm.DB) error {
-    // Auto-migrate will be called here
-    // We'll add this in the models section
+    // Auto-migrate models that are not managed by SQL migrations
+    // Tenant configs and audit logs are managed via SQL migrations
     return nil
 }

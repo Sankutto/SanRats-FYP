@@ -61,6 +61,19 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
         c.JSON(200, []interface{}{})
     })
     
+    // Tenant configuration endpoints
+    tenantHandler := NewTenantConfigHandler(db, logger.GetLogger())
+    
+    admin.GET("/tenants", tenantHandler.ListTenantConfigs)
+    admin.POST("/tenants", tenantHandler.CreateTenantConfig)
+    admin.GET("/tenants/:tenant_id", tenantHandler.GetTenantConfig)
+    admin.PUT("/tenants/:tenant_id", tenantHandler.UpdateTenantConfig)
+    
+    // Route policy endpoints
+    admin.GET("/tenants/:tenant_id/routes", tenantHandler.ListRoutePolicies)
+    admin.POST("/tenants/:tenant_id/routes", tenantHandler.AddRoutePolicy)
+    admin.DELETE("/tenants/routes/:policy_id", tenantHandler.DeleteRoutePolicy)
+    
     // TODO: Re-enable auth and full handlers after fixing OPA initialization
     /*
     admin.Use(AdminAuthMiddleware(cfg.Auth.JWTSecret, log))
