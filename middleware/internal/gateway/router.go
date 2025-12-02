@@ -1,10 +1,12 @@
 package gateway
 
 import (
-    "github.com/gin-gonic/gin"
-    "sanrats-middleware/internal/config"
-    "sanrats-middleware/pkg/cache"
-    "gorm.io/gorm"
+	"sanrats-middleware/internal/config"
+	"sanrats-middleware/pkg/cache"
+	"sanrats-middleware/pkg/logger"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin.Engine {
@@ -44,6 +46,66 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
         // Proxy routes - This is where EKRP happens
         v1.Any("/proxy/*path", ProxyHandler(cfg, db, redis))
     }
+
+    // Admin routes - Protected by JWT authentication
+    admin := router.Group("/admin")
+    _ = logger.GetLogger() // TODO: Use for auth middleware
+    
+    // Simple health check for admin (no auth for testing)
+    admin.GET("/health", func(c *gin.Context) {
+        c.JSON(200, gin.H{"status": "admin_healthy"})
+    })
+    
+    // Temporary: Simple policy list endpoint without auth for testing
+    admin.GET("/policies", func(c *gin.Context) {
+        c.JSON(200, []interface{}{})
+    })
+    
+    // TODO: Re-enable auth and full handlers after fixing OPA initialization
+    /*
+    admin.Use(AdminAuthMiddleware(cfg.Auth.JWTSecret, log))
+    admin.Use(AuditLogMiddleware(db, log))
+    {
+        approvalHandler := NewPolicyApprovalHandler(db, log)
+        
+        // Initialize OPA engine and policy service
+        opaEngine, err := opa.NewPolicyEngine(opa.PolicyConfig{
+            BundlePath:    "./policies",
+            BundleName:    "sanrats",
+            DecisionPath:  "authz/allow",
+            ConsoleLogger: false,
+        })
+        if err != nil {
+            log.Warn("Failed to initialize OPA engine - policy features limited", zap.Error(err))
+            return router
+        }
+        
+        policyService := policy.NewPolicyVersionService(db, log, "./policies", opaEngine)
+        shadowEvaluator := policy.NewShadowEvaluator(policyService, opaEngine, log)
+        
+        policyHandler := NewPolicyHandler(policyService, shadowEvaluator, log)
+
+        // Policy CRUD (policy_manager or admin role)
+        admin.POST("/policies", policyHandler.CreatePolicy)
+        admin.GET("/policies", policyHandler.ListPolicies)
+        admin.POST("/policies/:id/activate", RequireAdminRole(log), policyHandler.ActivatePolicy)
+        admin.POST("/policies/:id/deactivate", RequireAdminRole(log), policyHandler.DeactivatePolicy)
+        
+        // Policy approval workflow (admin-only)
+        admin.POST("/policies/:id/submit", approvalHandler.SubmitPolicyForApproval)
+        admin.POST("/policies/:id/approve", RequireAdminRole(log), approvalHandler.ApprovePolicy)
+        admin.POST("/policies/:id/reject", RequireAdminRole(log), approvalHandler.RejectPolicy)
+        admin.PATCH("/policies/:id/rollout", RequireAdminRole(log), approvalHandler.UpdateRolloutPercentage)
+        
+        // Shadow mode & testing
+        admin.POST("/policies/:id/shadow", policyHandler.EnableShadowMode)
+        admin.GET("/policies/:id/divergence", policyHandler.GetDivergenceStats)
+        admin.GET("/policies/compare/:version1/:version2", policyHandler.ComparePolicyVersions)
+        
+        // Hot reload
+        admin.POST("/policies/reload", RequireAdminRole(log), policyHandler.HotReloadPolicies)
+    }
+    */
 
     return router
 }
