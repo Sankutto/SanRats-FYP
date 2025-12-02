@@ -15,7 +15,9 @@ import PolicyListPage from "./pages/PolicyListPage";
 import PolicyBuilderPage from "./pages/PolicyBuilderPage";
 import TenantConfigPage from "./pages/TenantConfigPage";
 import TenantConfigCreatePage from "./pages/TenantConfigCreatePage";
+import TenantConfigEditPage from "./pages/TenantConfigEditPage";
 import TenantRoutePoliciesPage from "./pages/TenantRoutePoliciesPage";
+import TenantDashboard from "./pages/TenantDashboard";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
@@ -42,7 +44,7 @@ function App() {
                   key: "dashboard",
                   icon: <DashboardOutlined />,
                   label: "Dashboard",
-                  onClick: () => (window.location.href = "/"),
+                  onClick: () => (window.location.href = "/dashboard"),
                 },
                 {
                   key: "policies",
@@ -78,7 +80,11 @@ function App() {
               }}
             >
               <Routes>
-                <Route path="/" element={<Navigate to="/policies" replace />} />
+                <Route
+                  path="/"
+                  element={<Navigate to="/dashboard" replace />}
+                />
+                <Route path="/dashboard" element={<TenantDashboard />} />
                 <Route path="/policies" element={<PolicyListPage />} />
                 <Route
                   path="/policies/create"
@@ -91,7 +97,7 @@ function App() {
                 />
                 <Route
                   path="/tenants/:tenantId/edit"
-                  element={<TenantConfigCreatePage />}
+                  element={<TenantConfigEditPage />}
                 />
                 <Route
                   path="/tenants/:tenantId/routes"

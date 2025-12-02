@@ -74,6 +74,17 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.POST("/tenants/:tenant_id/routes", tenantHandler.AddRoutePolicy)
     admin.DELETE("/tenants/routes/:policy_id", tenantHandler.DeleteRoutePolicy)
     
+    // Observability and monitoring endpoints
+    obsHandler := NewObservabilityHandler(db, logger.GetLogger())
+    
+    admin.GET("/metrics/summary", obsHandler.GetMetricsSummary)
+    admin.GET("/metrics/timeseries", obsHandler.GetTimeSeriesMetrics)
+    admin.GET("/metrics/recent", obsHandler.GetRecentMetrics)
+    admin.GET("/system/health", obsHandler.GetSystemHealth)
+    admin.GET("/tenants/:tenant_id/customizations", obsHandler.GetTenantCustomizations)
+    admin.GET("/customizations/performance", obsHandler.GetCustomizationPerformance)
+    admin.GET("/logs/errors", obsHandler.GetErrorLogs)
+    
     // TODO: Re-enable auth and full handlers after fixing OPA initialization
     /*
     admin.Use(AdminAuthMiddleware(cfg.Auth.JWTSecret, log))

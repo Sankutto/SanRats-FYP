@@ -37,6 +37,13 @@ const TenantConfigForm: React.FC<TenantConfigFormProps> = ({
   const [loading, setLoading] = useState(false);
   const [routePolicies, setRoutePolicies] = useState<any[]>([]);
 
+  // Load initial values into form when editing
+  React.useEffect(() => {
+    if (initialValues) {
+      form.setFieldsValue(initialValues);
+    }
+  }, [initialValues, form]);
+
   const extensionOptions = [
     { label: "Circuit Breaker", value: "circuit_breaker" },
     { label: "Rate Limiting", value: "rate_limiting" },
