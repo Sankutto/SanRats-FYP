@@ -11,10 +11,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Security configuration for TABEPM service.
+ * Security configuration for TABEPM Service.
  * 
- * For Phase 1-7: Security is disabled to allow development.
- * Phase 8 will implement proper JWT authentication.
+ * For development (Phase 2), all endpoints are publicly accessible.
+ * Phase 8 will implement:
+ * - JWT-based authentication
+ * - Role-based authorization (SUPER_ADMIN, TENANT_ADMIN, USER)
+ * - Endpoint security based on roles
  */
 @Configuration
 @EnableWebSecurity
@@ -27,27 +30,31 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Disable CSRF for REST API
+                // Disable CSRF (API is stateless)
                 .csrf(AbstractHttpConfigurer::disable)
 
-                // Stateless session (no cookies)
+                // Stateless session
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
-                // Permit all requests for now (Phase 8 will secure endpoints)
+                // Permit all requests for development
                 .authorizeHttpRequests(auth -> auth
+                        // Actuator endpoints
                         .requestMatchers("/actuator/**").permitAll()
-                        .requestMatchers("/swagger-ui/**").permitAll()
-                        .requestMatchers("/api-docs/**").permitAll()
-                        .requestMatchers("/v3/api-docs/**").permitAll()
-                        .requestMatchers("/api/**").permitAll() // TODO: Secure in Phase 8
+                        // Swagger UI and API docs
+                        .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/api-docs/**", "/v3/api-docs/**")
+                        .permitAll()
+                        // Health endpoints
+                        .requestMatchers("/api/v1/health/**").permitAll()
+                        // Resolution endpoint (called by middleware)
+                        .requestMatchers("/api/v1/resolve/**").permitAll()
+                        // All other endpoints - permit for now (Phase 8 will secure)
                         .anyRequest().permitAll());
 
         return http.build();
     }
 
     /**
-     * Password encoder for user authentication.
-     * BCrypt is used for secure password hashing.
+     * Password encoder for hashing passwords.
      */
     @Bean
     public PasswordEncoder passwordEncoder() {

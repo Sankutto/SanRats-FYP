@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: tabepm-service
+    
+  main:
+    allow-bean-definition-overriding: true
 
   # Database Configuration
   datasource:
@@ -14,21 +17,24 @@ spring:
     hikari:
       minimum-idle: 5
       maximum-pool-size: 20
-      idle-timeout: 30000
-      pool-name: TabepmServiceHikariPool
-      max-lifetime: 1800000
+      idle-timeout: 300000
+      pool-name: TabepmHikariCP
+      max-lifetime: 1200000
       connection-timeout: 30000
 
   # JPA Configuration
   jpa:
     hibernate:
       ddl-auto: none  # Flyway handles schema
-    show-sql: true
     properties:
       hibernate:
-        format_sql: true
-        dialect: org.hibernate.dialect.PostgreSQLDialect
         default_schema: tabepm
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 20
+    show-sql: true
+    open-in-view: false
 
   # Flyway Configuration
   flyway:
@@ -36,9 +42,9 @@ spring:
     locations: classpath:db/migration
     schemas: tabepm
     baseline-on-migrate: true
-    baseline-version: 0
+    validate-on-migrate: true
 
-  # Redis Configuration (for caching)
+  # Redis Configuration
   data:
     redis:
       host: localhost
@@ -49,28 +55,42 @@ spring:
           max-active: 8
           max-idle: 8
           min-idle: 2
+          max-wait: -1ms
+
+  # Cache Configuration
+  cache:
+    type: redis
+    redis:
+      time-to-live: 1800000  # 30 minutes default
+
+  # Security Configuration (Phase 8 will implement fully)
+  security:
+    enabled: false
 
   # Jackson Configuration
   jackson:
     serialization:
       write-dates-as-timestamps: false
-    deserialization:
-      fail-on-unknown-properties: false
+      indent-output: true
+    default-property-inclusion: non_null
 
-# Security Configuration (for Phase 8)
-# Currently disabled to allow development
-security:
-  enabled: false
-  jwt:
-    secret: ${JWT_SECRET:tabepm-secret-key-change-in-production-minimum-256-bits}
-    expiration-ms: 86400000  # 24 hours
-    refresh-expiration-ms: 604800000  # 7 days
+# JWT Configuration (for Phase 8)
+jwt:
+  secret: tabepm-secret-key-change-in-production-must-be-at-least-256-bits
+  expiration: 86400000  # 24 hours
+  refresh-expiration: 604800000  # 7 days
 
 # Middleware Configuration
 middleware:
   url: http://localhost:8080
   sync-endpoint: /api/cache/refresh
   timeout-ms: 5000
+
+# WebClient Configuration
+webclient:
+  connect-timeout-ms: 5000
+  read-timeout-ms: 10000
+  write-timeout-ms: 10000
 
 # Customization Health Check Configuration
 customization:
@@ -79,76 +99,60 @@ customization:
     interval-ms: 60000  # Check every minute
     timeout-ms: 3000
 
-# Circuit Breaker Configuration
+# Resilience4j Circuit Breaker Configuration
 resilience4j:
   circuitbreaker:
     instances:
       customization-health:
+        registerHealthIndicator: true
         slidingWindowSize: 10
-        failureRateThreshold: 50
-        waitDurationInOpenState: 30000
+        minimumNumberOfCalls: 5
         permittedNumberOfCallsInHalfOpenState: 3
-      middleware-sync:
-        slidingWindowSize: 5
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 30s
         failureRateThreshold: 50
-        waitDurationInOpenState: 10000
+        eventConsumerBufferSize: 10
+      middleware-sync:
+        registerHealthIndicator: true
+        slidingWindowSize: 5
+        minimumNumberOfCalls: 3
         permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 60s
+        failureRateThreshold: 60
+        eventConsumerBufferSize: 10
 
 # Actuator Configuration
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,flyway
+        include: health,info,metrics,flyway,caches,circuitbreakers
   endpoint:
     health:
-      show-details: when-authorized
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
 
-# OpenAPI Documentation
+# Swagger/OpenAPI Configuration
 springdoc:
   api-docs:
     path: /api-docs
   swagger-ui:
     path: /swagger-ui.html
     operationsSorter: method
+    tagsSorter: alpha
 
 # Logging Configuration
 logging:
   level:
     root: INFO
     com.sanrats.tabepm: DEBUG
-    org.springframework.security: DEBUG
+    org.springframework.cache: DEBUG
+    org.springframework.data.redis: DEBUG
     org.hibernate.SQL: DEBUG
-    org.flywaydb: INFO
-
----
-# Profile: Development
-spring:
-  config:
-    activate:
-      on-profile: dev
-
-  jpa:
-    show-sql: true
-
-logging:
-  level:
-    com.sanrats.tabepm: DEBUG
-
----
-# Profile: Production
-spring:
-  config:
-    activate:
-      on-profile: prod
-
-  jpa:
-    show-sql: false
-
-security:
-  enabled: true
-
-logging:
-  level:
-    root: WARN
-    com.sanrats.tabepm: INFO
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+    io.github.resilience4j: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
