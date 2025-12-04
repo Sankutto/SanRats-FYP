@@ -4,3 +4,46 @@ server:
 spring:
   application:
     name: employee-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/sanratsdb
+    username: postgres
+    password: root
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      idle-timeout: 30000
+      pool-name: EmployeeServiceHikariPool
+      max-lifetime: 1800000
+      connection-timeout: 30000
+
+  jpa:
+    hibernate:
+      ddl-auto: none  # Flyway handles schema migrations
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        # Multi-tenancy is configured via MultiTenantJpaConfig bean
+
+  flyway:
+    enabled: false  # Disable Flyway for now - using init-tenants.sql
+    # When enabled, Flyway should run against public schema for shared migrations
+    # locations: classpath:db/migration
+    # schemas: public
+
+# Multi-tenancy configuration
+multitenancy:
+  default-schema: public
+  excluded-paths: /actuator/**,/health,/info
+
+# Logging configuration
+logging:
+  level:
+    root: INFO
+    com.sanrats: DEBUG
+    com.sanrats.common.multitenancy: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE

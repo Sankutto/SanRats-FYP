@@ -2,23 +2,27 @@
 <project version="4">
   <component name="CompilerConfiguration">
     <annotationProcessing>
-      <profile name="Annotation profile for sanratsbe-parent" enabled="true">
+      <profile name="Annotation profile for sanratsbe" enabled="true">
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
         <processorPath useClasspath="false">
           <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/unknown/lombok-unknown.jar" />
         </processorPath>
-        <module name="tenant-b" />
+        <module name="leave-service" />
         <module name="tenant-a" />
         <module name="payroll-service" />
         <module name="common" />
         <module name="attendance-service" />
-        <module name="leave-service" />
-        <module name="admin-service" />
         <module name="employee-service" />
       </profile>
     </annotationProcessing>
+    <bytecodeTargetLevel>
+      <module name="admin-service" target="1.8" />
+      <module name="customization-services" target="1.5" />
+      <module name="tenant-a" target="1.8" />
+      <module name="tenant-b" target="1.8" />
+    </bytecodeTargetLevel>
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">

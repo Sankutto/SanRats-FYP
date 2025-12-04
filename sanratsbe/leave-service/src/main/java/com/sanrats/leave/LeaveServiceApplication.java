@@ -2,10 +2,12 @@ package com.sanrats.leave;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.ComponentScan;
 
-@SpringBootApplication(exclude = {
-        org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration.class,
-        org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration.class
+@SpringBootApplication
+@ComponentScan(basePackages = {
+        "com.sanrats.leave",
+        "com.sanrats.common"
 })
 public class LeaveServiceApplication {
     public static void main(String[] args) {
