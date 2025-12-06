@@ -60,6 +60,9 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
         // Tenant context middleware for all API routes
         v1.Use(TenantContextMiddleware())
 
+        // Customization validation middleware (validates if customization ID is required/valid)
+        v1.Use(CustomizationValidationMiddleware(db, log))
+
         // Policy enforcement middleware (if available)
         if policyResolver != nil {
             v1.Use(PolicyEnforcementMiddleware(policyResolver, log))

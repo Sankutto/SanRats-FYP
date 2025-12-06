@@ -16,7 +16,7 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
-	sqlFile := "scripts/simple_test_setup.sql"
+	sqlFile := "scripts/customization_setup_simple.sql"
 	sqlBytes, err := os.ReadFile(sqlFile)
 	if err != nil {
 		log.Fatal("Failed to read SQL file:", err)
