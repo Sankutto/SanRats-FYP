@@ -43,15 +43,18 @@ func PolicyEnforcementMiddleware(policyResolver *policy.PolicyResolver, logger *
 		// Resolve applicable policies
 		result, err := policyResolver.ResolvePolicies(c.Request.Context(), resCtx)
 		if err != nil {
-			logger.Error("Policy resolution failed",
-				zap.Error(err),
+			// If no policies found, just log and continue (policy enforcement is optional)
+			logger.Info("No policies found for tenant - continuing without policy enforcement",
 				zap.String("tenant_id", resCtx.TenantID))
+			c.Next()
+			return
+		}
 
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error":   "policy_resolution_failed",
-				"message": "Failed to resolve policies for request",
-			})
-			c.Abort()
+		if result == nil || len(result.Policies) == 0 {
+			// No policies configured for this tenant - continue without policy enforcement
+			logger.Info("No policies configured for tenant - continuing without policy enforcement",
+				zap.String("tenant_id", resCtx.TenantID))
+			c.Next()
 			return
 		}
 

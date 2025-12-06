@@ -8,6 +8,7 @@ import (
 	"sanrats-middleware/pkg/opa"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -32,27 +33,17 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     // Initialize OPA engine for policy enforcement
     log := logger.GetLogger()
     
-    // Temporarily disable OPA to debug server startup
+    // OPA engine is optional - system works without it for now
+    // Policy enforcement will be skipped if OPA fails to initialize
     var opaEngine *opa.PolicyEngine
-    opaEngine = nil
-    log.Warn("OPA engine disabled for debugging")
-    
-    /*
-    opaEngine, err := opa.NewPolicyEngine(opa.PolicyConfig{
-        BundlePath:    "./policies",
-        BundleName:    "sanrats",
-        DecisionPath:  "tenant/allow",
-        ConsoleLogger: false,
-    })
+    opaEngine, err := opa.NewPolicyEngineSimple("./policies")
     if err != nil {
         log.Warn("Failed to initialize OPA engine - policy enforcement disabled",
             zap.Error(err))
         opaEngine = nil
     } else {
         log.Info("OPA engine initialized successfully")
-        // Note: OPA engine will be closed on server shutdown, not here
     }
-    */
 
     // Initialize PolicyResolver if OPA is available
     var policyResolver *policy.PolicyResolver
