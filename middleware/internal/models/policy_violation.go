@@ -1,6 +1,7 @@
 package models
 
 import (
+	"fmt"
 	"time"
 
 	"gorm.io/gorm"
@@ -49,6 +50,14 @@ type ValidationError struct {
 	Field   string `json:"field"`
 	Message string `json:"message"`
 	Value   string `json:"value,omitempty"`
+}
+
+// Error implements the error interface
+func (v *ValidationError) Error() string {
+	if v.Value != "" {
+		return fmt.Sprintf("%s: %s (value: %s)", v.Field, v.Message, v.Value)
+	}
+	return fmt.Sprintf("%s: %s", v.Field, v.Message)
 }
 
 // ErrorResponse represents a structured error response for the frontend

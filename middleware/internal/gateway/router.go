@@ -85,6 +85,30 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.GET("/customizations/performance", obsHandler.GetCustomizationPerformance)
     admin.GET("/logs/errors", obsHandler.GetErrorLogs)
     
+    // Policy template management endpoints
+    templateHandler := NewPolicyTemplateHandler(db, logger.GetLogger())
+    
+    // Template CRUD
+    admin.GET("/policy-templates", templateHandler.ListTemplates)
+    admin.GET("/policy-templates/:id", templateHandler.GetTemplate)
+    admin.POST("/policy-templates", templateHandler.CreateTemplate)
+    admin.PUT("/policy-templates/:id", templateHandler.UpdateTemplate)
+    admin.DELETE("/policy-templates/:id", templateHandler.DeleteTemplate)
+    admin.GET("/policy-templates/usage", templateHandler.GetTemplateUsage)
+    
+    // Tenant policy bindings
+    admin.GET("/tenants/:tenant_id/policy-bindings", templateHandler.ListTenantBindings)
+    admin.POST("/tenants/:tenant_id/policy-bindings", templateHandler.CreateTenantBinding)
+    admin.PUT("/policy-bindings/:id", templateHandler.UpdateTenantBinding)
+    admin.DELETE("/policy-bindings/:id", templateHandler.DeleteTenantBinding)
+    
+    // Auto-generation endpoints
+    admin.POST("/policy-bindings/:id/generate", templateHandler.GeneratePolicy)
+    admin.POST("/tenants/:tenant_id/auto-assign-policies", templateHandler.AutoAssignTierPolicies)
+    admin.POST("/tenants/:tenant_id/generate-policies", templateHandler.GenerateTenantPolicies)
+    admin.POST("/policies/regenerate-stale", templateHandler.RegenerateStale)
+    admin.GET("/tenants/:tenant_id/generation-stats", templateHandler.GetGenerationStats)
+    
     // TODO: Re-enable auth and full handlers after fixing OPA initialization
     /*
     admin.Use(AdminAuthMiddleware(cfg.Auth.JWTSecret, log))
