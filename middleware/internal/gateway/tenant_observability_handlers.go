@@ -365,21 +365,25 @@ func (h *TenantObservabilityHandler) GetTenantsList(c *gin.Context) {
 		TenantName           string    `json:"tenant_name"`
 		RequestCount         int64     `json:"request_count"`
 		CustomizationCount   int64     `json:"customization_count"`
-		ActivePoliciesCount  int64     `json:"active_policies_count"`
 		ErrorCount           int64     `json:"error_count"`
-		ViolationCount       int64     `json:"violation_count"`
-		LastActivity         time.Time `json:"last_activity"`
+		LastActivity         *time.Time `json:"last_activity"`
 	}
 
+	// Calculate cutoff time in Go
+	hoursInt := 24
+	if h, err := strconv.Atoi(hours); err == nil {
+		hoursInt = h
+	}
+	cutoffTime := time.Now().Add(-time.Duration(hoursInt) * time.Hour)
+
+	// Simplified query - only using metrics_logs table
 	h.db.Raw(`
 		SELECT 
-			tc.tenant_id,
+			COALESCE(ml.tenant_id, tc.tenant_id) as tenant_id,
 			tc.tenant_name,
 			COALESCE(ml.request_count, 0) as request_count,
 			COALESCE(ml.customization_count, 0) as customization_count,
-			COALESCE(pb.active_policies_count, 0) as active_policies_count,
 			COALESCE(ml.error_count, 0) as error_count,
-			COALESCE(pv.violation_count, 0) as violation_count,
 			ml.last_activity
 		FROM tenant_configs tc
 		LEFT JOIN (
@@ -390,27 +394,11 @@ func (h *TenantObservabilityHandler) GetTenantsList(c *gin.Context) {
 				COUNT(CASE WHEN status = 'error' THEN 1 END) as error_count,
 				MAX(timestamp) as last_activity
 			FROM metrics_logs
-			WHERE timestamp > NOW() - INTERVAL ? || ' hours'
+			WHERE timestamp > ?
 			GROUP BY tenant_id
 		) ml ON tc.tenant_id = ml.tenant_id
-		LEFT JOIN (
-			SELECT 
-				tenant_id,
-				COUNT(*) as active_policies_count
-			FROM tenant_policy_bindings
-			WHERE is_active = true
-			GROUP BY tenant_id
-		) pb ON tc.tenant_id = pb.tenant_id
-		LEFT JOIN (
-			SELECT 
-				tenant_id,
-				COUNT(*) as violation_count
-			FROM policy_violations
-			WHERE created_at > NOW() - INTERVAL ? || ' hours'
-			GROUP BY tenant_id
-		) pv ON tc.tenant_id = pv.tenant_id
 		ORDER BY ml.last_activity DESC NULLS LAST
-	`, hours, hours).Scan(&tenants)
+	`, cutoffTime).Scan(&tenants)
 
 	c.JSON(http.StatusOK, tenants)
 }

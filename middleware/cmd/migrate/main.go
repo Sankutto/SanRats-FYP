@@ -16,7 +16,7 @@ func main() {
 		log.Fatal("Failed to connect to database:", err)
 	}
 
-	sqlFile := "scripts/migrations/016_create_routes_table.sql"
+	sqlFile := "scripts/migrations/018_update_backend_url.sql"
 	sqlBytes, err := os.ReadFile(sqlFile)
 	if err != nil {
 		log.Fatal("Failed to read SQL file:", err)
@@ -27,5 +27,5 @@ func main() {
 		log.Fatal("Failed to execute migration:", err)
 	}
 
-	fmt.Println("Migration 016_create_routes_table.sql executed successfully!")
+	fmt.Println("Migration", sqlFile, "executed successfully!")
 }
