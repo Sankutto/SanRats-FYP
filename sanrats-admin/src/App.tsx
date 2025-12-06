@@ -13,6 +13,7 @@ import {
   AppstoreOutlined,
   LinkOutlined,
   BlockOutlined,
+  EyeOutlined,
 } from "@ant-design/icons";
 import PolicyListPage from "./pages/PolicyListPage";
 import PolicyBuilderPage from "./pages/PolicyBuilderPage";
@@ -24,6 +25,8 @@ import TenantDashboard from "./pages/TenantDashboard";
 import PolicyTemplateListPage from "./pages/PolicyTemplateListPage";
 import PolicyTemplateFormPage from "./pages/PolicyTemplateFormPage";
 import TenantPolicyBindingsPage from "./pages/TenantPolicyBindingsPage";
+import TenantObservabilityPage from "./pages/TenantObservabilityPage";
+import TenantDetailPage from "./pages/TenantDetailPage";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
@@ -97,6 +100,19 @@ function App() {
                     },
                   ],
                 },
+                {
+                  key: "observability",
+                  icon: <EyeOutlined />,
+                  label: "Observability",
+                  children: [
+                    {
+                      key: "tenant-obs",
+                      label: "Tenant Monitoring",
+                      onClick: () =>
+                        (window.location.href = "/observability/tenants"),
+                    },
+                  ],
+                },
               ]}
             />
           </Sider>
@@ -152,6 +168,16 @@ function App() {
                 <Route
                   path="/tenant-bindings"
                   element={<TenantPolicyBindingsPage />}
+                />
+
+                {/* Observability Routes */}
+                <Route
+                  path="/observability/tenants"
+                  element={<TenantObservabilityPage />}
+                />
+                <Route
+                  path="/observability/tenants/:tenantId"
+                  element={<TenantDetailPage />}
                 />
               </Routes>
             </Content>

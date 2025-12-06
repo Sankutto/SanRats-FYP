@@ -81,40 +81,48 @@ func PolicyEnforcementMiddleware(policyResolver *policy.PolicyResolver, logger *
 			return
 		}
 
-		// Enforce decision
-		if !allowed {
-			logger.Warn("Request denied by policy",
-				zap.String("tenant_id", resCtx.TenantID),
-				zap.Any("customization_id", customizationID),
-				zap.String("path", c.Request.URL.Path),
-				zap.String("reason", reason))
-
-			c.JSON(http.StatusForbidden, gin.H{
-				"error":            "access_denied",
-				"message":          "Request denied by policy",
-				"reason":           reason,
-				"resolution_type":  result.ResolutionType,
-				"tenant_id":        resCtx.TenantID,
-				"customization_id": customizationID,
-			})
-			c.Abort()
-			return
-		}
-
-		// Log successful evaluation
-		duration := time.Since(startTime)
-		logger.Info("Request allowed by policy",
+	// Enforce decision
+	if !allowed {
+		logger.Warn("Request denied by policy",
 			zap.String("tenant_id", resCtx.TenantID),
 			zap.Any("customization_id", customizationID),
 			zap.String("path", c.Request.URL.Path),
-			zap.String("resolution_type", result.ResolutionType),
-			zap.Duration("policy_eval_duration", duration))
+			zap.String("reason", reason))
 
-		// Set policy evaluation metadata for observability
-		c.Set("policy_allowed", true)
-		c.Set("policy_evaluation_duration", duration)
+		// Set policy denial metadata for tracking
+		duration := time.Since(startTime)
+		c.Set("policy_result", "deny")
+		c.Set("policy_allowed", false)
+		c.Set("policy_evaluation_time", duration)
+		c.Set("policies_evaluated", len(result.Policies))
 
-		c.Next()
+		c.JSON(http.StatusForbidden, gin.H{
+			"error":            "access_denied",
+			"message":          "Request denied by policy",
+			"reason":           reason,
+			"resolution_type":  result.ResolutionType,
+			"tenant_id":        resCtx.TenantID,
+			"customization_id": customizationID,
+		})
+		c.Abort()
+		return
+	}	// Log successful evaluation
+	duration := time.Since(startTime)
+	logger.Info("Request allowed by policy",
+		zap.String("tenant_id", resCtx.TenantID),
+		zap.Any("customization_id", customizationID),
+		zap.String("path", c.Request.URL.Path),
+		zap.String("resolution_type", result.ResolutionType),
+		zap.Duration("policy_eval_duration", duration))
+
+	// Set policy evaluation metadata for observability
+	c.Set("policy_result", "allow")
+	c.Set("policy_allowed", true)
+	c.Set("policy_evaluation_time", duration)
+	c.Set("policies_evaluated", len(result.Policies))
+	c.Set("policy_resolution_type", result.ResolutionType)
+
+	c.Next()
 	}
 }
 

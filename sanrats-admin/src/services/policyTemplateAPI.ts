@@ -40,6 +40,8 @@ export interface TenantPolicyBinding {
   priority: number;
   is_active: boolean;
   auto_regenerate: boolean;
+  customization_id?: string;
+  is_default: boolean;
   last_generated_at?: string;
   generation_status: "PENDING" | "GENERATED" | "FAILED" | "NEEDS_REGENERATION";
   generation_error?: string;

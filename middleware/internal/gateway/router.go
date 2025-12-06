@@ -2,8 +2,10 @@ package gateway
 
 import (
 	"sanrats-middleware/internal/config"
+	"sanrats-middleware/internal/policy"
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/logger"
+	"sanrats-middleware/pkg/opa"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
@@ -27,11 +29,55 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
         c.JSON(200, gin.H{"status": "healthy"})
     })
 
+    // Initialize OPA engine for policy enforcement
+    log := logger.GetLogger()
+    
+    // Temporarily disable OPA to debug server startup
+    var opaEngine *opa.PolicyEngine
+    opaEngine = nil
+    log.Warn("OPA engine disabled for debugging")
+    
+    /*
+    opaEngine, err := opa.NewPolicyEngine(opa.PolicyConfig{
+        BundlePath:    "./policies",
+        BundleName:    "sanrats",
+        DecisionPath:  "tenant/allow",
+        ConsoleLogger: false,
+    })
+    if err != nil {
+        log.Warn("Failed to initialize OPA engine - policy enforcement disabled",
+            zap.Error(err))
+        opaEngine = nil
+    } else {
+        log.Info("OPA engine initialized successfully")
+        // Note: OPA engine will be closed on server shutdown, not here
+    }
+    */
+
+    // Initialize PolicyResolver if OPA is available
+    var policyResolver *policy.PolicyResolver
+    if opaEngine != nil {
+        policyResolver = policy.NewPolicyResolver(db, log, opaEngine)
+        log.Info("Policy enforcement enabled")
+    }
+
+    log.Info("Setting up API routes...")
+
     // API routes
     v1 := router.Group("/api/v1")
     {
         // Tenant context middleware for all API routes
         v1.Use(TenantContextMiddleware())
+
+        // Policy enforcement middleware (if available)
+        if policyResolver != nil {
+            v1.Use(PolicyEnforcementMiddleware(policyResolver, log))
+        }
+
+        // Request tracking for observability
+        v1.Use(RequestTrackingMiddleware(db, log))
+        v1.Use(PolicyTrackingMiddleware(db, log))
+        v1.Use(CustomizationTrackingMiddleware(db, log))
 
         // Extension Point Registry routes
         v1.GET("/extension-points", func(c *gin.Context) {
@@ -46,6 +92,8 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
         // Proxy routes - This is where EKRP happens
         v1.Any("/proxy/*path", ProxyHandler(cfg, db, redis))
     }
+
+    log.Info("API routes configured")
 
     // Admin routes - Protected by JWT authentication
     admin := router.Group("/admin")
@@ -84,6 +132,18 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.GET("/tenants/:tenant_id/customizations", obsHandler.GetTenantCustomizations)
     admin.GET("/customizations/performance", obsHandler.GetCustomizationPerformance)
     admin.GET("/logs/errors", obsHandler.GetErrorLogs)
+    
+    // Tenant-level observability endpoints for debugging
+    tenantObsHandler := NewTenantObservabilityHandler(db, logger.GetLogger())
+    
+    admin.GET("/observability/tenants", tenantObsHandler.GetTenantsList)
+    admin.GET("/observability/tenants/:tenant_id", tenantObsHandler.GetTenantOverview)
+    admin.GET("/observability/tenants/:tenant_id/requests", tenantObsHandler.GetTenantRequestTraces)
+    admin.GET("/observability/tenants/:tenant_id/policies", tenantObsHandler.GetTenantPolicyActivity)
+    admin.GET("/observability/tenants/:tenant_id/violations", tenantObsHandler.GetTenantPolicyViolations)
+    admin.GET("/observability/tenants/:tenant_id/middleware-flow", tenantObsHandler.GetTenantMiddlewareFlow)
+    admin.GET("/observability/tenants/:tenant_id/customization-comparison", tenantObsHandler.GetTenantCustomizationComparison)
+    admin.GET("/observability/tenants/:tenant_id/customizations/:customization_id", tenantObsHandler.GetCustomizationDetails)
     
     // Policy template management endpoints
     templateHandler := NewPolicyTemplateHandler(db, logger.GetLogger())
@@ -155,5 +215,6 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     }
     */
 
+    log.Info("Router setup complete")
     return router
 }

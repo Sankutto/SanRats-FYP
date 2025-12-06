@@ -159,7 +159,7 @@ export default function TenantPolicyBindingsPage() {
       title: "Scope",
       key: "scope",
       width: "12%",
-      render: (_, record: TenantPolicyBinding) => {
+      render: (_: any, record: TenantPolicyBinding) => {
         if (record.customization_id) {
           return (
             <Tag color="purple">
@@ -218,7 +218,7 @@ export default function TenantPolicyBindingsPage() {
       title: "Actions",
       key: "actions",
       width: "15%",
-      render: (_, record: TenantPolicyBinding) => (
+      render: (_: any, record: TenantPolicyBinding) => (
         <Space size="small">
           {(record.generation_status === "PENDING" ||
             record.generation_status === "NEEDS_REGENERATION") && (
