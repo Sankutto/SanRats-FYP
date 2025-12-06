@@ -31,6 +31,7 @@ func NewPolicyValidator(opaEngine *opa.PolicyEngine, db *gorm.DB, logger *zap.Lo
 // ValidateRequest validates a request against policies
 func (pv *PolicyValidator) ValidateRequest(c *gin.Context, tenantID string) error {
 	// Extract request context
+	headers := extractHeadersAsInterface(c)
 	input := &opa.PolicyInput{
 		TenantID: tenantID,
 		Path:     c.Request.URL.Path,
@@ -40,7 +41,7 @@ func (pv *PolicyValidator) ValidateRequest(c *gin.Context, tenantID string) erro
 			"user_agent": c.Request.UserAgent(),
 		},
 		Metadata: map[string]interface{}{
-			"headers": extractHeaders(c),
+			"headers": headers,
 		},
 	}
 
@@ -79,7 +80,7 @@ func (pv *PolicyValidator) handlePolicyViolation(c *gin.Context, tenantID string
 		PolicyDecision:  policyResult.Metadata,
 		ClientIP:        c.ClientIP(),
 		UserAgent:       c.Request.UserAgent(),
-		RequestHeaders:  extractHeaders(c),
+		RequestHeaders:  extractHeadersAsInterface(c),
 		HTTPStatusCode:  http.StatusForbidden,
 	}
 
@@ -138,8 +139,8 @@ func (pv *PolicyValidator) saveViolation(violation *models.PolicyViolation) {
 	}
 }
 
-// extractHeaders extracts relevant headers from request
-func extractHeaders(c *gin.Context) map[string]interface{} {
+// extractHeadersAsInterface extracts relevant headers from request as map[string]interface{}
+func extractHeadersAsInterface(c *gin.Context) map[string]interface{} {
 	headers := make(map[string]interface{})
 	relevantHeaders := []string{
 		"Authorization",

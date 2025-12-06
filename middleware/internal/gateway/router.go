@@ -2,10 +2,13 @@ package gateway
 
 import (
 	"sanrats-middleware/internal/config"
+	"sanrats-middleware/internal/policy"
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/logger"
+	"sanrats-middleware/pkg/opa"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -27,11 +30,48 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
         c.JSON(200, gin.H{"status": "healthy"})
     })
 
+    // Initialize OPA engine for policy enforcement
+    log := logger.GetLogger()
+    
+    // OPA engine is optional - system works without it for now
+    // Policy enforcement will be skipped if OPA fails to initialize
+    var opaEngine *opa.PolicyEngine
+    opaEngine, err := opa.NewPolicyEngineSimple("./policies")
+    if err != nil {
+        log.Warn("Failed to initialize OPA engine - policy enforcement disabled",
+            zap.Error(err))
+        opaEngine = nil
+    } else {
+        log.Info("OPA engine initialized successfully")
+    }
+
+    // Initialize PolicyResolver if OPA is available
+    var policyResolver *policy.PolicyResolver
+    if opaEngine != nil {
+        policyResolver = policy.NewPolicyResolver(db, log, opaEngine)
+        log.Info("Policy enforcement enabled")
+    }
+
+    log.Info("Setting up API routes...")
+
     // API routes
     v1 := router.Group("/api/v1")
     {
         // Tenant context middleware for all API routes
         v1.Use(TenantContextMiddleware())
+
+        // Customization validation middleware (validates if customization ID is required/valid)
+        v1.Use(CustomizationValidationMiddleware(db, log))
+
+        // Policy enforcement middleware (if available)
+        if policyResolver != nil {
+            v1.Use(PolicyEnforcementMiddleware(policyResolver, log))
+        }
+
+        // Request tracking for observability
+        v1.Use(RequestTrackingMiddleware(db, log))
+        v1.Use(PolicyTrackingMiddleware(db, log))
+        v1.Use(CustomizationTrackingMiddleware(db, log))
 
         // Extension Point Registry routes
         v1.GET("/extension-points", func(c *gin.Context) {
@@ -46,6 +86,8 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
         // Proxy routes - This is where EKRP happens
         v1.Any("/proxy/*path", ProxyHandler(cfg, db, redis))
     }
+
+    log.Info("API routes configured")
 
     // Admin routes - Protected by JWT authentication
     admin := router.Group("/admin")
@@ -84,6 +126,42 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.GET("/tenants/:tenant_id/customizations", obsHandler.GetTenantCustomizations)
     admin.GET("/customizations/performance", obsHandler.GetCustomizationPerformance)
     admin.GET("/logs/errors", obsHandler.GetErrorLogs)
+    
+    // Tenant-level observability endpoints for debugging
+    tenantObsHandler := NewTenantObservabilityHandler(db, logger.GetLogger())
+    
+    admin.GET("/observability/tenants", tenantObsHandler.GetTenantsList)
+    admin.GET("/observability/tenants/:tenant_id", tenantObsHandler.GetTenantOverview)
+    admin.GET("/observability/tenants/:tenant_id/requests", tenantObsHandler.GetTenantRequestTraces)
+    admin.GET("/observability/tenants/:tenant_id/policies", tenantObsHandler.GetTenantPolicyActivity)
+    admin.GET("/observability/tenants/:tenant_id/violations", tenantObsHandler.GetTenantPolicyViolations)
+    admin.GET("/observability/tenants/:tenant_id/middleware-flow", tenantObsHandler.GetTenantMiddlewareFlow)
+    admin.GET("/observability/tenants/:tenant_id/customization-comparison", tenantObsHandler.GetTenantCustomizationComparison)
+    admin.GET("/observability/tenants/:tenant_id/customizations/:customization_id", tenantObsHandler.GetCustomizationDetails)
+    
+    // Policy template management endpoints
+    templateHandler := NewPolicyTemplateHandler(db, logger.GetLogger())
+    
+    // Template CRUD
+    admin.GET("/policy-templates", templateHandler.ListTemplates)
+    admin.GET("/policy-templates/:id", templateHandler.GetTemplate)
+    admin.POST("/policy-templates", templateHandler.CreateTemplate)
+    admin.PUT("/policy-templates/:id", templateHandler.UpdateTemplate)
+    admin.DELETE("/policy-templates/:id", templateHandler.DeleteTemplate)
+    admin.GET("/policy-templates/usage", templateHandler.GetTemplateUsage)
+    
+    // Tenant policy bindings
+    admin.GET("/tenants/:tenant_id/policy-bindings", templateHandler.ListTenantBindings)
+    admin.POST("/tenants/:tenant_id/policy-bindings", templateHandler.CreateTenantBinding)
+    admin.PUT("/policy-bindings/:id", templateHandler.UpdateTenantBinding)
+    admin.DELETE("/policy-bindings/:id", templateHandler.DeleteTenantBinding)
+    
+    // Auto-generation endpoints
+    admin.POST("/policy-bindings/:id/generate", templateHandler.GeneratePolicy)
+    admin.POST("/tenants/:tenant_id/auto-assign-policies", templateHandler.AutoAssignTierPolicies)
+    admin.POST("/tenants/:tenant_id/generate-policies", templateHandler.GenerateTenantPolicies)
+    admin.POST("/policies/regenerate-stale", templateHandler.RegenerateStale)
+    admin.GET("/tenants/:tenant_id/generation-stats", templateHandler.GetGenerationStats)
     
     // TODO: Re-enable auth and full handlers after fixing OPA initialization
     /*
@@ -131,5 +209,6 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     }
     */
 
+    log.Info("Router setup complete")
     return router
 }

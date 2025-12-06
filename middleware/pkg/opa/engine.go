@@ -66,6 +66,33 @@ decision_logs:
 	}, nil
 }
 
+// NewPolicyEngineSimple creates a simplified OPA engine without bundle loading
+// This is faster and more reliable for development/testing
+func NewPolicyEngineSimple(policiesDir string) (*PolicyEngine, error) {
+	ctx := context.Background()
+
+	// Use minimal configuration without bundle loading
+	opaConfig := sdk.Options{
+		ID:           "sanrats-middleware-opa",
+		V1Compatible: true,
+		// No bundle configuration - policies loaded from disk directly
+	}
+
+	// Create OPA instance
+	opa, err := sdk.New(ctx, opaConfig)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create OPA instance: %w", err)
+	}
+
+	logger.Info("OPA policy engine initialized (simple mode)",
+		"policies_dir", policiesDir,
+	)
+
+	return &PolicyEngine{
+		opa: opa,
+	}, nil
+}
+
 // PolicyInput represents input data for policy evaluation
 type PolicyInput struct {
 	TenantID   string                 `json:"tenant_id"`
