@@ -5,22 +5,17 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-import { Layout, Menu } from "antd";
+import { Layout, Menu, Typography } from "antd";
 import {
   FileTextOutlined,
-  SettingOutlined,
   DashboardOutlined,
   AppstoreOutlined,
-  LinkOutlined,
-  BlockOutlined,
   EyeOutlined,
+  ApiOutlined,
 } from "@ant-design/icons";
-import PolicyListPage from "./pages/PolicyListPage";
-import PolicyBuilderPage from "./pages/PolicyBuilderPage";
 import TenantConfigPage from "./pages/TenantConfigPage";
 import TenantConfigCreatePage from "./pages/TenantConfigCreatePage";
 import TenantConfigEditPage from "./pages/TenantConfigEditPage";
-import TenantRoutePoliciesPage from "./pages/TenantRoutePoliciesPage";
 import TenantDashboard from "./pages/TenantDashboard";
 import PolicyTemplateListPage from "./pages/PolicyTemplateListPage";
 import PolicyTemplateFormPage from "./pages/PolicyTemplateFormPage";
@@ -30,24 +25,80 @@ import TenantDetailPage from "./pages/TenantDetailPage";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
+const { Title, Text } = Typography;
 
 function App() {
   return (
     <Router>
       <Layout style={{ minHeight: "100vh" }}>
         <Header
-          style={{ display: "flex", alignItems: "center", padding: "0 24px" }}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            padding: "0 32px",
+            boxShadow: "0 2px 8px rgba(0, 0, 0, 0.1)",
+            zIndex: 1,
+            height: "64px",
+          }}
         >
-          <div style={{ color: "white", fontSize: "20px", fontWeight: "bold" }}>
-            SanRATS Admin
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "16px",
+              height: "100%",
+            }}
+          >
+            <div style={{ fontSize: "24px", lineHeight: 1 }}>🐀</div>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                justifyContent: "center",
+              }}
+            >
+              <Title
+                level={4}
+                style={{
+                  color: "white",
+                  margin: 0,
+                  fontWeight: 600,
+                  letterSpacing: "0.5px",
+                  lineHeight: 1.2,
+                }}
+              >
+                SanRATS Admin
+              </Title>
+              <Text
+                style={{
+                  color: "rgba(255, 255, 255, 0.65)",
+                  fontSize: "12px",
+                  fontWeight: 400,
+                  lineHeight: 1.2,
+                }}
+              >
+                API Gateway Management
+              </Text>
+            </div>
           </div>
         </Header>
         <Layout>
-          <Sider width={250} style={{ background: "#fff" }}>
+          <Sider
+            width={260}
+            style={{
+              background: "#fff",
+              boxShadow: "2px 0 8px rgba(0, 0, 0, 0.05)",
+            }}
+          >
             <Menu
               mode="inline"
-              defaultSelectedKeys={["policies"]}
-              style={{ height: "100%", borderRight: 0 }}
+              defaultSelectedKeys={["dashboard"]}
+              style={{
+                height: "100%",
+                borderRight: 0,
+                padding: "16px 8px",
+                fontFamily: "'Poppins', sans-serif",
+              }}
               items={[
                 {
                   key: "dashboard",
@@ -59,70 +110,45 @@ function App() {
                   type: "divider",
                 },
                 {
-                  key: "policy-management",
-                  icon: <FileTextOutlined />,
-                  label: "Policy Management",
-                  children: [
-                    {
-                      key: "policies",
-                      label: "Generated Policies",
-                      onClick: () => (window.location.href = "/policies"),
-                    },
-                    {
-                      key: "policy-templates",
-                      label: "Policy Templates",
-                      onClick: () =>
-                        (window.location.href = "/policy-templates"),
-                    },
-                    {
-                      key: "create-template",
-                      label: "Create Template",
-                      onClick: () =>
-                        (window.location.href = "/policy-templates/create"),
-                    },
-                  ],
-                },
-                {
-                  key: "tenant-management",
+                  key: "tenants",
                   icon: <AppstoreOutlined />,
-                  label: "Tenant Management",
-                  children: [
-                    {
-                      key: "tenants",
-                      label: "Tenant Configurations",
-                      onClick: () => (window.location.href = "/tenants"),
-                    },
-                    {
-                      key: "tenant-bindings",
-                      label: "Policy Bindings",
-                      onClick: () =>
-                        (window.location.href = "/tenant-bindings"),
-                    },
-                  ],
+                  label: "Tenants",
+                  onClick: () => (window.location.href = "/tenants"),
                 },
                 {
-                  key: "observability",
+                  key: "monitoring",
                   icon: <EyeOutlined />,
-                  label: "Observability",
-                  children: [
-                    {
-                      key: "tenant-obs",
-                      label: "Tenant Monitoring",
-                      onClick: () =>
-                        (window.location.href = "/observability/tenants"),
-                    },
-                  ],
+                  label: "Monitoring",
+                  onClick: () =>
+                    (window.location.href = "/observability/tenants"),
+                },
+                {
+                  type: "divider",
+                },
+                {
+                  key: "policy-templates",
+                  icon: <FileTextOutlined />,
+                  label: "Policy Templates",
+                  onClick: () => (window.location.href = "/policy-templates"),
+                },
+                {
+                  key: "policy-bindings",
+                  icon: <ApiOutlined />,
+                  label: "Policy Bindings",
+                  onClick: () => (window.location.href = "/tenant-bindings"),
                 },
               ]}
             />
           </Sider>
-          <Layout style={{ padding: "24px" }}>
+          <Layout style={{ padding: "32px 24px" }}>
             <Content
               style={{
                 background: "#fff",
-                padding: 24,
+                padding: 32,
                 margin: 0,
                 minHeight: 280,
+                borderRadius: 12,
+                boxShadow: "0 2px 8px rgba(0, 0, 0, 0.06)",
               }}
             >
               <Routes>
@@ -132,12 +158,18 @@ function App() {
                 />
                 <Route path="/dashboard" element={<TenantDashboard />} />
 
-                {/* Policy Management Routes */}
-                <Route path="/policies" element={<PolicyListPage />} />
+                {/* Tenant Management */}
+                <Route path="/tenants" element={<TenantConfigPage />} />
                 <Route
-                  path="/policies/create"
-                  element={<PolicyBuilderPage />}
+                  path="/tenants/create"
+                  element={<TenantConfigCreatePage />}
                 />
+                <Route
+                  path="/tenants/:tenantId/edit"
+                  element={<TenantConfigEditPage />}
+                />
+
+                {/* Policy Management */}
                 <Route
                   path="/policy-templates"
                   element={<PolicyTemplateListPage />}
@@ -150,27 +182,12 @@ function App() {
                   path="/policy-templates/:id/edit"
                   element={<PolicyTemplateFormPage />}
                 />
-
-                {/* Tenant Management Routes */}
-                <Route path="/tenants" element={<TenantConfigPage />} />
-                <Route
-                  path="/tenants/create"
-                  element={<TenantConfigCreatePage />}
-                />
-                <Route
-                  path="/tenants/:tenantId/edit"
-                  element={<TenantConfigEditPage />}
-                />
-                <Route
-                  path="/tenants/:tenantId/routes"
-                  element={<TenantRoutePoliciesPage />}
-                />
                 <Route
                   path="/tenant-bindings"
                   element={<TenantPolicyBindingsPage />}
                 />
 
-                {/* Observability Routes */}
+                {/* Observability */}
                 <Route
                   path="/observability/tenants"
                   element={<TenantObservabilityPage />}
