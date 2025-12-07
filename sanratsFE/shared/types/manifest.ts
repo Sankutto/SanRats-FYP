@@ -62,6 +62,9 @@ export interface PageComposition {
 /**
  * Widget Configuration
  * Describes a single widget instance to be rendered in a slot
+ * 
+ * MIDDLEWARE INTEGRATION: customizationId and apiVersion are required
+ * for the Peerisi security contract.
  */
 export interface WidgetConfig {
   id: string;                    // Unique widget instance ID
@@ -70,6 +73,10 @@ export interface WidgetConfig {
   props?: Record<string, any>;   // Props to pass to component
   order?: number;                // Rendering order within slot (lower = first)
   condition?: WidgetCondition;   // Optional conditional rendering
+
+  // MIDDLEWARE INTEGRATION FIELDS (Peerisi Contract)
+  customizationId?: string;      // Unique customization ID for widget authorization
+  apiVersion?: string;           // API version for widget (defaults to '1.0.0')
 }
 
 /**

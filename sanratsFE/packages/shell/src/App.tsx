@@ -5,6 +5,7 @@ import { ManifestProvider } from './contexts/ManifestContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { MainLayout } from './components/Layout';
 import { SkeletonDashboard } from './components/Skeleton';
+import { UpgradeModal } from './components/UpgradeModal';
 
 // Performance: Code Splitting - Lazy load pages to reduce initial bundle by ~70%
 // Pages are loaded on-demand, significantly reducing Time to Interactive (TTI)
@@ -184,6 +185,8 @@ const App: React.FC = () => {
           </ManifestWrapper>
         </TenantProvider>
       </AuthProvider>
+      {/* PEERISI CONTRACT: Global upgrade modal for CUSTOMIZATION_NOT_AUTHORIZED errors */}
+      <UpgradeModal />
     </BrowserRouter>
   );
 };

@@ -34,6 +34,19 @@ const apiClient: AxiosInstance = axios.create({
   headers: API_CONFIG.headers,
 });
 
+// Current widget context for API calls (set by WidgetSlot when rendering)
+let currentWidgetContext: { customizationId?: string; apiVersion?: string } = {};
+
+// Function to set widget context (called by WidgetSlot before widget renders)
+export const setWidgetContext = (context: { customizationId?: string; apiVersion?: string }) => {
+  currentWidgetContext = context;
+};
+
+// Function to clear widget context (called after widget API calls complete)
+export const clearWidgetContext = () => {
+  currentWidgetContext = {};
+};
+
 // Request interceptor
 apiClient.interceptors.request.use(
   (config) => {
@@ -43,11 +56,19 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${tokens.accessToken}`;
     }
 
-    // Add tenant ID
+    // Add tenant ID (PEERISI CONTRACT: Required header)
     const tenantId = storage.get<TenantId>('currentTenantId');
     if (tenantId) {
       config.headers['X-Tenant-ID'] = tenantId;
     }
+
+    // Add customization ID from widget context (PEERISI CONTRACT: Widget-specific header)
+    if (currentWidgetContext.customizationId) {
+      config.headers['X-Customization-ID'] = currentWidgetContext.customizationId;
+    }
+
+    // Add API version (PEERISI CONTRACT: Defaults to '1.0.0')
+    config.headers['X-API-Version'] = currentWidgetContext.apiVersion || '1.0.0';
 
     return config;
   },
@@ -79,6 +100,38 @@ apiClient.interceptors.response.use(
         window.location.href = '/login';
         return Promise.reject(refreshError);
       }
+    }
+
+    // PEERISI CONTRACT: Handle 403 - Customization Not Authorized
+    if (error.response?.status === 403) {
+      const errorData = error.response?.data;
+      const errorCode = errorData?.error?.code || errorData?.code;
+
+      if (errorCode === 'CUSTOMIZATION_NOT_AUTHORIZED') {
+        console.warn('[API] Customization not authorized:', errorData);
+
+        // Dispatch custom event for UI to show upgrade modal
+        const event = new CustomEvent('customization-unauthorized', {
+          detail: {
+            customizationId: originalRequest.headers['X-Customization-ID'],
+            tenantId: originalRequest.headers['X-Tenant-ID'],
+            message: errorData?.error?.message || 'This customization is not available for your plan.',
+            requiredPlan: errorData?.error?.details?.requiredPlan,
+          },
+        });
+        window.dispatchEvent(event);
+
+        // Return a structured error for component handling
+        return Promise.reject({
+          isCustomizationError: true,
+          code: 'CUSTOMIZATION_NOT_AUTHORIZED',
+          message: errorData?.error?.message || 'Customization not authorized',
+          details: errorData?.error?.details,
+        });
+      }
+
+      // Generic 403 - Forbidden
+      console.warn('[API] Access forbidden:', errorData);
     }
 
     return Promise.reject(error);
