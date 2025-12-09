@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // MigrationStatus represents the status of a tenant migration
@@ -39,7 +40,7 @@ func (TenantVersionConfig) TableName() string {
 }
 
 // BeforeCreate generates ID
-func (t *TenantVersionConfig) BeforeCreate() error {
+func (t *TenantVersionConfig) BeforeCreate(tx *gorm.DB) error {
 	if t.ID == "" {
 		t.ID = uuid.New().String()
 	}

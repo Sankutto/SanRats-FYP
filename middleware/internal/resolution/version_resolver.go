@@ -48,20 +48,22 @@ func (r *VersionResolver) ResolveVersion(ctx context.Context, req *http.Request,
 
 	// 2. Try Accept-Version header
 	if version := req.Header.Get("Accept-Version"); version != "" {
+		normalized := r.NormalizeVersion(version)
 		r.logger.Debug("Version resolved from Accept-Version header",
-			zap.String("version", version))
+			zap.String("version", normalized))
 		return &VersionResolutionResult{
-			APIVersion: version,
+			APIVersion: normalized,
 			Source:     "header",
 		}, nil
 	}
 
 	// 3. Try X-API-Version header
 	if version := req.Header.Get("X-API-Version"); version != "" {
+		normalized := r.NormalizeVersion(version)
 		r.logger.Debug("Version resolved from X-API-Version header",
-			zap.String("version", version))
+			zap.String("version", normalized))
 		return &VersionResolutionResult{
-			APIVersion: version,
+			APIVersion: normalized,
 			Source:     "header",
 		}, nil
 	}
@@ -114,8 +116,18 @@ func (r *VersionResolver) extractVersionFromURL(path string) string {
 
 // NormalizeVersion normalizes version strings to a standard format
 func (r *VersionResolver) NormalizeVersion(version string) string {
+	// Handle empty string
+	if version == "" {
+		return ""
+	}
+	
 	// Remove 'v' prefix if present
 	version = strings.TrimPrefix(version, "v")
+	
+	// Handle edge case where input was just "v"
+	if version == "" {
+		return ""
+	}
 	
 	// For versions like "2" -> "v2", "2.0" -> "v2.0", "2.0.0" -> "v2.0.0"
 	return "v" + version

@@ -102,18 +102,7 @@ func (h *SchemaHandler) RegisterSchema(c *gin.Context) {
 		IsActive:     true,
 	}
 
-	// Calculate hash before saving
-	if err := schema.BeforeCreate(); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error":      "internal_error",
-			"message":    "Failed to process schema",
-			"request_id": c.GetString("request_id"),
-			"timestamp":  time.Now(),
-		})
-		return
-	}
-
-	// Register the schema
+	// Register the schema (BeforeCreate hook will be called automatically by GORM)
 	if err := h.registry.RegisterSchema(c.Request.Context(), schema); err != nil {
 		h.logger.Error("Failed to register schema", zap.Error(err))
 		c.JSON(http.StatusConflict, gin.H{

@@ -166,11 +166,22 @@ func (s *BackendSelector) CountCompatibleTenants(ctx context.Context, backendID 
 		return 0, err
 	}
 
+	// If no compatible versions, return 0
+	if len(backend.CompatibleAPIVersions) == 0 {
+		return 0, nil
+	}
+
+	// Convert StringArray to []interface{} for IN clause
+	compatibleVersions := make([]interface{}, len(backend.CompatibleAPIVersions))
+	for i, v := range backend.CompatibleAPIVersions {
+		compatibleVersions[i] = v
+	}
+
 	// Count tenants with compatible version preferences
 	var count int64
 	err := s.db.WithContext(ctx).
 		Model(&models.TenantVersionConfig{}).
-		Where("preferred_api_version IN (?)", backend.CompatibleAPIVersions).
+		Where("preferred_api_version IN ?", compatibleVersions).
 		Count(&count).Error
 
 	return count, err

@@ -21,7 +21,7 @@ type Backend struct {
 	HealthCheckTimeout int       `json:"health_check_timeout"` // seconds
 	
 	// Connection tracking
-	ActiveConnections int       `json:"active_connections" gorm:"-"` // Not stored in DB
+	ActiveConnections int       `json:"active_connections" gorm:"default:0"` // Runtime connection tracking (persisted for testing)
 	TotalRequests     int64     `json:"total_requests" gorm:"default:0"`
 	FailedRequests    int64     `json:"failed_requests" gorm:"default:0"`
 	

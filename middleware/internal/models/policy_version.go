@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // PolicyVersion represents a versioned OPA policy
@@ -46,7 +47,7 @@ func (PolicyVersion) TableName() string {
 }
 
 // BeforeCreate generates ID
-func (p *PolicyVersion) BeforeCreate() error {
+func (p *PolicyVersion) BeforeCreate(tx *gorm.DB) error {
 	if p.ID == "" {
 		p.ID = uuid.New().String()
 	}
