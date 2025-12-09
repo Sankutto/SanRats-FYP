@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // SchemaVersion represents a versioned OpenAPI schema
@@ -44,9 +45,15 @@ func (j *JSONMap) Scan(value interface{}) error {
 		return nil
 	}
 	
-	bytes, ok := value.([]byte)
-	if !ok {
-		return fmt.Errorf("failed to scan JSONMap: expected []byte, got %T", value)
+	var bytes []byte
+	switch v := value.(type) {
+	case []byte:
+		bytes = v
+	case string:
+		// Handle SQLite which returns string instead of []byte
+		bytes = []byte(v)
+	default:
+		return fmt.Errorf("failed to scan JSONMap: expected []byte or string, got %T", value)
 	}
 	
 	return json.Unmarshal(bytes, j)
@@ -58,7 +65,7 @@ func (SchemaVersion) TableName() string {
 }
 
 // BeforeCreate generates ID and calculates schema hash
-func (s *SchemaVersion) BeforeCreate() error {
+func (s *SchemaVersion) BeforeCreate(tx *gorm.DB) error {
 	if s.ID == "" {
 		s.ID = uuid.New().String()
 	}
