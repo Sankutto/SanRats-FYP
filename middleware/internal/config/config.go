@@ -1,10 +1,10 @@
 package config
 
 import (
-    "fmt"
-    "time"
+	"fmt"
+	"time"
 
-    "github.com/spf13/viper"
+	"github.com/spf13/viper"
 )
 
 type Config struct {
@@ -72,14 +72,26 @@ type ExtensionConfig struct {
 }
 
 func LoadConfig() (*Config, error) {
-    viper.SetConfigName("config")
-    viper.SetConfigType("yaml")
-    viper.AddConfigPath("./configs")
-    viper.AddConfigPath("../configs")
-    viper.AddConfigPath("../../configs")
-
-    // Environment variables override
+    // Environment variables override - must be called first
     viper.AutomaticEnv()
+    
+    // Bind specific environment variables
+    viper.BindEnv("database.host", "DB_HOST")
+    viper.BindEnv("database.port", "DB_PORT")
+    viper.BindEnv("redis.host", "REDIS_HOST")
+    viper.BindEnv("redis.port", "REDIS_PORT")
+    
+    // Check for CONFIG_FILE environment variable
+    configFile := viper.GetString("CONFIG_FILE")
+    if configFile != "" {
+        viper.SetConfigFile(configFile)
+    } else {
+        viper.SetConfigName("config")
+        viper.SetConfigType("yaml")
+        viper.AddConfigPath("./configs")
+        viper.AddConfigPath("../configs")
+        viper.AddConfigPath("../../configs")
+    }
 
     if err := viper.ReadInConfig(); err != nil {
         return nil, fmt.Errorf("failed to read config file: %w", err)
