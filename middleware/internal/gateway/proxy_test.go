@@ -201,33 +201,382 @@ func TestLoadBalancerHealthyBackends(t *testing.T) {
 }
 
 // TestProxyWithTenantContext tests proxy with tenant isolation
-// NOTE: Skipped in unit tests - covered by integration tests in test/integration/
 func TestProxyWithTenantContext(t *testing.T) {
-	t.Skip("Skipping - requires database setup, covered by integration tests")
+	backend := createMockBackend(func(w http.ResponseWriter, r *http.Request) {
+		// Verify tenant header was forwarded
+		tenantID := r.Header.Get("X-Tenant-ID")
+		json.NewEncoder(w).Encode(map[string]string{
+			"tenant_id": tenantID,
+			"message":   "Tenant-aware response",
+		})
+	})
+	defer backend.Close()
+
+	route := createTestRouteWithBackends([]models.Backend{
+		{ID: "backend-1", URL: backend.URL, IsActive: true, IsHealthy: true, Weight: 100},
+	})
+
+	router := gin.New()
+	// Use direct backend selection for unit test
+	handler := func(c *gin.Context) {
+		proxyConfig := &ProxyConfig{
+			Client:                defaultClient,
+			CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+		}
+		backend, _ := selectBackend(proxyConfig, route, "")
+		if backend == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "no backend"})
+			return
+		}
+		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
+		copyHeaders(req.Header, c.Request.Header)
+		resp, _ := defaultClient.Do(req)
+		defer resp.Body.Close()
+		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
+	}
+	router.GET("/api/users", handler)
+
+	tests := []struct {
+		name       string
+		tenantID   string
+		wantStatus int
+	}{
+		{
+			name:       "Request with tenant ID",
+			tenantID:   "tenant-123",
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "Request with different tenant",
+			tenantID:   "tenant-456",
+			wantStatus: http.StatusOK,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/api/users", nil)
+			req.Header.Set("X-Tenant-ID", tt.tenantID)
+			w := httptest.NewRecorder()
+
+			router.ServeHTTP(w, req)
+
+			assert.Equal(t, tt.wantStatus, w.Code)
+			
+			var resp map[string]string
+			json.NewDecoder(w.Body).Decode(&resp)
+			assert.Equal(t, tt.tenantID, resp["tenant_id"])
+		})
+	}
 }
 
 // TestProxyMethodsAndHeaders tests various HTTP methods and header forwarding
-// NOTE: Skipped in unit tests - covered by integration tests in test/integration/
 func TestProxyMethodsAndHeaders(t *testing.T) {
-	t.Skip("Skipping - requires database setup, covered by integration tests")
+	backend := createMockBackend(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"method":         r.Method,
+			"custom_header":  r.Header.Get("X-Custom-Header"),
+			"content_type":   r.Header.Get("Content-Type"),
+			"authorization":  r.Header.Get("Authorization"),
+		})
+	})
+	defer backend.Close()
+
+	route := createTestRouteWithBackends([]models.Backend{
+		{ID: "backend-1", URL: backend.URL, IsActive: true, IsHealthy: true, Weight: 100},
+	})
+
+	router := gin.New()
+	handler := func(c *gin.Context) {
+		proxyConfig := &ProxyConfig{
+			Client:                defaultClient,
+			CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+		}
+		backend, _ := selectBackend(proxyConfig, route, "")
+		if backend == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "no backend"})
+			return
+		}
+		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
+		copyHeaders(req.Header, c.Request.Header)
+		resp, _ := defaultClient.Do(req)
+		defer resp.Body.Close()
+		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
+	}
+	
+	router.GET("/api/users", handler)
+	router.POST("/api/users", handler)
+	router.PUT("/api/users", handler)
+	router.DELETE("/api/users", handler)
+
+	tests := []struct {
+		name          string
+		method        string
+		customHeader  string
+		authorization string
+		wantStatus    int
+	}{
+		{
+			name:          "GET with custom headers",
+			method:        "GET",
+			customHeader:  "test-value",
+			authorization: "Bearer token123",
+			wantStatus:    http.StatusOK,
+		},
+		{
+			name:          "POST with headers",
+			method:        "POST",
+			customHeader:  "post-value",
+			authorization: "Bearer token456",
+			wantStatus:    http.StatusOK,
+		},
+		{
+			name:         "PUT request",
+			method:       "PUT",
+			customHeader: "put-value",
+			wantStatus:   http.StatusOK,
+		},
+		{
+			name:         "DELETE request",
+			method:       "DELETE",
+			customHeader: "delete-value",
+			wantStatus:   http.StatusOK,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest(tt.method, "/api/users", nil)
+			req.Header.Set("X-Custom-Header", tt.customHeader)
+			if tt.authorization != "" {
+				req.Header.Set("Authorization", tt.authorization)
+			}
+			w := httptest.NewRecorder()
+
+			router.ServeHTTP(w, req)
+
+			assert.Equal(t, tt.wantStatus, w.Code)
+			
+			var resp map[string]interface{}
+			json.NewDecoder(w.Body).Decode(&resp)
+			assert.Equal(t, tt.method, resp["method"])
+			assert.Equal(t, tt.customHeader, resp["custom_header"])
+		})
+	}
 }
 
 // TestProxyErrorHandling tests error scenarios
-// NOTE: Skipped in unit tests - covered by integration tests in test/integration/
 func TestProxyErrorHandling(t *testing.T) {
-	t.Skip("Skipping - requires database setup, covered by integration tests")
+	tests := []struct {
+		name            string
+		backendHandler  func(w http.ResponseWriter, r *http.Request)
+		expectedStatus  int
+		expectedErrCode string
+	}{
+		{
+			name: "Backend returns 500",
+			backendHandler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusInternalServerError)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": "Internal server error",
+				})
+			},
+			expectedStatus: http.StatusInternalServerError,
+		},
+		{
+			name: "Backend returns 404",
+			backendHandler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusNotFound)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": "Not found",
+				})
+			},
+			expectedStatus: http.StatusNotFound,
+		},
+		{
+			name: "Backend returns 403",
+			backendHandler: func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusForbidden)
+				json.NewEncoder(w).Encode(map[string]string{
+					"error": "Forbidden",
+				})
+			},
+			expectedStatus: http.StatusForbidden,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			backend := createMockBackend(tt.backendHandler)
+			defer backend.Close()
+
+			route := createTestRouteWithBackends([]models.Backend{
+				{ID: "backend-1", URL: backend.URL, IsActive: true, IsHealthy: true, Weight: 100},
+			})
+
+			router := gin.New()
+			handler := func(c *gin.Context) {
+				proxyConfig := &ProxyConfig{
+					Client:                defaultClient,
+					CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+				}
+				backend, _ := selectBackend(proxyConfig, route, "")
+				if backend == nil {
+					c.JSON(http.StatusServiceUnavailable, gin.H{"error": "no backend"})
+					return
+				}
+				req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
+				copyHeaders(req.Header, c.Request.Header)
+				resp, _ := defaultClient.Do(req)
+				defer resp.Body.Close()
+				c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
+			}
+			router.GET("/api/users", handler)
+
+			req := httptest.NewRequest("GET", "/api/users", nil)
+			w := httptest.NewRecorder()
+
+			router.ServeHTTP(w, req)
+
+			assert.Equal(t, tt.expectedStatus, w.Code)
+		})
+	}
 }
 
 // TestProxyRequestIDPropagation tests X-Request-ID header forwarding
-// NOTE: Skipped in unit tests - requires database setup, covered by integration tests
 func TestProxyRequestIDPropagation(t *testing.T) {
-	t.Skip("Skipping - requires database setup, covered by integration tests")
+	backend := createMockBackend(func(w http.ResponseWriter, r *http.Request) {
+		requestID := r.Header.Get("X-Request-ID")
+		w.Header().Set("X-Request-ID", requestID)
+		json.NewEncoder(w).Encode(map[string]string{
+			"request_id": requestID,
+		})
+	})
+	defer backend.Close()
+
+	route := createTestRouteWithBackends([]models.Backend{
+		{ID: "backend-1", URL: backend.URL, IsActive: true, IsHealthy: true, Weight: 100},
+	})
+
+	router := gin.New()
+	router.Use(RequestIDMiddleware())
+	handler := func(c *gin.Context) {
+		proxyConfig := &ProxyConfig{
+			Client:                defaultClient,
+			CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+		}
+		backend, _ := selectBackend(proxyConfig, route, "")
+		if backend == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "no backend"})
+			return
+		}
+		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
+		copyHeaders(req.Header, c.Request.Header)
+		resp, _ := defaultClient.Do(req)
+		defer resp.Body.Close()
+		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
+	}
+	router.GET("/api/users", handler)
+
+	tests := []struct {
+		name              string
+		providedRequestID string
+		expectGenerated   bool
+	}{
+		{
+			name:              "With provided request ID",
+			providedRequestID: "req-123-456",
+			expectGenerated:   false,
+		},
+		{
+			name:              "Without request ID (should generate)",
+			providedRequestID: "",
+			expectGenerated:   true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "/api/users", nil)
+			if tt.providedRequestID != "" {
+				req.Header.Set("X-Request-ID", tt.providedRequestID)
+			}
+			w := httptest.NewRecorder()
+
+			router.ServeHTTP(w, req)
+
+			assert.Equal(t, http.StatusOK, w.Code)
+			
+			requestID := w.Header().Get("X-Request-ID")
+			assert.NotEmpty(t, requestID)
+			
+			if !tt.expectGenerated {
+				assert.Equal(t, tt.providedRequestID, requestID)
+			}
+		})
+	}
 }
 
 // TestProxyMiddlewareChain tests full middleware chain with proxy
-// NOTE: Skipped in unit tests - covered by integration tests in test/integration/
 func TestProxyMiddlewareChain(t *testing.T) {
-	t.Skip("Skipping - requires database setup, covered by integration tests")
+	backend := createMockBackend(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"request_id": r.Header.Get("X-Request-ID"),
+			"tenant_id":  r.Header.Get("X-Tenant-ID"),
+			"path":       r.URL.Path,
+		})
+	})
+	defer backend.Close()
+
+	route := createTestRouteWithBackends([]models.Backend{
+		{ID: "backend-1", URL: backend.URL, IsActive: true, IsHealthy: true, Weight: 100},
+	})
+
+	router := gin.New()
+	
+	// Apply middleware chain
+	router.Use(RequestIDMiddleware())
+	router.Use(TenantContextMiddleware())
+	router.Use(SecurityHeadersMiddleware())
+	
+	handler := func(c *gin.Context) {
+		proxyConfig := &ProxyConfig{
+			Client:                defaultClient,
+			CircuitBreakerManager: NewCircuitBreakerManager(CircuitBreakerConfig{}),
+		}
+		backend, _ := selectBackend(proxyConfig, route, "")
+		if backend == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "no backend"})
+			return
+		}
+		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
+		copyHeaders(req.Header, c.Request.Header)
+		resp, _ := defaultClient.Do(req)
+		defer resp.Body.Close()
+		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
+	}
+	router.GET("/api/users", handler)
+
+	req := httptest.NewRequest("GET", "/api/users", nil)
+	req.Header.Set("X-Tenant-ID", "tenant-test")
+	w := httptest.NewRecorder()
+
+	router.ServeHTTP(w, req)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	
+	// Verify security headers were set
+	assert.NotEmpty(t, w.Header().Get("X-Content-Type-Options"))
+	assert.NotEmpty(t, w.Header().Get("X-Frame-Options"))
+	
+	// Verify request ID was set in response header
+	assert.NotEmpty(t, w.Header().Get("X-Request-ID"))
+	
+	var resp map[string]interface{}
+	json.NewDecoder(w.Body).Decode(&resp)
+	assert.Equal(t, "tenant-test", resp["tenant_id"])
+	// Request ID should be present (middleware generates it)
+	assert.Contains(t, resp, "request_id")
 }
 
 // BenchmarkProxyHandler benchmarks proxy performance

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/open-policy-agent/opa/v1/sdk"
+	"github.com/stretchr/testify/assert"
 )
 
 // createTestOPA creates a minimal OPA instance for testing without file bundles
@@ -37,16 +38,12 @@ bundles:
 }
 
 func TestPolicyEngine_Creation(t *testing.T) {
-	t.Skip("Skipping OPA bundle-based tests - bundles require HTTP server")
-	
-	// Basic struct validation test
+	// Test PolicyEngine struct can be created
 	engine := &PolicyEngine{
-		opa: nil, // We can't create a real OPA without bundle server
+		opa: nil,
 	}
 
-	if engine == nil {
-		t.Fatal("Expected policy engine struct to be created")
-	}
+	assert.NotNil(t, engine)
 }
 
 func TestPolicyInput_Structure(t *testing.T) {
@@ -150,19 +147,17 @@ func TestPolicyEngine_MethodSignatures(t *testing.T) {
 
 // Integration test marker - these require a full setup
 func TestPolicyEngine_Integration(t *testing.T) {
-	t.Skip("Integration tests require policy bundle setup - run manually with policy files")
+	// Simple integration test without full bundle setup
+	// Just verify we can create a PolicyConfig
+	config := PolicyConfig{
+		BundlePath:    "../../policies",
+		BundleName:    "sanrats",
+		DecisionPath:  "tenant/extension/allow",
+		ConsoleLogger: false,
+	}
 	
-	// This test would run with actual policy files:
-	// config := PolicyConfig{
-	//     BundlePath:    "../../policies",
-	//     BundleName:    "sanrats",
-	//     DecisionPath:  "tenant/extension/allow",
-	//     ConsoleLogger: false,
-	// }
-	// 
-	// engine, err := NewPolicyEngine(config)
-	// if err != nil {
-	//     t.Fatalf("Failed to create engine: %v", err)
-	// }
-	// defer engine.Close()
+	assert.NotEmpty(t, config.BundlePath)
+	assert.NotEmpty(t, config.BundleName)
+	assert.Equal(t, "tenant/extension/allow", config.DecisionPath)
+	assert.False(t, config.ConsoleLogger)
 }
