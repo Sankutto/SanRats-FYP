@@ -1,10 +1,23 @@
 import React from "react";
-import { Table, Button, Tag, Space, Popconfirm, message, Card } from "antd";
+import {
+  Table,
+  Button,
+  Tag,
+  Space,
+  Popconfirm,
+  message,
+  Card,
+  Badge,
+  Tooltip,
+} from "antd";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   EditOutlined,
   DeleteOutlined,
-  SettingOutlined,
+  EyeOutlined,
+  ThunderboltOutlined,
+  SafetyOutlined,
+  DatabaseOutlined,
 } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { tenantConfigAPI, TenantConfig } from "../services/tenantConfigAPI";
@@ -21,11 +34,11 @@ export default function TenantConfigPage() {
   const deleteMutation = useMutation({
     mutationFn: (tenantId: string) => tenantConfigAPI.delete(tenantId),
     onSuccess: () => {
-      message.success("Tenant configuration deleted");
+      message.success("Tenant deleted successfully");
       queryClient.invalidateQueries({ queryKey: ["tenant-configs"] });
     },
     onError: () => {
-      message.error("Failed to delete configuration");
+      message.error("Failed to delete tenant");
     },
   });
 
@@ -44,15 +57,16 @@ export default function TenantConfigPage() {
 
   const columns = [
     {
-      title: "Tenant ID",
-      dataIndex: "tenant_id",
-      key: "tenant_id",
-      render: (id: string) => <code>{id}</code>,
-    },
-    {
-      title: "Tenant Name",
-      dataIndex: "tenant_name",
-      key: "tenant_name",
+      title: "Tenant",
+      key: "tenant",
+      render: (_: any, record: TenantConfig) => (
+        <div>
+          <div style={{ fontWeight: 500 }}>{record.tenant_name}</div>
+          <code style={{ fontSize: "12px", color: "#999" }}>
+            {record.tenant_id}
+          </code>
+        </div>
+      ),
     },
     {
       title: "Tier",
@@ -74,7 +88,43 @@ export default function TenantConfigPage() {
       dataIndex: "status",
       key: "status",
       render: (status: string) => (
-        <Tag color={statusColors[status]}>{status.toUpperCase()}</Tag>
+        <Badge
+          status={
+            status === "active"
+              ? "success"
+              : status === "suspended"
+              ? "warning"
+              : "default"
+          }
+          text={status.toUpperCase()}
+        />
+      ),
+    },
+    {
+      title: "Features",
+      key: "features",
+      render: (_: any, record: TenantConfig) => (
+        <Space>
+          <Tooltip title="Rate Limiting">
+            <Tag icon={<ThunderboltOutlined />} color="blue">
+              {record.rate_limit_per_minute}/min
+            </Tag>
+          </Tooltip>
+          {record.circuit_breaker_enabled && (
+            <Tooltip title="Circuit Breaker Enabled">
+              <Tag icon={<SafetyOutlined />} color="green">
+                CB
+              </Tag>
+            </Tooltip>
+          )}
+          {record.cache_enabled && (
+            <Tooltip title="Cache Enabled">
+              <Tag icon={<DatabaseOutlined />} color="cyan">
+                Cache
+              </Tag>
+            </Tooltip>
+          )}
+        </Space>
       ),
     },
     {
@@ -83,64 +133,62 @@ export default function TenantConfigPage() {
       key: "enabled_extensions",
       render: (extensions: string[]) => (
         <Space size={[0, 4]} wrap>
-          {extensions?.slice(0, 3).map((ext) => (
-            <Tag key={ext} color="blue">
-              {ext}
-            </Tag>
-          ))}
-          {extensions?.length > 3 && <Tag>+{extensions.length - 3} more</Tag>}
+          {extensions?.length > 0 ? (
+            <>
+              {extensions.slice(0, 2).map((ext) => (
+                <Tag key={ext}>{ext}</Tag>
+              ))}
+              {extensions.length > 2 && (
+                <Tooltip title={extensions.slice(2).join(", ")}>
+                  <Tag>+{extensions.length - 2}</Tag>
+                </Tooltip>
+              )}
+            </>
+          ) : (
+            <span style={{ color: "#999" }}>None</span>
+          )}
         </Space>
-      ),
-    },
-    {
-      title: "Rate Limit",
-      key: "rate_limit",
-      render: (_: any, record: TenantConfig) => (
-        <div>
-          <div>{record.rate_limit_per_minute}/min</div>
-          <div style={{ fontSize: "12px", color: "#999" }}>
-            {record.rate_limit_per_hour}/hour
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: "Circuit Breaker",
-      dataIndex: "circuit_breaker_enabled",
-      key: "circuit_breaker_enabled",
-      render: (enabled: boolean) => (
-        <Tag color={enabled ? "green" : "default"}>
-          {enabled ? "Enabled" : "Disabled"}
-        </Tag>
       ),
     },
     {
       title: "Actions",
       key: "actions",
+      width: 200,
       render: (_: any, record: TenantConfig) => (
         <Space>
-          <Button
-            type="link"
-            icon={<EditOutlined />}
-            onClick={() => navigate(`/tenants/${record.tenant_id}/edit`)}
-          >
-            Edit
-          </Button>
-          <Button
-            type="link"
-            icon={<SettingOutlined />}
-            onClick={() => navigate(`/tenants/${record.tenant_id}/routes`)}
-          >
-            Routes
-          </Button>
+          <Tooltip title="View Details">
+            <Button
+              type="link"
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() =>
+                navigate(`/observability/tenants/${record.tenant_id}`)
+              }
+            />
+          </Tooltip>
+          <Tooltip title="Edit Configuration">
+            <Button
+              type="link"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => navigate(`/tenants/${record.tenant_id}/edit`)}
+            />
+          </Tooltip>
           <Popconfirm
-            title="Delete this tenant configuration?"
-            description="This action cannot be undone."
+            title="Delete tenant?"
+            description="This will permanently delete the tenant configuration."
             onConfirm={() => deleteMutation.mutate(record.tenant_id)}
+            okText="Yes"
+            cancelText="No"
           >
-            <Button type="link" danger icon={<DeleteOutlined />}>
-              Delete
-            </Button>
+            <Tooltip title="Delete Tenant">
+              <Button
+                type="link"
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+              />
+            </Tooltip>
           </Popconfirm>
         </Space>
       ),
@@ -155,11 +203,17 @@ export default function TenantConfigPage() {
             marginBottom: 16,
             display: "flex",
             justifyContent: "space-between",
+            alignItems: "center",
           }}
         >
-          <h1>Tenant Configurations</h1>
+          <div>
+            <h1 style={{ margin: 0 }}>Tenants</h1>
+            <p style={{ margin: "4px 0 0 0", color: "#999" }}>
+              Manage tenant configurations, rate limits, and features
+            </p>
+          </div>
           <Button type="primary" onClick={() => navigate("/tenants/create")}>
-            Create Tenant Configuration
+            + Create Tenant
           </Button>
         </div>
 
@@ -168,7 +222,7 @@ export default function TenantConfigPage() {
           dataSource={configs}
           loading={isLoading}
           rowKey="id"
-          pagination={{ pageSize: 10 }}
+          pagination={{ pageSize: 10, showSizeChanger: true }}
         />
       </Card>
     </div>
