@@ -39,6 +39,12 @@ func (s *PolicyVersionService) CreatePolicyVersion(name, version, regoContent, a
 		zap.String("version", version),
 	)
 
+	// Check if OPA engine is available
+	if s.opaEngine == nil {
+		s.logger.Error("OPA engine not available")
+		return nil, fmt.Errorf("OPA engine not configured")
+	}
+
 	// Validate Rego syntax
 	if err := s.opaEngine.ValidateRego(regoContent); err != nil {
 		s.logger.Error("Invalid Rego content", zap.Error(err))
@@ -259,6 +265,12 @@ func (s *PolicyVersionService) LoadPoliciesFromFiles() ([]string, error) {
 
 	if s.policyDir == "" {
 		return nil, fmt.Errorf("policy directory not configured")
+	}
+
+	// Check if OPA engine is available
+	if s.opaEngine == nil {
+		s.logger.Error("OPA engine not available")
+		return nil, fmt.Errorf("OPA engine not configured")
 	}
 
 	var loadedPolicies []string

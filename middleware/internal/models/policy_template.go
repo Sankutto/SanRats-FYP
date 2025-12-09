@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // PolicyTemplateCategory represents template categories
@@ -53,7 +54,7 @@ func (PolicyTemplate) TableName() string {
 }
 
 // BeforeCreate generates ID
-func (pt *PolicyTemplate) BeforeCreate() error {
+func (pt *PolicyTemplate) BeforeCreate(tx *gorm.DB) error {
 	if pt.ID == "" {
 		pt.ID = uuid.New().String()
 	}
@@ -134,7 +135,7 @@ func (TenantPolicyBinding) TableName() string {
 }
 
 // BeforeCreate generates ID
-func (tpb *TenantPolicyBinding) BeforeCreate() error {
+func (tpb *TenantPolicyBinding) BeforeCreate(tx *gorm.DB) error {
 	if tpb.ID == "" {
 		tpb.ID = uuid.New().String()
 	}
@@ -178,7 +179,7 @@ func (PolicyGenerationLog) TableName() string {
 }
 
 // BeforeCreate generates ID
-func (pgl *PolicyGenerationLog) BeforeCreate() error {
+func (pgl *PolicyGenerationLog) BeforeCreate(tx *gorm.DB) error {
 	if pgl.ID == "" {
 		pgl.ID = uuid.New().String()
 	}
@@ -230,7 +231,7 @@ func (EndpointVersionRequirement) TableName() string {
 }
 
 // BeforeCreate generates ID
-func (evr *EndpointVersionRequirement) BeforeCreate() error {
+func (evr *EndpointVersionRequirement) BeforeCreate(tx *gorm.DB) error {
 	if evr.ID == "" {
 		evr.ID = uuid.New().String()
 	}

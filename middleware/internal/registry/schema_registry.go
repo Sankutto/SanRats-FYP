@@ -31,6 +31,15 @@ func NewSchemaRegistry(db *gorm.DB, cache *cache.RedisCache, logger *zap.Logger)
 
 // RegisterSchema registers a new OpenAPI schema version
 func (r *SchemaRegistry) RegisterSchema(ctx context.Context, schema *models.SchemaVersion) error {
+	// Calculate hash if not already set
+	if schema.SchemaHash == "" {
+		hash, err := schema.CalculateHash()
+		if err != nil {
+			return fmt.Errorf("failed to calculate schema hash: %w", err)
+		}
+		schema.SchemaHash = hash
+	}
+	
 	// Check if schema with same hash already exists (deduplication)
 	var existing models.SchemaVersion
 	err := r.db.WithContext(ctx).
@@ -83,23 +92,25 @@ func (r *SchemaRegistry) RegisterSchema(ctx context.Context, schema *models.Sche
 
 // GetSchema retrieves a schema by service name and version
 func (r *SchemaRegistry) GetSchema(ctx context.Context, serviceName, version string) (*models.SchemaVersion, error) {
-	// Try cache first
-	cacheKey := r.getSchemaCacheKey(serviceName, version)
-	cached, err := r.cache.Get(ctx, cacheKey)
-	
-	if err == nil && cached != "" {
-		var schema models.SchemaVersion
-		if err := json.Unmarshal([]byte(cached), &schema); err == nil {
-			r.logger.Debug("Schema retrieved from cache",
-				zap.String("service", serviceName),
-				zap.String("version", version))
-			return &schema, nil
+	// Try cache first (if cache is available)
+	if r.cache != nil {
+		cacheKey := r.getSchemaCacheKey(serviceName, version)
+		cached, err := r.cache.Get(ctx, cacheKey)
+		
+		if err == nil && cached != "" {
+			var schema models.SchemaVersion
+			if err := json.Unmarshal([]byte(cached), &schema); err == nil {
+				r.logger.Debug("Schema retrieved from cache",
+					zap.String("service", serviceName),
+					zap.String("version", version))
+				return &schema, nil
+			}
 		}
 	}
 	
 	// Cache miss - fetch from database
 	var schema models.SchemaVersion
-	err = r.db.WithContext(ctx).
+	err := r.db.WithContext(ctx).
 		Where("service_name = ? AND version = ?", serviceName, version).
 		First(&schema).Error
 	
@@ -111,9 +122,11 @@ func (r *SchemaRegistry) GetSchema(ctx context.Context, serviceName, version str
 		return nil, fmt.Errorf("failed to retrieve schema: %w", err)
 	}
 	
-	// Cache the result
-	if err := r.cacheSchema(ctx, &schema); err != nil {
-		r.logger.Warn("Failed to cache schema", zap.Error(err))
+	// Cache the result (if cache is available)
+	if r.cache != nil {
+		if err := r.cacheSchema(ctx, &schema); err != nil {
+			r.logger.Warn("Failed to cache schema", zap.Error(err))
+		}
 	}
 	
 	return &schema, nil
@@ -190,11 +203,13 @@ func (r *SchemaRegistry) DeleteSchema(ctx context.Context, id string) error {
 		return fmt.Errorf("failed to delete schema: %w", err)
 	}
 	
-	// Invalidate cache
-	var schema models.SchemaVersion
-	if err := r.db.WithContext(ctx).Where("id = ?", id).First(&schema).Error; err == nil {
-		cacheKey := r.getSchemaCacheKey(schema.ServiceName, schema.Version)
-		_ = r.cache.Delete(ctx, cacheKey)
+	// Invalidate cache (if cache is available)
+	if r.cache != nil {
+		var schema models.SchemaVersion
+		if err := r.db.WithContext(ctx).Where("id = ?", id).First(&schema).Error; err == nil {
+			cacheKey := r.getSchemaCacheKey(schema.ServiceName, schema.Version)
+			_ = r.cache.Delete(ctx, cacheKey)
+		}
 	}
 	
 	r.logger.Info("Schema soft-deleted", zap.String("id", id))
@@ -217,6 +232,10 @@ func (r *SchemaRegistry) GetBackendsUsingSchema(ctx context.Context, schemaID st
 
 // cacheSchema stores a schema in Redis cache
 func (r *SchemaRegistry) cacheSchema(ctx context.Context, schema *models.SchemaVersion) error {
+	if r.cache == nil {
+		return nil
+	}
+	
 	data, err := json.Marshal(schema)
 	if err != nil {
 		return err
@@ -233,6 +252,10 @@ func (r *SchemaRegistry) getSchemaCacheKey(serviceName, version string) string {
 
 // InvalidateCache removes a schema from cache
 func (r *SchemaRegistry) InvalidateCache(ctx context.Context, serviceName, version string) error {
+	if r.cache == nil {
+		return nil
+	}
+	
 	cacheKey := r.getSchemaCacheKey(serviceName, version)
 	return r.cache.Delete(ctx, cacheKey)
 }

@@ -11,10 +11,13 @@ import (
 	"go.uber.org/zap"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 func TestBackendSelector_SelectBackend(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
 	require.NoError(t, err)
 
 	err = db.AutoMigrate(&models.Backend{}, &models.Route{})
@@ -88,6 +91,9 @@ func TestBackendSelector_SelectBackend(t *testing.T) {
 	for _, b := range backends {
 		db.Create(&b)
 	}
+	
+	// SQLite workaround: Explicitly set IsActive=false for backend-4
+	db.Exec("UPDATE backends SET is_active = ? WHERE id = ?", false, "backend-4")
 
 	tests := []struct {
 		name             string
@@ -154,7 +160,9 @@ func TestBackendSelector_SelectBackend(t *testing.T) {
 }
 
 func TestBackendSelector_GetCompatibleBackends(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
 	require.NoError(t, err)
 
 	err = db.AutoMigrate(&models.Backend{})
@@ -210,7 +218,9 @@ func TestBackendSelector_GetCompatibleBackends(t *testing.T) {
 }
 
 func TestBackendSelector_CountCompatibleTenants(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Silent),
+	})
 	require.NoError(t, err)
 
 	err = db.AutoMigrate(&models.Backend{}, &models.TenantVersionConfig{})

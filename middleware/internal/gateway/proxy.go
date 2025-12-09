@@ -238,26 +238,25 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 			return requestErr
 		})
 		
-		// Check if circuit breaker rejected the request
-		if err != nil && strings.Contains(err.Error(), "circuit breaker is OPEN") {
-			logger.Warn("Circuit breaker rejected request",
-				"backend", backend.URL,
-				"circuit_state", circuitBreaker.GetState(),
-			)
-			errorResp := models.NewErrorResponse(
-				http.StatusServiceUnavailable,
-				"CIRCUIT_BREAKER_OPEN",
-				"Service temporarily unavailable due to repeated failures",
-			).WithRequestID(requestID).WithDetails(map[string]interface{}{
-				"backend":       backend.URL,
-				"circuit_state": string(circuitBreaker.GetState()),
-				"retry_after":   "60 seconds",
-			})
-			c.JSON(http.StatusServiceUnavailable, errorResp)
-			return
-		}
-
-		// Forward request to backend
+	
+	// Check if circuit breaker rejected the request
+	if err != nil && strings.Contains(err.Error(), "circuit breaker is OPEN") {
+		logger.Warn("Circuit breaker rejected request",
+			"backend", backend.URL,
+			"circuit_state", circuitBreaker.GetState(),
+		)
+		errorResp := models.NewErrorResponse(
+			http.StatusServiceUnavailable,
+			"CIRCUIT_BREAKER_OPEN",
+			"Service temporarily unavailable due to repeated failures",
+		).WithRequestID(requestID).WithDetails(map[string]interface{}{
+			"backend":       backend.URL,
+			"circuit_state": circuitBreaker.GetState().String(),
+			"retry_after":   "60 seconds",
+		})
+		c.JSON(http.StatusServiceUnavailable, errorResp)
+		return
+	}		// Forward request to backend
 		err = requestErr
 		
 		// Record metrics
