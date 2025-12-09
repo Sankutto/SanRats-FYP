@@ -109,25 +109,6 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		if apiVersion == "" {
 			apiVersion = c.GetHeader("Accept-Version")
 		}
-		
-		// Check for version mismatch if customization is specified
-		if proxyConfig.VersionDetector != nil && customizationID != "" && apiVersion != "" {
-			if err := proxyConfig.VersionDetector.CheckVersionMismatch(
-				c.Request.Context(),
-				tenantID,
-				customizationID,
-				apiVersion,
-				path,
-				method,
-			); err != nil {
-				logger.Error("Version mismatch check failed",
-					"error", err,
-					"tenant_id", tenantID,
-					"customization_id", customizationID,
-				)
-				// Don't fail the request, just log
-			}
-		}
 
 		logger.Info("Proxy request received",
 			"tenant_id", tenantID,
@@ -174,8 +155,56 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 
 		// Validate customization access (CRITICAL: Must happen before version check)
 		if len(route.RequiredCustomizationIDs) > 0 && !route.AllowWithoutCustomization {
-			// Use bulk validation for efficiency
-			if err := proxyConfig.CustomizationValidator.ValidateBulkCustomizationAccess(c, tenantID, route.RequiredCustomizationIDs); err != nil {
+			// Check if X-Customization-ID header is present
+			if customizationID == "" {
+				logger.Warn("Request missing required X-Customization-ID header",
+					"tenant_id", tenantID,
+					"route_id", route.ID,
+					"required_customizations", route.RequiredCustomizationIDs,
+				)
+				errorResp := models.NewErrorResponse(
+					http.StatusForbidden,
+					"CUSTOMIZATION_HEADER_MISSING",
+					"This endpoint requires X-Customization-ID header",
+				).WithRequestID(requestID).WithDetails(map[string]interface{}{
+					"required_customizations": route.RequiredCustomizationIDs,
+					"required_action":         "Include X-Customization-ID header with one of the required customization IDs",
+				})
+				c.JSON(http.StatusForbidden, errorResp)
+				return
+			}
+
+			// Check if the provided customization ID is in the route's required list
+			customizationAllowed := false
+			for _, required := range route.RequiredCustomizationIDs {
+				if customizationID == required {
+					customizationAllowed = true
+					break
+				}
+			}
+
+			if !customizationAllowed {
+				logger.Warn("Request has invalid X-Customization-ID for this route",
+					"tenant_id", tenantID,
+					"route_id", route.ID,
+					"provided_customization", customizationID,
+					"required_customizations", route.RequiredCustomizationIDs,
+				)
+				errorResp := models.NewErrorResponse(
+					http.StatusForbidden,
+					"CUSTOMIZATION_NOT_ALLOWED_FOR_ROUTE",
+					"The provided customization ID is not allowed for this endpoint",
+				).WithRequestID(requestID).WithDetails(map[string]interface{}{
+					"provided_customization":  customizationID,
+					"required_customizations": route.RequiredCustomizationIDs,
+					"required_action":         "Use one of the allowed customization IDs",
+				})
+				c.JSON(http.StatusForbidden, errorResp)
+				return
+			}
+
+			// Validate that tenant has this specific customization
+			if err := proxyConfig.CustomizationValidator.ValidateCustomizationAccess(c, tenantID, customizationID); err != nil {
 				// Error response already sent by validator
 				return
 			}
