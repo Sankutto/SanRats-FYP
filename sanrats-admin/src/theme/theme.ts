@@ -74,7 +74,7 @@ export const sanratsTheme: ThemeConfig = {
       itemMarginInline: 8,
       fontSize: 14,
       fontWeight: 500,
-    },
+    } as any,
     Input: {
       borderRadius: 8,
       controlHeight: 36,
@@ -88,7 +88,7 @@ export const sanratsTheme: ThemeConfig = {
       borderRadiusSM: 4,
       fontSizeSM: 12,
       fontWeight: 500,
-    },
+    } as any,
     Statistic: {
       titleFontSize: 14,
       contentFontSize: 28,
@@ -104,7 +104,7 @@ export const sanratsTheme: ThemeConfig = {
     Badge: {
       fontWeight: 500,
       fontSize: 12,
-    },
+    } as any,
     Alert: {
       borderRadiusLG: 8,
       fontSizeLG: 14,

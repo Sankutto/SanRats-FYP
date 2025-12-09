@@ -73,6 +73,18 @@ services:
       - ./configs:/app/configs
       - ./policies:/app/policies
 
+  admin-ui:
+    build:
+      context: ../sanrats-admin
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:8080
+    container_name: sanrats-admin-ui-test
+    ports:
+      - "5927:80"
+    depends_on:
+      - middleware
+
 volumes:
   postgres_data:
 

@@ -1,6 +1,8 @@
 import axios from "axios";
 
-const API_BASE_URL = "http://localhost:8080/admin";
+const API_BASE_URL = `${
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080"
+}/admin`;
 
 export interface TenantOverview {
   tenant_id: string;

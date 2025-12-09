@@ -1,6 +1,7 @@
 import axios from "axios";
 
-const API_BASE_URL = "http://localhost:8080";
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 
 export const observabilityClient = axios.create({
   baseURL: API_BASE_URL,
@@ -37,6 +38,10 @@ export interface SystemHealth {
   message: string;
   last_health_check: string;
   updated_at: string;
+  database_status?: string;
+  redis_status?: string;
+  policy_engine_status?: string;
+  overall_status?: string;
 }
 
 export interface TenantCustomization {
