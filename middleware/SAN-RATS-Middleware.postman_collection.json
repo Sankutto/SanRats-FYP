@@ -1,0 +1,1296 @@
+{
+	"info": {
+		"_postman_id": "san-rats-middleware-2025",
+		"name": "SAN-RATS Middleware API",
+		"description": "Version-Aware Schema Validation Middleware for Multi-Tenant Microservice Orchestration\n\n## Features\n- Dynamic schema registration and validation\n- Version negotiation (URL > Header > Tenant Config > Default)\n- Breaking change detection with CI/CD integration\n- Policy versioning with shadow mode testing\n- Hot-reload capabilities for policies and schemas\n\n## Authentication\n- Admin APIs: Bearer Token (JWT)\n- Webhook APIs: API Key (X-Webhook-Key)\n- Internal APIs: Bearer Token\n\n## Base URL\nhttp://localhost:8080",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"auth": {
+		"type": "bearer",
+		"bearer": [
+			{
+				"key": "token",
+				"value": "{{jwt_token}}",
+				"type": "string"
+			}
+		]
+	},
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://localhost:8080",
+			"type": "string"
+		},
+		{
+			"key": "jwt_token",
+			"value": "your-jwt-token-here",
+			"type": "string"
+		},
+		{
+			"key": "webhook_key",
+			"value": "your-webhook-key-here",
+			"type": "string"
+		},
+		{
+			"key": "tenant_id",
+			"value": "tenant-123",
+			"type": "string"
+		},
+		{
+			"key": "service_name",
+			"value": "user-service",
+			"type": "string"
+		}
+	],
+	"item": [
+		{
+			"name": "Health",
+			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/health",
+							"host": ["{{base_url}}"],
+							"path": ["health"]
+						},
+						"description": "Basic health check endpoint"
+					}
+				},
+				{
+					"name": "Admin Health Check",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/health",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "health"]
+						},
+						"description": "Admin service health check"
+					}
+				},
+				{
+					"name": "System Health",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/system/health",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "system", "health"]
+						},
+						"description": "Detailed system health metrics"
+					}
+				}
+			]
+		},
+		{
+			"name": "Schema Registry",
+			"item": [
+				{
+					"name": "Register Schema",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"service_name\": \"user-service\",\n  \"version\": \"2.0.0\",\n  \"api_version\": \"v2\",\n  \"openapi_spec\": {\n    \"openapi\": \"3.0.0\",\n    \"info\": {\n      \"title\": \"User Service API\",\n      \"version\": \"2.0.0\"\n    },\n    \"paths\": {\n      \"/users\": {\n        \"get\": {\n          \"summary\": \"List users\",\n          \"responses\": {\n            \"200\": {\n              \"description\": \"List of users\"\n            }\n          }\n        }\n      }\n    }\n  },\n  \"registered_by\": \"ci-cd-pipeline\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/internal/schemas",
+							"host": ["{{base_url}}"],
+							"path": ["internal", "schemas"]
+						},
+						"description": "Register a new OpenAPI schema version with automatic deduplication"
+					}
+				},
+				{
+					"name": "Get Schema by Service and Version",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/internal/schemas/:service/:version",
+							"host": ["{{base_url}}"],
+							"path": ["internal", "schemas", ":service", ":version"],
+							"variable": [
+								{
+									"key": "service",
+									"value": "{{service_name}}"
+								},
+								{
+									"key": "version",
+									"value": "2.0.0"
+								}
+							]
+						},
+						"description": "Retrieve a specific schema version"
+					}
+				},
+				{
+					"name": "List Schema Versions",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/internal/schemas/:service?active_only=false&limit=10&offset=0",
+							"host": ["{{base_url}}"],
+							"path": ["internal", "schemas", ":service"],
+							"query": [
+								{
+									"key": "active_only",
+									"value": "false"
+								},
+								{
+									"key": "limit",
+									"value": "10"
+								},
+								{
+									"key": "offset",
+									"value": "0"
+								}
+							],
+							"variable": [
+								{
+									"key": "service",
+									"value": "{{service_name}}"
+								}
+							]
+						},
+						"description": "List all schema versions for a service"
+					}
+				}
+			]
+		},
+		{
+			"name": "CI/CD Webhooks",
+			"item": [
+				{
+					"name": "Validate Schema Changes",
+					"request": {
+						"auth": {
+							"type": "apikey",
+							"apikey": [
+								{
+									"key": "value",
+									"value": "{{webhook_key}}",
+									"type": "string"
+								},
+								{
+									"key": "key",
+									"value": "X-Webhook-Key",
+									"type": "string"
+								}
+							]
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"service\": \"user-service\",\n  \"new_version\": \"2.0.0\",\n  \"previous_version\": \"1.5.0\",\n  \"openapi_spec\": {\n    \"openapi\": \"3.0.0\",\n    \"info\": {\n      \"title\": \"User Service API\",\n      \"version\": \"2.0.0\"\n    },\n    \"paths\": {}\n  },\n  \"deployment_id\": \"deploy-123\",\n  \"triggered_by\": \"github-actions\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/webhooks/schema-validation",
+							"host": ["{{base_url}}"],
+							"path": ["webhooks", "schema-validation"]
+						},
+						"description": "CI/CD webhook for breaking change detection before deployment"
+					}
+				}
+			]
+		},
+		{
+			"name": "Tenant Configuration",
+			"item": [
+				{
+					"name": "List Tenant Configs",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants"]
+						},
+						"description": "List all tenant configurations"
+					}
+				},
+				{
+					"name": "Get Tenant Config",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get configuration for a specific tenant"
+					}
+				},
+				{
+					"name": "Create Tenant Config",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"tenant_id\": \"tenant-new\",\n  \"name\": \"New Tenant\",\n  \"tier\": \"enterprise\",\n  \"max_requests_per_minute\": 1000,\n  \"enabled_features\": [\"pagination\", \"filtering\"],\n  \"preferred_api_version\": \"v2\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/tenants",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants"]
+						},
+						"description": "Create a new tenant configuration"
+					}
+				},
+				{
+					"name": "Update Tenant Config",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Updated Tenant\",\n  \"tier\": \"premium\",\n  \"max_requests_per_minute\": 500,\n  \"enabled_features\": [\"pagination\"],\n  \"preferred_api_version\": \"v1\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Update tenant configuration"
+					}
+				}
+			]
+		},
+		{
+			"name": "Tenant Version Management",
+			"item": [
+				{
+					"name": "Get Tenant Version Config",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:id/version-config",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":id", "version-config"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get version configuration for a tenant"
+					}
+				},
+				{
+					"name": "Set Tenant Version Config",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"preferred_api_version\": \"v2\",\n  \"fallback_api_version\": \"v1\",\n  \"enabled_features\": [\"pagination\", \"filtering\", \"sorting\"],\n  \"rollout_percentage\": 50\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:id/version-config",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":id", "version-config"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Set or update tenant version preferences"
+					}
+				},
+				{
+					"name": "Migrate Tenant Version",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"target_version\": \"v2\",\n  \"dry_run\": false,\n  \"force\": false\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:id/migrate-version",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":id", "migrate-version"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Initiate tenant migration to new API version"
+					}
+				},
+				{
+					"name": "Get Version Usage Stats",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/versions/usage?service={{service_name}}&group_by=version",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "versions", "usage"],
+							"query": [
+								{
+									"key": "service",
+									"value": "{{service_name}}"
+								},
+								{
+									"key": "group_by",
+									"value": "version"
+								}
+							]
+						},
+						"description": "Get statistics on API version usage across tenants"
+					}
+				}
+			]
+		},
+		{
+			"name": "Route Policies",
+			"item": [
+				{
+					"name": "List Route Policies",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/routes",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "routes"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "List route policies for a tenant"
+					}
+				},
+				{
+					"name": "Add Route Policy",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"route_pattern\": \"/api/v1/users\",\n  \"allowed_methods\": [\"GET\", \"POST\"],\n  \"rate_limit\": 100,\n  \"require_auth\": true\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/routes",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "routes"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Add a new route policy for tenant"
+					}
+				},
+				{
+					"name": "Delete Route Policy",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/routes/:policy_id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", "routes", ":policy_id"],
+							"variable": [
+								{
+									"key": "policy_id",
+									"value": "policy-123"
+								}
+							]
+						},
+						"description": "Delete a route policy"
+					}
+				}
+			]
+		},
+		{
+			"name": "Policy Templates",
+			"item": [
+				{
+					"name": "List Policy Templates",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policy-templates",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-templates"]
+						},
+						"description": "List all policy templates"
+					}
+				},
+				{
+					"name": "Get Policy Template",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policy-templates/:id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-templates", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "template-123"
+								}
+							]
+						},
+						"description": "Get a specific policy template"
+					}
+				},
+				{
+					"name": "Create Policy Template",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Rate Limiting Policy\",\n  \"description\": \"Template for rate limiting policies\",\n  \"category\": \"security\",\n  \"tier\": \"enterprise\",\n  \"rego_template\": \"package ratelimit\\n\\nallow {\\n  input.request_count < {{max_requests}}\\n}\",\n  \"parameters\": {\n    \"max_requests\": {\n      \"type\": \"integer\",\n      \"default\": 1000\n    }\n  }\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/policy-templates",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-templates"]
+						},
+						"description": "Create a new policy template"
+					}
+				},
+				{
+					"name": "Update Policy Template",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Updated Rate Limiting Policy\",\n  \"description\": \"Updated template for rate limiting policies\",\n  \"rego_template\": \"package ratelimit\\n\\nallow {\\n  input.request_count < {{max_requests}}\\n}\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/policy-templates/:id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-templates", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "template-123"
+								}
+							]
+						},
+						"description": "Update an existing policy template"
+					}
+				},
+				{
+					"name": "Delete Policy Template",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policy-templates/:id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-templates", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "template-123"
+								}
+							]
+						},
+						"description": "Delete a policy template"
+					}
+				},
+				{
+					"name": "Get Template Usage",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policy-templates/usage",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-templates", "usage"]
+						},
+						"description": "Get usage statistics for all templates"
+					}
+				}
+			]
+		},
+		{
+			"name": "Policy Bindings",
+			"item": [
+				{
+					"name": "List Tenant Policy Bindings",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/policy-bindings",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "policy-bindings"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "List policy bindings for a tenant"
+					}
+				},
+				{
+					"name": "Create Tenant Policy Binding",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"template_id\": \"template-123\",\n  \"parameter_values\": {\n    \"max_requests\": 500\n  },\n  \"enabled\": true\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/policy-bindings",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "policy-bindings"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Create a new policy binding for tenant"
+					}
+				},
+				{
+					"name": "Update Policy Binding",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"parameter_values\": {\n    \"max_requests\": 1000\n  },\n  \"enabled\": true\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/policy-bindings/:id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-bindings", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "binding-123"
+								}
+							]
+						},
+						"description": "Update an existing policy binding"
+					}
+				},
+				{
+					"name": "Delete Policy Binding",
+					"request": {
+						"method": "DELETE",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policy-bindings/:id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-bindings", ":id"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "binding-123"
+								}
+							]
+						},
+						"description": "Delete a policy binding"
+					}
+				}
+			]
+		},
+		{
+			"name": "Policy Management",
+			"item": [
+				{
+					"name": "List Policies",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policies?name=tenant_route&active_only=false",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policies"],
+							"query": [
+								{
+									"key": "name",
+									"value": "tenant_route"
+								},
+								{
+									"key": "active_only",
+									"value": "false"
+								}
+							]
+						},
+						"description": "List all policy versions"
+					}
+				},
+				{
+					"name": "Create Policy Version",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"tenant_route\",\n  \"version\": \"v3.0.0\",\n  \"rego_content\": \"package tenant_route\\n\\nallow {\\n  input.tenant_tier == \\\"enterprise\\\"\\n}\",\n  \"author\": \"admin@example.com\",\n  \"changelog\": \"Added enterprise tier check\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/policies",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policies"]
+						},
+						"description": "Create a new policy version"
+					}
+				},
+				{
+					"name": "Activate Policy",
+					"request": {
+						"method": "PUT",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policies/:id/activate",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policies", ":id", "activate"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "policy-123"
+								}
+							]
+						},
+						"description": "Activate a policy version (becomes current)"
+					}
+				},
+				{
+					"name": "Enable Shadow Mode",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"enable\": true\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/admin/policies/:id/shadow",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policies", ":id", "shadow"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "policy-123"
+								}
+							]
+						},
+						"description": "Enable shadow mode for policy testing"
+					}
+				},
+				{
+					"name": "Get Policy Divergence Stats",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policies/:id/divergence",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policies", ":id", "divergence"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "policy-123"
+								}
+							]
+						},
+						"description": "Get divergence statistics for shadow policy"
+					}
+				},
+				{
+					"name": "Hot Reload Policies",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policies/reload",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policies", "reload"]
+						},
+						"description": "Trigger hot-reload from policy files"
+					}
+				}
+			]
+		},
+		{
+			"name": "Policy Generation",
+			"item": [
+				{
+					"name": "Generate Policy from Binding",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policy-bindings/:id/generate",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policy-bindings", ":id", "generate"],
+							"variable": [
+								{
+									"key": "id",
+									"value": "binding-123"
+								}
+							]
+						},
+						"description": "Generate policy from a binding template"
+					}
+				},
+				{
+					"name": "Auto Assign Tier Policies",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/auto-assign-policies",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "auto-assign-policies"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Auto-assign policies based on tenant tier"
+					}
+				},
+				{
+					"name": "Generate Tenant Policies",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/generate-policies",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "generate-policies"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Generate all policies for a tenant"
+					}
+				},
+				{
+					"name": "Regenerate Stale Policies",
+					"request": {
+						"method": "POST",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/policies/regenerate-stale",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "policies", "regenerate-stale"]
+						},
+						"description": "Regenerate policies that are out of sync with templates"
+					}
+				},
+				{
+					"name": "Get Generation Stats",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/generation-stats",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "generation-stats"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get policy generation statistics for a tenant"
+					}
+				}
+			]
+		},
+		{
+			"name": "Observability & Metrics",
+			"item": [
+				{
+					"name": "Get Metrics Summary",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/metrics/summary",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "metrics", "summary"]
+						},
+						"description": "Get overall metrics summary"
+					}
+				},
+				{
+					"name": "Get Time Series Metrics",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/metrics/timeseries",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "metrics", "timeseries"]
+						},
+						"description": "Get time series metrics data"
+					}
+				},
+				{
+					"name": "Get Recent Metrics",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/metrics/recent",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "metrics", "recent"]
+						},
+						"description": "Get recent metrics"
+					}
+				},
+				{
+					"name": "Get Tenant Customizations",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/tenants/:tenant_id/customizations",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "tenants", ":tenant_id", "customizations"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get customizations for a tenant"
+					}
+				},
+				{
+					"name": "Get Customization Performance",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/customizations/performance",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "customizations", "performance"]
+						},
+						"description": "Get performance metrics for customizations"
+					}
+				},
+				{
+					"name": "Get Error Logs",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/logs/errors",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "logs", "errors"]
+						},
+						"description": "Get error logs"
+					}
+				}
+			]
+		},
+		{
+			"name": "Tenant Observability",
+			"item": [
+				{
+					"name": "Get Tenants List",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants"]
+						},
+						"description": "Get list of all tenants with metrics"
+					}
+				},
+				{
+					"name": "Get Tenant Overview",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants/:tenant_id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants", ":tenant_id"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get overview of tenant activity"
+					}
+				},
+				{
+					"name": "Get Tenant Request Traces",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants/:tenant_id/requests",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants", ":tenant_id", "requests"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get request traces for a tenant"
+					}
+				},
+				{
+					"name": "Get Tenant Policy Activity",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants/:tenant_id/policies",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants", ":tenant_id", "policies"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get policy activity for a tenant"
+					}
+				},
+				{
+					"name": "Get Tenant Policy Violations",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants/:tenant_id/violations",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants", ":tenant_id", "violations"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get policy violations for a tenant"
+					}
+				},
+				{
+					"name": "Get Tenant Middleware Flow",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants/:tenant_id/middleware-flow",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants", ":tenant_id", "middleware-flow"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Get middleware execution flow for tenant requests"
+					}
+				},
+				{
+					"name": "Get Tenant Customization Comparison",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants/:tenant_id/customization-comparison",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants", ":tenant_id", "customization-comparison"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								}
+							]
+						},
+						"description": "Compare customization usage for a tenant"
+					}
+				},
+				{
+					"name": "Get Customization Details",
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{base_url}}/admin/observability/tenants/:tenant_id/customizations/:customization_id",
+							"host": ["{{base_url}}"],
+							"path": ["admin", "observability", "tenants", ":tenant_id", "customizations", ":customization_id"],
+							"variable": [
+								{
+									"key": "tenant_id",
+									"value": "{{tenant_id}}"
+								},
+								{
+									"key": "customization_id",
+									"value": "custom-123"
+								}
+							]
+						},
+						"description": "Get detailed metrics for a specific customization"
+					}
+				}
+			]
+		},
+		{
+			"name": "API Proxy",
+			"item": [
+				{
+					"name": "Proxy GET Request",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "X-Tenant-ID",
+								"value": "{{tenant_id}}",
+								"type": "text"
+							},
+							{
+								"key": "Accept-Version",
+								"value": "v2",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/proxy/users",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "proxy", "users"]
+						},
+						"description": "Proxy GET request through middleware with version negotiation"
+					}
+				},
+				{
+					"name": "Proxy POST Request",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "X-Tenant-ID",
+								"value": "{{tenant_id}}",
+								"type": "text"
+							},
+							{
+								"key": "Content-Type",
+								"value": "application/json",
+								"type": "text"
+							},
+							{
+								"key": "Accept-Version",
+								"value": "v2",
+								"type": "text"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"John Doe\",\n  \"email\": \"john@example.com\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/api/v1/proxy/users",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "proxy", "users"]
+						},
+						"description": "Proxy POST request through middleware with schema validation"
+					}
+				},
+				{
+					"name": "Proxy with Customization",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "X-Tenant-ID",
+								"value": "{{tenant_id}}",
+								"type": "text"
+							},
+							{
+								"key": "X-Customization-ID",
+								"value": "custom-123",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/proxy/users",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "proxy", "users"]
+						},
+						"description": "Proxy request with customization header"
+					}
+				}
+			]
+		},
+		{
+			"name": "Extension Points",
+			"item": [
+				{
+					"name": "List Extension Points",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "X-Tenant-ID",
+								"value": "{{tenant_id}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/extension-points",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "extension-points"]
+						},
+						"description": "List available extension points"
+					}
+				}
+			]
+		},
+		{
+			"name": "Customizations",
+			"item": [
+				{
+					"name": "List Customizations",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "X-Tenant-ID",
+								"value": "{{tenant_id}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/api/v1/customizations",
+							"host": ["{{base_url}}"],
+							"path": ["api", "v1", "customizations"]
+						},
+						"description": "List customizations for tenant"
+					}
+				}
+			]
+		}
+	]
+}
