@@ -22,6 +22,7 @@ public class CacheService {
     public static final String RESOLUTIONS_CACHE = "resolutions";
     public static final String TENANT_CONFIGS_CACHE = "tenantConfigs";
     public static final String HEALTH_STATUS_CACHE = "healthStatus";
+    public static final String SESSION_CUSTOMIZATIONS_CACHE = "sessionCustomizations";
 
     /**
      * Invalidate resolution cache for a specific tenant/extension point.
@@ -31,6 +32,15 @@ public class CacheService {
         String cacheKey = tenantId + ":" + extensionPointKey;
         evictFromCache(RESOLUTIONS_CACHE, cacheKey);
         log.debug("Invalidated resolution cache for key: {}", cacheKey);
+    }
+
+    /**
+     * Invalidate session customizations cache for a specific customization key.
+     * Called when a binding is created, updated, or deleted.
+     */
+    public void invalidateSessionCustomizations(String customizationKey) {
+        evictFromCache(SESSION_CUSTOMIZATIONS_CACHE, customizationKey);
+        log.debug("Invalidated session customizations cache for key: {}", customizationKey);
     }
 
     /**
@@ -69,6 +79,7 @@ public class CacheService {
         clearCache(RESOLUTIONS_CACHE);
         clearCache(TENANT_CONFIGS_CACHE);
         clearCache(HEALTH_STATUS_CACHE);
+        clearCache(SESSION_CUSTOMIZATIONS_CACHE);
         log.info("Cleared all caches");
     }
 
@@ -106,14 +117,14 @@ public class CacheService {
     public String getCacheStats() {
         StringBuilder stats = new StringBuilder();
         stats.append("Cache Status:\n");
-        
+
         for (String cacheName : cacheManager.getCacheNames()) {
             Cache cache = cacheManager.getCache(cacheName);
             if (cache != null) {
                 stats.append("  - ").append(cacheName).append(": available\n");
             }
         }
-        
+
         return stats.toString();
     }
 }

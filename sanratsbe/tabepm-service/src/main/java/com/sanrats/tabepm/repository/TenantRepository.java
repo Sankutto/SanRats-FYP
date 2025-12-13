@@ -20,6 +20,17 @@ public interface TenantRepository extends JpaRepository<Tenant, String> {
     Optional<Tenant> findBySchemaName(String schemaName);
 
     /**
+     * Find tenant by customization key.
+     * Used during session initialization to resolve tenant from customization key.
+     */
+    Optional<Tenant> findByCustomizationKey(String customizationKey);
+
+    /**
+     * Check if customization key exists.
+     */
+    boolean existsByCustomizationKey(String customizationKey);
+
+    /**
      * Find all active tenants.
      */
     List<Tenant> findByStatus(String status);
@@ -44,7 +55,7 @@ public interface TenantRepository extends JpaRepository<Tenant, String> {
      * Check if tenant exists and is active.
      */
     @Query("SELECT CASE WHEN COUNT(t) > 0 THEN true ELSE false END FROM Tenant t " +
-           "WHERE t.tenantId = :tenantId AND t.status = 'ACTIVE'")
+            "WHERE t.tenantId = :tenantId AND t.status = 'ACTIVE'")
     boolean existsAndActive(String tenantId);
 
     /**

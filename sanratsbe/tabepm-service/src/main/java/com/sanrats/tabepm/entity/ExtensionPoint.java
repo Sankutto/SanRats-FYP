@@ -52,6 +52,14 @@ public class ExtensionPoint {
     @Column(name = "output_schema", columnDefinition = "jsonb")
     private Map<String, Object> outputSchema;
 
+    /**
+     * Context template defining required and optional context fields.
+     * Used by SDK to validate context before calling customizations.
+     */
+    @Type(JsonType.class)
+    @Column(name = "context_template", columnDefinition = "jsonb")
+    private Map<String, Object> contextTemplate;
+
     @Column(name = "default_timeout_ms")
     @Builder.Default
     private Integer defaultTimeoutMs = 5000;
@@ -72,17 +80,17 @@ public class ExtensionPoint {
      * Execution mode determines when the customization runs.
      */
     public enum ExecutionMode {
-        BEFORE,  // Run before default logic
-        AFTER,   // Run after default logic
-        REPLACE  // Replace default logic entirely
+        BEFORE, // Run before default logic
+        AFTER, // Run after default logic
+        REPLACE // Replace default logic entirely
     }
 
     /**
      * Layer indicates where the extension point is in the architecture.
      */
     public enum Layer {
-        BUSINESS_LOGIC,  // Service layer
-        DATABASE,        // Repository layer
-        API              // Controller layer
+        BUSINESS_LOGIC, // Service layer
+        DATABASE, // Repository layer
+        API // Controller layer
     }
 }

@@ -43,6 +43,14 @@ public class Tenant {
     @Builder.Default
     private String planTier = "STANDARD";
 
+    /**
+     * Unique key identifying the tenant's customization set.
+     * Used for session-based caching. Can be versioned (e.g., techcorp-v1,
+     * techcorp-v2).
+     */
+    @Column(name = "customization_key", unique = true, nullable = false, length = 100)
+    private String customizationKey;
+
     @Type(JsonType.class)
     @Column(name = "config", columnDefinition = "jsonb")
     @Builder.Default
