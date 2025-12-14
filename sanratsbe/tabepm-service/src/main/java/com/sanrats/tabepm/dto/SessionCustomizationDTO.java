@@ -54,6 +54,17 @@ public class SessionCustomizationDTO {
     private int bindingCount;
 
     /**
+     * Tenant configurations (merged defaults + overrides).
+     * Key-value pairs for SDK to use in business logic.
+     */
+    private Map<String, String> configurations;
+
+    /**
+     * Number of configurations included.
+     */
+    private int configurationCount;
+
+    /**
      * Binding information for SDK.
      */
     @Data

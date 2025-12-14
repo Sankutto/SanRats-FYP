@@ -1,0 +1,25 @@
+# Test configuration for Extension Point SDK
+
+tabepm:
+  sdk:
+    enabled: true
+    service-url: http://localhost:8085
+    timeout-ms: 5000
+    cache:
+      enabled: true
+      ttl-minutes: 30
+      max-size: 100
+    fallback:
+      default-policy: USE_DEFAULT
+    circuit-breaker:
+      enabled: true
+      failure-threshold: 5
+      wait-duration-ms: 30000
+    logging:
+      log-invocations: true
+      log-customization-calls: true
+      log-fallbacks: true
+
+logging:
+  level:
+    com.sanrats.tabepm.sdk: DEBUG

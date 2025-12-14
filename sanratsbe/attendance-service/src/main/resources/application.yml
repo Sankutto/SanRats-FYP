@@ -1,6 +1,15 @@
 server:
   port: 8083
 
+tabepm:
+  sdk:
+    enabled: true
+    service-url: http://localhost:8085
+    timeout-ms: 5000
+    cache:
+      ttl-minutes: 30
+      max-size: 1000
+
 spring:
   application:
     name: attendance-service

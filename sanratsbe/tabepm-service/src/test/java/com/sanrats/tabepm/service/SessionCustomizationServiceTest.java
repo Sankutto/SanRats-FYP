@@ -10,6 +10,7 @@ import com.sanrats.tabepm.exception.ResourceNotFoundException;
 import com.sanrats.tabepm.repository.ExtensionBindingRepository;
 import com.sanrats.tabepm.repository.ExtensionPointRepository;
 import com.sanrats.tabepm.repository.TenantRepository;
+import com.sanrats.tabepm.service.config.ConfigurationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,8 +18,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
-import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
@@ -31,6 +34,7 @@ import static org.mockito.Mockito.*;
  * Unit tests for SessionCustomizationService.
  */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class SessionCustomizationServiceTest {
 
     @Mock
@@ -41,6 +45,9 @@ class SessionCustomizationServiceTest {
 
     @Mock
     private ExtensionPointRepository extensionPointRepository;
+
+    @Mock
+    private ConfigurationService configurationService;
 
     @InjectMocks
     private SessionCustomizationService sessionService;
@@ -99,6 +106,9 @@ class SessionCustomizationServiceTest {
                 .priority(1)
                 .isActive(true)
                 .build();
+
+        // Mock for tests that use getSessionCustomizations
+        when(configurationService.getSimplifiedConfiguration(anyString())).thenReturn(new HashMap<>());
     }
 
     @Test
