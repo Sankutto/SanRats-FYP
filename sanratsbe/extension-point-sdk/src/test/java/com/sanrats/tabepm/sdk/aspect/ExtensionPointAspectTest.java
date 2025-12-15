@@ -21,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
 
 import java.lang.reflect.Method;
 import java.util.List;
@@ -30,40 +31,52 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
 
 /**
  * Unit tests for ExtensionPointAspect.
  */
 @ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
 class ExtensionPointAspectTest {
-    
-    @Mock private ExtensionPointSdkProperties properties;
-    @Mock private RequestContextHolder requestContextHolder;
-    @Mock private BindingCache bindingCache;
-    @Mock private TabepmClient tabepmClient;
-    @Mock private CustomizationInvoker customizationInvoker;
-    @Mock private ProceedingJoinPoint joinPoint;
-    @Mock private MethodSignature methodSignature;
-    @Mock private ExtensionPoint extensionPoint;
-    
+
+    @Mock
+    private ExtensionPointSdkProperties properties;
+    @Mock
+    private RequestContextHolder requestContextHolder;
+    @Mock
+    private BindingCache bindingCache;
+    @Mock
+    private TabepmClient tabepmClient;
+    @Mock
+    private CustomizationInvoker customizationInvoker;
+    @Mock
+    private ProceedingJoinPoint joinPoint;
+    @Mock
+    private MethodSignature methodSignature;
+    @Mock
+    private ExtensionPoint extensionPoint;
+
     private ObjectMapper objectMapper;
     private ExtensionPointAspect aspect;
-    
+
     @BeforeEach
     void setUp() {
         objectMapper = new ObjectMapper();
         aspect = new ExtensionPointAspect(properties, requestContextHolder, bindingCache,
                 tabepmClient, customizationInvoker, objectMapper);
-        
+
         // Setup common mocks
         when(properties.isEnabled()).thenReturn(true);
-        
+
         var loggingConfig = new ExtensionPointSdkProperties.LoggingConfig();
         loggingConfig.setLogFallbacks(true);
         when(properties.getLogging()).thenReturn(loggingConfig);
     }
-    
+
     @Test
     @DisplayName("Should execute default when SDK is disabled")
     void shouldExecuteDefaultWhenSdkDisabled() throws Throwable {
@@ -71,16 +84,16 @@ class ExtensionPointAspectTest {
         when(properties.isEnabled()).thenReturn(false);
         when(extensionPoint.key()).thenReturn("test.extension");
         when(joinPoint.proceed()).thenReturn("default result");
-        
+
         // Act
         Object result = aspect.handleExtensionPoint(joinPoint, extensionPoint);
-        
+
         // Assert
         assertThat(result).isEqualTo("default result");
         verify(joinPoint).proceed();
         verifyNoInteractions(customizationInvoker);
     }
-    
+
     @Test
     @DisplayName("Should execute default when no customization key in request")
     void shouldExecuteDefaultWhenNoCustomizationKey() throws Throwable {
@@ -88,16 +101,16 @@ class ExtensionPointAspectTest {
         when(extensionPoint.key()).thenReturn("test.extension");
         when(requestContextHolder.getCustomizationKey()).thenReturn(Optional.empty());
         when(joinPoint.proceed()).thenReturn("default result");
-        
+
         // Act
         Object result = aspect.handleExtensionPoint(joinPoint, extensionPoint);
-        
+
         // Assert
         assertThat(result).isEqualTo("default result");
         verify(joinPoint).proceed();
         verifyNoInteractions(customizationInvoker);
     }
-    
+
     @Test
     @DisplayName("Should execute default when no binding found")
     void shouldExecuteDefaultWhenNoBinding() throws Throwable {
@@ -107,114 +120,114 @@ class ExtensionPointAspectTest {
         when(bindingCache.getBinding("techcorp-v2", "test.extension")).thenReturn(Optional.empty());
         when(bindingCache.contains("techcorp-v2")).thenReturn(true);
         when(joinPoint.proceed()).thenReturn("default result");
-        
+
         // Act
         Object result = aspect.handleExtensionPoint(joinPoint, extensionPoint);
-        
+
         // Assert
         assertThat(result).isEqualTo("default result");
         verify(joinPoint).proceed();
         verifyNoInteractions(customizationInvoker);
     }
-    
+
     @Test
     @DisplayName("Should call customization in BEFORE mode")
     void shouldCallCustomizationInBeforeMode() throws Throwable {
         // Arrange
         String extensionPointKey = "employee.validation.rules";
         setupMocksForCustomization(extensionPointKey, ExecutionMode.BEFORE);
-        
+
         BindingInfo binding = createBinding(extensionPointKey);
         when(bindingCache.getBinding("techcorp-v2", extensionPointKey))
                 .thenReturn(Optional.of(binding));
-        
+
         when(customizationInvoker.invoke(any(), any()))
                 .thenReturn(CustomizationResponse.success("modified input"));
-        
+
         when(joinPoint.getArgs()).thenReturn(new Object[] { "original input" });
         when(joinPoint.proceed(any(Object[].class))).thenReturn("final result");
         when(methodSignature.getMethod()).thenReturn(getTestMethod());
         when(joinPoint.getSignature()).thenReturn(methodSignature);
-        
+
         // Act
         Object result = aspect.handleExtensionPoint(joinPoint, extensionPoint);
-        
+
         // Assert
         verify(customizationInvoker).invoke(eq(binding), any());
         verify(joinPoint).proceed(any(Object[].class));
     }
-    
+
     @Test
     @DisplayName("Should fallback to default on failure with USE_DEFAULT policy")
     void shouldFallbackOnFailureWithUseDefaultPolicy() throws Throwable {
         // Arrange
         String extensionPointKey = "employee.validation.rules";
         setupMocksForCustomization(extensionPointKey, ExecutionMode.BEFORE);
-        
+
         BindingInfo binding = createBinding(extensionPointKey);
         when(bindingCache.getBinding("techcorp-v2", extensionPointKey))
                 .thenReturn(Optional.of(binding));
-        
+
         when(customizationInvoker.invoke(any(), any()))
-                .thenThrow(new CustomizationException("Service unavailable", 
+                .thenThrow(new CustomizationException("Service unavailable",
                         extensionPointKey, "cust-1", "http://localhost:8090"));
-        
+
         when(joinPoint.getArgs()).thenReturn(new Object[] { "input" });
         when(joinPoint.proceed()).thenReturn("default result");
-        
+
         // Act
         Object result = aspect.handleExtensionPoint(joinPoint, extensionPoint);
-        
+
         // Assert
         assertThat(result).isEqualTo("default result");
         verify(joinPoint).proceed();
     }
-    
+
     @Test
     @DisplayName("Should throw exception on failure with FAIL policy")
     void shouldThrowOnFailureWithFailPolicy() throws Throwable {
         // Arrange
         String extensionPointKey = "employee.validation.rules";
-        
+
         when(extensionPoint.key()).thenReturn(extensionPointKey);
         when(extensionPoint.mode()).thenReturn(ExecutionMode.BEFORE);
         when(extensionPoint.fallbackPolicy()).thenReturn(FallbackPolicy.FAIL);
-        
+
         when(requestContextHolder.getCustomizationKey()).thenReturn(Optional.of("techcorp-v2"));
         when(requestContextHolder.getTenantId()).thenReturn(Optional.of("tenant_001"));
         when(requestContextHolder.getUserId()).thenReturn(Optional.empty());
         when(requestContextHolder.getUserRole()).thenReturn(Optional.empty());
         when(requestContextHolder.getCorrelationId()).thenReturn(Optional.empty());
-        
+
         BindingInfo binding = createBinding(extensionPointKey);
         when(bindingCache.getBinding("techcorp-v2", extensionPointKey))
                 .thenReturn(Optional.of(binding));
-        
+
         when(customizationInvoker.invoke(any(), any()))
                 .thenThrow(new CustomizationException("Service unavailable",
                         extensionPointKey, "cust-1", "http://localhost:8090"));
-        
+
         when(joinPoint.getArgs()).thenReturn(new Object[] { "input" });
-        
+
         // Act & Assert
         assertThatThrownBy(() -> aspect.handleExtensionPoint(joinPoint, extensionPoint))
                 .isInstanceOf(CustomizationException.class);
     }
-    
+
     // Helper methods
-    
+
     private void setupMocksForCustomization(String extensionPointKey, ExecutionMode mode) {
         when(extensionPoint.key()).thenReturn(extensionPointKey);
         when(extensionPoint.mode()).thenReturn(mode);
         when(extensionPoint.fallbackPolicy()).thenReturn(FallbackPolicy.USE_DEFAULT);
-        
+
         when(requestContextHolder.getCustomizationKey()).thenReturn(Optional.of("techcorp-v2"));
         when(requestContextHolder.getTenantId()).thenReturn(Optional.of("tenant_001"));
         when(requestContextHolder.getUserId()).thenReturn(Optional.empty());
         when(requestContextHolder.getUserRole()).thenReturn(Optional.empty());
         when(requestContextHolder.getCorrelationId()).thenReturn(Optional.empty());
     }
-    
+
     private BindingInfo createBinding(String extensionPointKey) {
         return BindingInfo.builder()
                 .extensionPointKey(extensionPointKey)
@@ -227,7 +240,7 @@ class ExtensionPointAspectTest {
                 .healthy(true)
                 .build();
     }
-    
+
     private Method getTestMethod() throws NoSuchMethodException {
         return String.class.getMethod("toString");
     }
