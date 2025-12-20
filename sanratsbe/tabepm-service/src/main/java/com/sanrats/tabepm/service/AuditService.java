@@ -30,8 +30,8 @@ public class AuditService {
      * Log a CREATE action.
      */
     @Async
-    public void logCreate(AuditLog.EntityType entityType, String entityId, 
-                          Object newValue, String performedBy) {
+    public void logCreate(AuditLog.EntityType entityType, String entityId,
+            Object newValue, String performedBy) {
         log(entityType, entityId, AuditLog.Action.CREATE, null, newValue, performedBy);
     }
 
@@ -40,7 +40,7 @@ public class AuditService {
      */
     @Async
     public void logUpdate(AuditLog.EntityType entityType, String entityId,
-                          Object oldValue, Object newValue, String performedBy) {
+            Object oldValue, Object newValue, String performedBy) {
         log(entityType, entityId, AuditLog.Action.UPDATE, oldValue, newValue, performedBy);
     }
 
@@ -49,7 +49,7 @@ public class AuditService {
      */
     @Async
     public void logDelete(AuditLog.EntityType entityType, String entityId,
-                          Object oldValue, String performedBy) {
+            Object oldValue, String performedBy) {
         log(entityType, entityId, AuditLog.Action.DELETE, oldValue, null, performedBy);
     }
 
@@ -58,12 +58,11 @@ public class AuditService {
      */
     @Async
     public void logBind(String tenantId, String extensionPointKey, String customizationId,
-                        String performedBy) {
+            String performedBy) {
         Map<String, Object> details = Map.of(
                 "tenantId", tenantId,
                 "extensionPointKey", extensionPointKey,
-                "customizationId", customizationId
-        );
+                "customizationId", customizationId);
         log(AuditLog.EntityType.BINDING, tenantId + ":" + extensionPointKey,
                 AuditLog.Action.BIND, null, details, performedBy);
     }
@@ -73,12 +72,11 @@ public class AuditService {
      */
     @Async
     public void logUnbind(String tenantId, String extensionPointKey, String customizationId,
-                          String performedBy) {
+            String performedBy) {
         Map<String, Object> details = Map.of(
                 "tenantId", tenantId,
                 "extensionPointKey", extensionPointKey,
-                "customizationId", customizationId
-        );
+                "customizationId", customizationId);
         log(AuditLog.EntityType.BINDING, tenantId + ":" + extensionPointKey,
                 AuditLog.Action.UNBIND, details, null, performedBy);
     }
@@ -88,7 +86,7 @@ public class AuditService {
      */
     @Async
     public void logActivate(AuditLog.EntityType entityType, String entityId,
-                            String performedBy) {
+            String performedBy) {
         log(entityType, entityId, AuditLog.Action.ACTIVATE, null, null, performedBy);
     }
 
@@ -97,7 +95,7 @@ public class AuditService {
      */
     @Async
     public void logDeactivate(AuditLog.EntityType entityType, String entityId,
-                              String performedBy) {
+            String performedBy) {
         log(entityType, entityId, AuditLog.Action.DEACTIVATE, null, null, performedBy);
     }
 
@@ -114,7 +112,7 @@ public class AuditService {
                 .ipAddress(ipAddress)
                 .userAgent(userAgent)
                 .build();
-        
+
         try {
             auditLogRepository.save(auditLog);
             log.debug("Logged login for user: {}", username);
@@ -124,12 +122,37 @@ public class AuditService {
     }
 
     /**
+     * Log a generic change action with string parameters.
+     * Used for configurations and other flexible entity types.
+     */
+    @Async
+    public void logChange(String entityType, String entityId, String action,
+            Map<String, Object> oldValue, Map<String, Object> newValue,
+            String performedBy) {
+        try {
+            AuditLog auditLog = AuditLog.builder()
+                    .entityType(entityType)
+                    .entityId(entityId)
+                    .action(action)
+                    .oldValue(oldValue)
+                    .newValue(newValue)
+                    .performedBy(performedBy)
+                    .build();
+
+            auditLogRepository.save(auditLog);
+            log.debug("Audit log created: {} {} {} by {}", action, entityType, entityId, performedBy);
+        } catch (Exception e) {
+            log.error("Failed to create audit log: {} {} {}", action, entityType, entityId, e);
+        }
+    }
+
+    /**
      * Core logging method.
      */
     @SuppressWarnings("unchecked")
     private void log(AuditLog.EntityType entityType, String entityId,
-                     AuditLog.Action action, Object oldValue, Object newValue,
-                     String performedBy) {
+            AuditLog.Action action, Object oldValue, Object newValue,
+            String performedBy) {
         try {
             AuditLog auditLog = AuditLog.builder()
                     .entityType(entityType.name())

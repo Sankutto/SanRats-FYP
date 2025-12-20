@@ -23,6 +23,7 @@ public class TenantDTO {
     private String schemaName;
     private String status;
     private String planTier;
+    private String customizationKey;
     private Map<String, Object> config;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
@@ -38,6 +39,7 @@ public class TenantDTO {
                 .schemaName(tenant.getSchemaName())
                 .status(tenant.getStatus())
                 .planTier(tenant.getPlanTier())
+                .customizationKey(tenant.getCustomizationKey())
                 .config(tenant.getConfig())
                 .createdAt(tenant.getCreatedAt())
                 .updatedAt(tenant.getUpdatedAt())
@@ -67,6 +69,11 @@ public class TenantDTO {
         private String schemaName;
 
         private String planTier;
+
+        @Size(max = 100, message = "Customization key must be at most 100 characters")
+        @Pattern(regexp = "^[a-zA-Z][a-zA-Z0-9_-]*$", message = "Customization key must start with letter and contain only alphanumeric, underscore and hyphen")
+        private String customizationKey;
+
         private Map<String, Object> config;
 
         /**
@@ -79,6 +86,7 @@ public class TenantDTO {
                     .industry(industry)
                     .schemaName(schemaName != null ? schemaName : tenantId)
                     .planTier(planTier != null ? planTier : "STANDARD")
+                    .customizationKey(customizationKey != null ? customizationKey : tenantId + "-default-v1")
                     .config(config)
                     .status("ACTIVE")
                     .build();
@@ -99,6 +107,11 @@ public class TenantDTO {
         private String industry;
         private String status;
         private String planTier;
+
+        @Size(max = 100, message = "Customization key must be at most 100 characters")
+        @Pattern(regexp = "^[a-zA-Z][a-zA-Z0-9_-]*$", message = "Customization key must start with letter and contain only alphanumeric, underscore and hyphen")
+        private String customizationKey;
+
         private Map<String, Object> config;
     }
 }

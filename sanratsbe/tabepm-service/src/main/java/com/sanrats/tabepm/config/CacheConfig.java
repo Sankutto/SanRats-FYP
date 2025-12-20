@@ -41,6 +41,11 @@ public class CacheConfig {
     private static final Duration TENANT_CONFIG_TTL = Duration.ofMinutes(15);
 
     /**
+     * Session customizations cache TTL - longer since it's session-based.
+     */
+    private static final Duration SESSION_CUSTOMIZATIONS_TTL = Duration.ofHours(24);
+
+    /**
      * Configure Redis cache manager with different TTLs for different caches.
      */
     @Bean
@@ -66,6 +71,9 @@ public class CacheConfig {
 
         // Health status cache - very short TTL
         cacheConfigurations.put("healthStatus", defaultConfig.entryTtl(Duration.ofSeconds(30)));
+
+        // Session customizations cache - longer TTL for session-based data
+        cacheConfigurations.put("sessionCustomizations", defaultConfig.entryTtl(SESSION_CUSTOMIZATIONS_TTL));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaultConfig)

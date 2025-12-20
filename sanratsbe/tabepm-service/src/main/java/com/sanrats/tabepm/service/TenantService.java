@@ -71,10 +71,19 @@ public class TenantService {
             throw new ValidationException("Schema name already in use: " + schemaName);
         }
 
+        // Validate customization key is unique
+        String customizationKey = request.getCustomizationKey() != null
+                ? request.getCustomizationKey()
+                : request.getTenantId() + "-default-v1";
+        if (tenantRepository.existsByCustomizationKey(customizationKey)) {
+            throw new ValidationException("Customization key already in use: " + customizationKey);
+        }
+
         Tenant tenant = request.toEntity();
         tenant = tenantRepository.save(tenant);
 
-        log.info("Created tenant: {} by {}", tenant.getTenantId(), performedBy);
+        log.info("Created tenant: {} with customization key: {} by {}",
+                tenant.getTenantId(), tenant.getCustomizationKey(), performedBy);
         auditService.logCreate(AuditLog.EntityType.TENANT, tenant.getTenantId(), tenant, performedBy);
 
         return TenantDTO.fromEntity(tenant);
@@ -94,6 +103,7 @@ public class TenantService {
                 .industry(tenant.getIndustry())
                 .status(tenant.getStatus())
                 .planTier(tenant.getPlanTier())
+                .customizationKey(tenant.getCustomizationKey())
                 .config(tenant.getConfig())
                 .build();
 
@@ -110,6 +120,16 @@ public class TenantService {
         }
         if (request.getPlanTier() != null) {
             tenant.setPlanTier(request.getPlanTier());
+        }
+        if (request.getCustomizationKey() != null &&
+                !request.getCustomizationKey().equals(tenant.getCustomizationKey())) {
+            // Validate new customization key is unique
+            if (tenantRepository.existsByCustomizationKey(request.getCustomizationKey())) {
+                throw new ValidationException("Customization key already in use: " + request.getCustomizationKey());
+            }
+            tenant.setCustomizationKey(request.getCustomizationKey());
+            log.info("Updated customization key for tenant {} from {} to {}",
+                    tenantId, oldTenant.getCustomizationKey(), request.getCustomizationKey());
         }
         if (request.getConfig() != null) {
             tenant.setConfig(request.getConfig());
@@ -180,7 +200,7 @@ public class TenantService {
         try {
             Tenant.Status.valueOf(status);
         } catch (IllegalArgumentException e) {
-            throw new ValidationException("Invalid status: " + status + 
+            throw new ValidationException("Invalid status: " + status +
                     ". Must be one of: ACTIVE, INACTIVE, SUSPENDED, PENDING");
         }
     }

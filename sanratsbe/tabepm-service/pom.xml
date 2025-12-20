@@ -121,6 +121,13 @@
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
         </dependency>
 
+        <!-- TABEPM Extension Point SDK -->
+        <dependency>
+            <groupId>com.sanrats.tabepm</groupId>
+            <artifactId>extension-point-sdk</artifactId>
+            <version>1.0.0</version>
+        </dependency>
+
         <!-- Testing -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

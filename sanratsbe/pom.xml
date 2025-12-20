@@ -19,6 +19,7 @@
         <module>attendance-service</module>
         <module>payroll-service</module>
         <module>tabepm-service</module>
+        <module>extension-point-sdk</module>
     </modules>
 
     <properties>
