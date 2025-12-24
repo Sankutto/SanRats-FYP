@@ -55,9 +55,9 @@
 
         <!-- TABEPM Extension Point SDK -->
         <dependency>
-            <groupId>com.sanrats.tabepm</groupId>
+            <groupId>com.sanrats</groupId>
             <artifactId>extension-point-sdk</artifactId>
-            <version>1.0.0</version>
+            <version>${project.version}</version>
         </dependency>
 
         <!-- Testing -->

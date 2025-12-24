@@ -1,20 +1,13 @@
 -- =====================================================
--- V9: Create Leave Balance Table and Update Leave Table
+-- V9: Create Leave Balance Table and Approval Columns
 -- =====================================================
--- This migration:
--- 1. Creates the leave_balance table in each tenant schema
--- 2. Adds approval columns to the leave table in each tenant schema
--- 
--- Tenant schemas: tenant_001, tenant_002, tenant_003
--- (queried from tabepm.tenants table)
+-- Creates leave_balance table in each tenant schema
+-- Adds approval workflow columns to leave table
 -- =====================================================
 
--- ============================================================================
 -- Function to create leave_balance table in a schema
--- ============================================================================
 CREATE OR REPLACE FUNCTION tabepm.create_leave_balance_table(schema_name TEXT) RETURNS VOID AS $$
 BEGIN
-    -- Create leave_balance table
     EXECUTE format('
         CREATE TABLE IF NOT EXISTS %I.leave_balance (
             id BIGSERIAL PRIMARY KEY,
@@ -28,14 +21,12 @@ BEGIN
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             
-            -- Unique constraint: one balance per employee per leave type per year
             CONSTRAINT uq_%s_leave_balance_emp_type_year 
                 UNIQUE (employee_id, leave_type, year),
             
-            -- Check constraints
             CONSTRAINT chk_%s_entitled_days_positive CHECK (entitled_days >= 0),
             CONSTRAINT chk_%s_used_days_positive CHECK (used_days >= 0),
-            CONSTRAINT chk_%s_carried_over_positive CHECK (carried_over_days >= 0),
+            CONSTRAINT chk_%s_carried_over_days_positive CHECK (carried_over_days >= 0),
             CONSTRAINT chk_%s_pending_days_positive CHECK (pending_days >= 0)
         )', 
         schema_name, 
@@ -49,43 +40,36 @@ BEGIN
     ', schema_name, schema_name);
     
     EXECUTE format('
-        CREATE INDEX IF NOT EXISTS idx_%s_leave_balance_leave_type 
-        ON %I.leave_balance(leave_type)
-    ', schema_name, schema_name);
-    
-    EXECUTE format('
-        CREATE INDEX IF NOT EXISTS idx_%s_leave_balance_year 
-        ON %I.leave_balance(year)
+        CREATE INDEX IF NOT EXISTS idx_%s_leave_balance_type_year 
+        ON %I.leave_balance(leave_type, year)
     ', schema_name, schema_name);
     
     RAISE NOTICE 'Created leave_balance table in schema: %', schema_name;
 END;
 $$ LANGUAGE plpgsql;
 
--- ============================================================================
 -- Function to add approval columns to leave table
--- ============================================================================
 CREATE OR REPLACE FUNCTION tabepm.add_leave_approval_columns(schema_name TEXT) RETURNS VOID AS $$
 BEGIN
-    -- Add approved_by_name column if not exists
+    -- Add approved_by_name column
     EXECUTE format('
         ALTER TABLE %I.leave 
         ADD COLUMN IF NOT EXISTS approved_by_name VARCHAR(255)
     ', schema_name);
     
-    -- Add rejection_reason column if not exists
+    -- Add rejection_reason column
     EXECUTE format('
         ALTER TABLE %I.leave 
         ADD COLUMN IF NOT EXISTS rejection_reason TEXT
     ', schema_name);
     
-    -- Add current_approval_level column for multi-level approval
+    -- Add current_approval_level for multi-level approval
     EXECUTE format('
         ALTER TABLE %I.leave 
         ADD COLUMN IF NOT EXISTS current_approval_level INTEGER DEFAULT 0
     ', schema_name);
     
-    -- Add required_approval_levels column
+    -- Add required_approval_levels
     EXECUTE format('
         ALTER TABLE %I.leave 
         ADD COLUMN IF NOT EXISTS required_approval_levels INTEGER DEFAULT 1
@@ -95,85 +79,115 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- ============================================================================
--- Execute for all active tenant schemas
--- ============================================================================
+-- Apply to all active tenant schemas
 DO $$
 DECLARE
     tenant_record RECORD;
 BEGIN
-    -- Loop through all active tenants and create tables/columns
     FOR tenant_record IN 
-        SELECT schema_name FROM tabepm.tenants WHERE status = 'ACTIVE'
+        SELECT schema_name FROM tabepm.tenants WHERE is_active = true
     LOOP
-        -- Create leave_balance table
         PERFORM tabepm.create_leave_balance_table(tenant_record.schema_name);
-        
-        -- Add approval columns to leave table
         PERFORM tabepm.add_leave_approval_columns(tenant_record.schema_name);
     END LOOP;
 END $$;
 
--- ============================================================================
--- Function to initialize leave balances for an employee
--- (Can be called from application code or manually)
--- ============================================================================
+-- =====================================================
+-- Helper function for initializing employee balances
+-- =====================================================
 CREATE OR REPLACE FUNCTION tabepm.initialize_employee_leave_balance(
     p_schema_name TEXT,
     p_employee_id BIGINT,
-    p_year INTEGER,
-    p_annual_days INTEGER DEFAULT 20,
-    p_sick_days INTEGER DEFAULT 10,
-    p_personal_days INTEGER DEFAULT 5
+    p_year INTEGER DEFAULT EXTRACT(YEAR FROM CURRENT_DATE)::INTEGER
 ) RETURNS VOID AS $$
 BEGIN
-    -- Insert ANNUAL balance
+    -- Insert ANNUAL leave balance
     EXECUTE format('
-        INSERT INTO %I.leave_balance (employee_id, leave_type, year, entitled_days)
-        VALUES ($1, ''ANNUAL'', $2, $3)
+        INSERT INTO %I.leave_balance (employee_id, leave_type, year, entitled_days, used_days, carried_over_days, pending_days)
+        VALUES ($1, ''ANNUAL'', $2, 20, 0, 0, 0)
         ON CONFLICT (employee_id, leave_type, year) DO NOTHING
-    ', p_schema_name) USING p_employee_id, p_year, p_annual_days;
+    ', p_schema_name) USING p_employee_id, p_year;
     
-    -- Insert SICK balance
+    -- Insert SICK leave balance
     EXECUTE format('
-        INSERT INTO %I.leave_balance (employee_id, leave_type, year, entitled_days)
-        VALUES ($1, ''SICK'', $2, $3)
+        INSERT INTO %I.leave_balance (employee_id, leave_type, year, entitled_days, used_days, carried_over_days, pending_days)
+        VALUES ($1, ''SICK'', $2, 15, 0, 0, 0)
         ON CONFLICT (employee_id, leave_type, year) DO NOTHING
-    ', p_schema_name) USING p_employee_id, p_year, p_sick_days;
+    ', p_schema_name) USING p_employee_id, p_year;
     
-    -- Insert PERSONAL balance
+    -- Insert PERSONAL leave balance
     EXECUTE format('
-        INSERT INTO %I.leave_balance (employee_id, leave_type, year, entitled_days)
-        VALUES ($1, ''PERSONAL'', $2, $3)
+        INSERT INTO %I.leave_balance (employee_id, leave_type, year, entitled_days, used_days, carried_over_days, pending_days)
+        VALUES ($1, ''PERSONAL'', $2, 5, 0, 0, 0)
         ON CONFLICT (employee_id, leave_type, year) DO NOTHING
-    ', p_schema_name) USING p_employee_id, p_year, p_personal_days;
+    ', p_schema_name) USING p_employee_id, p_year;
     
     RAISE NOTICE 'Initialized leave balances for employee % in schema %', p_employee_id, p_schema_name;
 END;
 $$ LANGUAGE plpgsql;
 
--- ============================================================================
--- Comments
--- ============================================================================
-COMMENT ON FUNCTION tabepm.create_leave_balance_table(TEXT) IS 
-'Creates leave_balance table in the specified tenant schema';
+-- =====================================================
+-- Seed sample leave balances for existing employees
+-- =====================================================
 
-COMMENT ON FUNCTION tabepm.add_leave_approval_columns(TEXT) IS 
-'Adds approval-related columns to leave table in the specified tenant schema';
+-- tenant_001 (TechCorp)
+INSERT INTO tenant_001.leave_balance (employee_id, leave_type, year, entitled_days, used_days, carried_over_days, pending_days)
+SELECT 
+    e.id,
+    lt.leave_type,
+    2024,
+    CASE 
+        WHEN lt.leave_type = 'ANNUAL' THEN 999  -- TechCorp: Unlimited PTO
+        WHEN lt.leave_type = 'SICK' THEN 15
+        WHEN lt.leave_type = 'PERSONAL' THEN 5
+    END,
+    0, 0, 0
+FROM tenant_001.employee e
+CROSS JOIN (VALUES ('ANNUAL'), ('SICK'), ('PERSONAL')) AS lt(leave_type)
+ON CONFLICT (employee_id, leave_type, year) DO NOTHING;
 
-COMMENT ON FUNCTION tabepm.initialize_employee_leave_balance(TEXT, BIGINT, INTEGER, INTEGER, INTEGER, INTEGER) IS 
-'Initializes leave balance records for a new employee. Can be called from application or manually.';
+-- tenant_002 (HealthCare Inc)
+INSERT INTO tenant_002.leave_balance (employee_id, leave_type, year, entitled_days, used_days, carried_over_days, pending_days)
+SELECT 
+    e.id,
+    lt.leave_type,
+    2024,
+    CASE 
+        WHEN lt.leave_type = 'ANNUAL' THEN 25
+        WHEN lt.leave_type = 'SICK' THEN 20
+        WHEN lt.leave_type = 'PERSONAL' THEN 5
+        WHEN lt.leave_type = 'MATERNITY' THEN 90
+    END,
+    0, 0, 0
+FROM tenant_002.employee e
+CROSS JOIN (VALUES ('ANNUAL'), ('SICK'), ('PERSONAL'), ('MATERNITY')) AS lt(leave_type)
+ON CONFLICT (employee_id, leave_type, year) DO NOTHING;
 
--- ============================================================================
--- Verification queries (run manually)
--- ============================================================================
--- Check tables were created:
--- SELECT table_schema, table_name FROM information_schema.tables 
--- WHERE table_name = 'leave_balance' ORDER BY table_schema;
+-- tenant_003 (ManufacturingCo)
+INSERT INTO tenant_003.leave_balance (employee_id, leave_type, year, entitled_days, used_days, carried_over_days, pending_days)
+SELECT 
+    e.id,
+    lt.leave_type,
+    2024,
+    CASE 
+        WHEN lt.leave_type = 'ANNUAL' THEN 20
+        WHEN lt.leave_type = 'SICK' THEN 12
+        WHEN lt.leave_type = 'PERSONAL' THEN 3
+    END,
+    0, 0, 0
+FROM tenant_003.employee e
+CROSS JOIN (VALUES ('ANNUAL'), ('SICK'), ('PERSONAL')) AS lt(leave_type)
+ON CONFLICT (employee_id, leave_type, year) DO NOTHING;
 
--- Check columns were added to leave table:
--- SELECT column_name, data_type FROM information_schema.columns 
--- WHERE table_schema = 'tenant_001' AND table_name = 'leave';
+-- Also seed 2025 data
+INSERT INTO tenant_001.leave_balance (employee_id, leave_type, year, entitled_days)
+SELECT employee_id, leave_type, 2025, entitled_days FROM tenant_001.leave_balance WHERE year = 2024
+ON CONFLICT (employee_id, leave_type, year) DO NOTHING;
 
--- Example: Initialize balance for employee 1 in tenant_001 for year 2024:
--- SELECT tabepm.initialize_employee_leave_balance('tenant_001', 1, 2024, 999, 15, 5);
+INSERT INTO tenant_002.leave_balance (employee_id, leave_type, year, entitled_days)
+SELECT employee_id, leave_type, 2025, entitled_days FROM tenant_002.leave_balance WHERE year = 2024
+ON CONFLICT (employee_id, leave_type, year) DO NOTHING;
+
+INSERT INTO tenant_003.leave_balance (employee_id, leave_type, year, entitled_days)
+SELECT employee_id, leave_type, 2025, entitled_days FROM tenant_003.leave_balance WHERE year = 2024
+ON CONFLICT (employee_id, leave_type, year) DO NOTHING;

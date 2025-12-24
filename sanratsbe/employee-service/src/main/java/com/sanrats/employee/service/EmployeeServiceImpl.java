@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -20,10 +21,9 @@ import java.util.stream.Collectors;
 /**
  * Employee Service Implementation.
  * 
- * This service uses TenantConfigurationService to read tenant-specific
- * configuration values for validation rules, onboarding settings, etc.
+ * Uses TenantConfigurationService to read tenant-specific configuration values.
  * 
- * Extension Points:
+ * Extension Points (to be annotated in Phase 5):
  * - employee.validation.rules (BEFORE mode) - validateEmployee()
  * - employee.onboarding.workflow (AFTER mode) - onboardEmployee()
  */
@@ -36,7 +36,6 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeRepository repo;
     private final TenantConfigurationService configService;
 
-    // Email regex pattern for validation
     private static final Pattern EMAIL_PATTERN = Pattern.compile(
             "^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$");
 
@@ -46,7 +45,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     public EmployeeDTO create(CreateEmployeeRequest req) {
         log.info("Creating employee with email: {}", req.getEmail());
 
-        // Step 1: Validate the request
+        // Step 1: Validate
         ValidationResult validationResult = validateEmployee(req);
         if (!validationResult.isValid()) {
             String errorMsg = validationResult.getErrors().stream()
@@ -55,12 +54,11 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new ValidationException("Validation failed: " + errorMsg);
         }
 
-        // Use the validated/transformed request
         CreateEmployeeRequest validatedReq = validationResult.getValidatedRequest() != null
                 ? validationResult.getValidatedRequest()
                 : req;
 
-        // Step 2: Create the employee entity
+        // Step 2: Create entity
         Employee employee = new Employee();
         employee.setFullName(validatedReq.getFullName());
         employee.setEmail(validatedReq.getEmail());
@@ -69,20 +67,18 @@ public class EmployeeServiceImpl implements EmployeeService {
         employee.setHireDate(LocalDate.now());
         employee.setStatus("ACTIVE");
 
-        // Save the employee
         Employee saved = repo.save(employee);
         log.info("Employee saved with ID: {}", saved.getId());
 
-        // Step 3: Perform onboarding
+        // Step 3: Onboard
         OnboardingResult onboardingResult = onboardEmployee(saved);
         log.info("Onboarding completed for employee {}: success={}",
                 saved.getId(), onboardingResult.isSuccess());
 
-        // Update employee with onboarding results if needed
+        // Update with onboarding results
         if (onboardingResult.getEmployeeCode() != null) {
-            // Store employee code in metadata
             if (saved.getMetadata() == null) {
-                saved.setMetadata(new java.util.HashMap<>());
+                saved.setMetadata(new HashMap<>());
             }
             saved.getMetadata().put("employeeCode", onboardingResult.getEmployeeCode());
             saved.getMetadata().put("probationEndDate",
@@ -120,11 +116,9 @@ public class EmployeeServiceImpl implements EmployeeService {
             employee.setFullName(req.getFullName());
         }
         if (req.getEmail() != null) {
-            // Validate email if being updated
             if (!EMAIL_PATTERN.matcher(req.getEmail()).matches()) {
                 throw new ValidationException("Invalid email format");
             }
-            // Check uniqueness if email changed
             if (!req.getEmail().equals(employee.getEmail()) && repo.existsByEmail(req.getEmail())) {
                 throw new ValidationException("Email already exists: " + req.getEmail());
             }
@@ -154,12 +148,11 @@ public class EmployeeServiceImpl implements EmployeeService {
     /**
      * Validate employee creation request.
      * 
-     * This method will be wrapped by @ExtensionPoint in Phase 5.
      * Extension Point: employee.validation.rules (BEFORE mode)
      * 
-     * Uses tenant configurations:
-     * - employee.require_manager: Whether manager is required
-     * - employee.require_department: Whether department is required
+     * Configuration keys used:
+     * - employee.require_department (default: true)
+     * - employee.require_manager (default: false)
      */
     @Override
     public ValidationResult validateEmployee(CreateEmployeeRequest request) {
@@ -194,24 +187,22 @@ public class EmployeeServiceImpl implements EmployeeService {
             result.addError("email", "Email already exists: " + request.getEmail());
         }
 
-        // Validate department (based on config)
+        // Validate department (config-driven)
         if (requireDepartment) {
             if (request.getDepartment() == null || request.getDepartment().trim().isEmpty()) {
                 result.addError("department", "Department is required");
             }
         }
 
-        // Validate manager (based on config) - would need managerId field
-        // This is a placeholder for future enhancement
+        // Validate manager (config-driven)
         if (requireManager) {
-            // Check if manager is provided in metadata
             if (request.getMetadata() == null ||
                     !request.getMetadata().containsKey("managerId")) {
                 result.addWarning("Manager ID not provided - consider adding a manager");
             }
         }
 
-        // Add validation metadata
+        // Add metadata
         result.addMetadata("validatedAt", LocalDateTime.now().toString());
         result.addMetadata("tenantId", configService.getCurrentTenantId());
 
@@ -227,15 +218,13 @@ public class EmployeeServiceImpl implements EmployeeService {
     /**
      * Perform onboarding tasks after employee creation.
      * 
-     * This method will be wrapped by @ExtensionPoint in Phase 5.
      * Extension Point: employee.onboarding.workflow (AFTER mode)
      * 
-     * Uses tenant configurations:
-     * - employee.probation_days: Number of probation days (default: 90)
-     * - employee.auto_generate_id: Whether to auto-generate employee ID (default:
-     * true)
-     * - employee.id_prefix: Prefix for employee ID (default: EMP)
-     * - employee.id_length: Length of numeric part of ID (default: 5)
+     * Configuration keys used:
+     * - employee.probation_days (default: 90)
+     * - employee.auto_generate_id (default: true)
+     * - employee.id_prefix (default: EMP)
+     * - employee.id_length (default: 5)
      */
     @Override
     public OnboardingResult onboardEmployee(Employee employee) {
@@ -271,7 +260,7 @@ public class EmployeeServiceImpl implements EmployeeService {
                     "Auto-generation disabled for this tenant");
         }
 
-        // Action 3: Log onboarding event (default action)
+        // Action 3: Log onboarding event
         log.info("ONBOARDING EVENT: Employee {} ({}) has been onboarded. " +
                 "Probation ends: {}, Employee Code: {}",
                 employee.getFullName(),
@@ -281,7 +270,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         result.addAction("AUDIT_LOG", "COMPLETED",
                 "Onboarding event logged to system");
 
-        // Action 4: Initialize status (default action)
+        // Action 4: Initialize status
         result.addAction("STATUS_INITIALIZATION", "COMPLETED",
                 "Employee status set to ACTIVE");
 
@@ -315,10 +304,6 @@ public class EmployeeServiceImpl implements EmployeeService {
 
     // ==================== Helper Methods ====================
 
-    /**
-     * Generate employee code based on tenant configuration.
-     * Format: PREFIX-NNNNN (e.g., TECH-00001, HC-00002)
-     */
     private String generateEmployeeCode(String prefix, Long employeeId, int numericLength) {
         String format = "%s-%0" + numericLength + "d";
         return String.format(format, prefix, employeeId);
