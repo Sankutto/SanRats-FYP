@@ -1,66 +1,145 @@
 package com.sanrats.common.multitenancy;
 
-import lombok.extern.slf4j.Slf4j;
-
 /**
- * Thread-local storage for tenant context.
- * Each HTTP request thread has its own tenant ID.
+ * ThreadLocal holder for tenant context information.
+ * This is the SINGLE SOURCE OF TRUTH for tenant context across ALL services.
+ * 
+ * The SDK and all other modules should use this class - do NOT create
+ * duplicates.
  * 
  * Usage:
- * - TenantInterceptor sets the tenant ID at request start
- * - Hibernate's TenantIdentifierResolver reads it for schema resolution
- * - TenantInterceptor clears it at request end
+ * 
+ * <pre>
+ * // Set context (in interceptor)
+ * TenantContext.setTenantId("tenant_001");
+ * TenantContext.setCustomizationKey("techcorp-v2");
+ * 
+ * // Get context (anywhere in the request thread)
+ * String tenantId = TenantContext.getTenantId();
+ * String customizationKey = TenantContext.getCustomizationKey();
+ * 
+ * // Clear context (at end of request)
+ * TenantContext.clear();
+ * </pre>
  */
-@Slf4j
 public class TenantContext {
 
-    private static final ThreadLocal<String> CURRENT_TENANT = new ThreadLocal<>();
+    private static final ThreadLocal<TenantInfo> CURRENT_TENANT = new ThreadLocal<>();
 
-    /**
-     * Default tenant used when no tenant is specified.
-     * This should only happen in non-tenant-aware contexts (e.g., health checks).
-     */
-    public static final String DEFAULT_TENANT = "public";
-
-    /**
-     * Set the current tenant ID for this thread.
-     * 
-     * @param tenantId The tenant identifier (e.g., "tenant_001")
-     */
-    public static void setCurrentTenant(String tenantId) {
-        log.debug("Setting current tenant to: {}", tenantId);
-        CURRENT_TENANT.set(tenantId);
+    private TenantContext() {
+        // Utility class - no instantiation
     }
 
-    /**
-     * Get the current tenant ID for this thread.
-     * 
-     * @return The tenant ID, or DEFAULT_TENANT if not set
-     */
-    public static String getCurrentTenant() {
-        String tenant = CURRENT_TENANT.get();
-        if (tenant == null) {
-            log.debug("No tenant set, returning default: {}", DEFAULT_TENANT);
-            return DEFAULT_TENANT;
-        }
-        return tenant;
+    // ==================== Tenant ID ====================
+
+    public static void setTenantId(String tenantId) {
+        getOrCreateInfo().setTenantId(tenantId);
     }
 
-    /**
-     * Check if a tenant has been set for this thread.
-     * 
-     * @return true if a tenant ID has been set
-     */
-    public static boolean hasTenant() {
-        return CURRENT_TENANT.get() != null;
+    public static String getTenantId() {
+        TenantInfo info = CURRENT_TENANT.get();
+        return info != null ? info.getTenantId() : null;
     }
 
+    // ==================== Customization Key ====================
+
+    public static void setCustomizationKey(String customizationKey) {
+        getOrCreateInfo().setCustomizationKey(customizationKey);
+    }
+
+    public static String getCustomizationKey() {
+        TenantInfo info = CURRENT_TENANT.get();
+        return info != null ? info.getCustomizationKey() : null;
+    }
+
+    // ==================== User ID ====================
+
+    public static void setUserId(String userId) {
+        getOrCreateInfo().setUserId(userId);
+    }
+
+    public static String getUserId() {
+        TenantInfo info = CURRENT_TENANT.get();
+        return info != null ? info.getUserId() : null;
+    }
+
+    // ==================== Request ID ====================
+
+    public static void setRequestId(String requestId) {
+        getOrCreateInfo().setRequestId(requestId);
+    }
+
+    public static String getRequestId() {
+        TenantInfo info = CURRENT_TENANT.get();
+        return info != null ? info.getRequestId() : null;
+    }
+
+    // ==================== Utility Methods ====================
+
     /**
-     * Clear the tenant context for this thread.
-     * Must be called at the end of each request to prevent memory leaks.
+     * Clear the tenant context. Must be called at end of each request.
      */
     public static void clear() {
-        log.debug("Clearing tenant context");
         CURRENT_TENANT.remove();
+    }
+
+    /**
+     * Check if tenant context is available.
+     */
+    public static boolean hasTenantContext() {
+        return getTenantId() != null;
+    }
+
+    private static TenantInfo getOrCreateInfo() {
+        TenantInfo info = CURRENT_TENANT.get();
+        if (info == null) {
+            info = new TenantInfo();
+            CURRENT_TENANT.set(info);
+        }
+        return info;
+    }
+
+    // ==================== Inner Class ====================
+
+    /**
+     * Holds all tenant-related context information for a request.
+     */
+    public static class TenantInfo {
+        private String tenantId;
+        private String customizationKey;
+        private String userId;
+        private String requestId;
+
+        public String getTenantId() {
+            return tenantId;
+        }
+
+        public void setTenantId(String tenantId) {
+            this.tenantId = tenantId;
+        }
+
+        public String getCustomizationKey() {
+            return customizationKey;
+        }
+
+        public void setCustomizationKey(String customizationKey) {
+            this.customizationKey = customizationKey;
+        }
+
+        public String getUserId() {
+            return userId;
+        }
+
+        public void setUserId(String userId) {
+            this.userId = userId;
+        }
+
+        public String getRequestId() {
+            return requestId;
+        }
+
+        public void setRequestId(String requestId) {
+            this.requestId = requestId;
+        }
     }
 }

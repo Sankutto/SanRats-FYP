@@ -4,158 +4,111 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Configuration properties for the TABEPM Extension Point SDK.
+ * Configuration properties for the Extension Point SDK.
  * 
- * <h2>Example Configuration:</h2>
- * <pre>{@code
+ * Configure in application.yml:
+ * 
+ * <pre>
  * tabepm:
  *   sdk:
+ *     enabled: true
  *     service-url: http://localhost:8085
  *     timeout-ms: 5000
- *     enabled: true
  *     cache:
- *       enabled: true
  *       ttl-minutes: 30
- *       max-size: 100
- *     fallback:
- *       default-policy: USE_DEFAULT
- *     circuit-breaker:
- *       enabled: true
- *       failure-threshold: 5
- *       wait-duration-ms: 30000
- * }</pre>
+ *       max-size: 1000
+ * </pre>
  */
 @Data
 @ConfigurationProperties(prefix = "tabepm.sdk")
 public class ExtensionPointSdkProperties {
-    
+
     /**
-     * Whether the SDK is enabled.
-     * If disabled, extension points will execute the original method directly.
+     * Enable/disable the SDK. Default: true
      */
     private boolean enabled = true;
-    
+
     /**
-     * URL of the TABEPM service.
+     * TABEPM service base URL.
      */
     private String serviceUrl = "http://localhost:8085";
-    
+
     /**
      * Default timeout for customization calls (milliseconds).
      */
     private int timeoutMs = 5000;
-    
+
     /**
-     * Default number of retries for failed customization calls.
+     * Number of retry attempts for failed customization calls.
      */
-    private int retryCount = 1;
-    
+    private int retryAttempts = 1;
+
     /**
      * Cache configuration.
      */
     private CacheConfig cache = new CacheConfig();
-    
-    /**
-     * Fallback configuration.
-     */
-    private FallbackConfig fallback = new FallbackConfig();
-    
+
     /**
      * Circuit breaker configuration.
      */
     private CircuitBreakerConfig circuitBreaker = new CircuitBreakerConfig();
-    
+
     /**
      * Logging configuration.
      */
     private LoggingConfig logging = new LoggingConfig();
-    
-    /**
-     * Cache configuration for session customizations.
-     */
+
     @Data
     public static class CacheConfig {
         /**
-         * Whether caching is enabled.
-         */
-        private boolean enabled = true;
-        
-        /**
-         * Time-to-live for cached bindings (minutes).
+         * TTL for cached bindings (minutes).
          */
         private int ttlMinutes = 30;
-        
+
         /**
-         * Maximum number of customization keys to cache.
+         * Maximum number of cached entries.
          */
-        private int maxSize = 100;
-    }
-    
-    /**
-     * Fallback configuration.
-     */
-    @Data
-    public static class FallbackConfig {
+        private int maxSize = 1000;
+
         /**
-         * Default fallback policy when not specified in annotation.
+         * TTL for tenant configurations (seconds).
          */
-        private String defaultPolicy = "USE_DEFAULT";
+        private int configTtlSeconds = 300;
     }
-    
-    /**
-     * Circuit breaker configuration.
-     */
+
     @Data
     public static class CircuitBreakerConfig {
         /**
-         * Whether circuit breaker is enabled.
+         * Enable circuit breaker.
          */
         private boolean enabled = true;
-        
+
         /**
-         * Number of failures before circuit opens.
+         * Failure threshold to open circuit.
          */
         private int failureThreshold = 5;
-        
+
         /**
-         * Time to wait before trying again (milliseconds).
+         * Wait duration before half-open (seconds).
          */
-        private int waitDurationMs = 30000;
-        
-        /**
-         * Failure rate threshold (percentage).
-         */
-        private int failureRateThreshold = 50;
-        
-        /**
-         * Minimum number of calls before calculating failure rate.
-         */
-        private int minimumNumberOfCalls = 10;
-        
-        /**
-         * Number of permitted calls in half-open state.
-         */
-        private int permittedNumberOfCallsInHalfOpenState = 3;
+        private int waitDurationSeconds = 30;
     }
-    
-    /**
-     * Logging configuration.
-     */
+
     @Data
     public static class LoggingConfig {
         /**
-         * Whether to log extension point invocations.
+         * Log all extension point invocations.
          */
         private boolean logInvocations = true;
-        
+
         /**
-         * Whether to log customization call details.
+         * Log customization call details.
          */
         private boolean logCustomizationCalls = true;
-        
+
         /**
-         * Whether to log fallback usage.
+         * Log cache hits/misses.
          */
-        private boolean logFallbacks = true;
+        private boolean logCacheOperations = false;
     }
 }

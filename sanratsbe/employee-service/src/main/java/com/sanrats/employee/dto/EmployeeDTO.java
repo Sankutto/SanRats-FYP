@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -18,6 +19,9 @@ public class EmployeeDTO {
     private String fullName;
     private String email;
     private String department;
+    private String position;
+    private LocalDate hireDate;
+    private String status;
     private Map<String, Object> metadata;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

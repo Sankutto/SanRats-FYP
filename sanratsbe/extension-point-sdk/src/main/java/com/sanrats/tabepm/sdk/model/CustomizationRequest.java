@@ -1,66 +1,46 @@
 package com.sanrats.tabepm.sdk.model;
 
-import com.sanrats.tabepm.sdk.context.ExtensionContext;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.Map;
 
 /**
- * Request sent to customization services.
- * 
- * <p>This is the standard contract that all customization services must accept.</p>
- * 
- * <h2>Example Request:</h2>
- * <pre>{@code
- * POST /api/v1/customize
- * Content-Type: application/json
- * 
- * {
- *   "context": {
- *     "tenantId": "tenant_001",
- *     "customizationKey": "techcorp-v2",
- *     "userId": "user_123",
- *     "requestId": "req_abc",
- *     "extensionPointKey": "employee.validation.rules",
- *     "executionMode": "BEFORE"
- *   },
- *   "payload": { "firstName": "John", "lastName": "Doe" },
- *   "previousResults": {}
- * }
- * }</pre>
+ * Request payload sent to customization services.
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class CustomizationRequest {
-    
+
     /**
-     * Context containing tenant, user, and request information.
+     * Extension point key being invoked.
      */
-    private ExtensionContext context;
-    
+    private String extensionPointKey;
+
     /**
-     * The data to process.
-     * 
-     * <p>For BEFORE/REPLACE: Method arguments</p>
-     * <p>For AFTER: Method result</p>
+     * Tenant context information.
+     */
+    private String tenantId;
+    private String customizationKey;
+    private String userId;
+    private String requestId;
+
+    /**
+     * The actual payload (method arguments).
      */
     private Object payload;
-    
+
     /**
-     * Results from previous extension points in the chain.
+     * Results from previous executions (for AFTER mode).
      */
-    private Map<String, Object> previousResults;
-    
+    private Object previousResults;
+
     /**
-     * Create a request from context.
+     * Additional metadata.
      */
-    public static CustomizationRequest fromContext(ExtensionContext context) {
-        return CustomizationRequest.builder()
-                .context(context)
-                .payload(context.getPayload())
-                .previousResults(context.getPreviousResults())
-                .build();
-    }
+    private Map<String, Object> metadata;
 }

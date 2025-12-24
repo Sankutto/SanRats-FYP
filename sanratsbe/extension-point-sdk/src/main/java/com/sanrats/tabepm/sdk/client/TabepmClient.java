@@ -1,187 +1,146 @@
 package com.sanrats.tabepm.sdk.client;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sanrats.tabepm.sdk.config.ExtensionPointSdkProperties;
-import com.sanrats.tabepm.sdk.exception.ExtensionPointException;
 import com.sanrats.tabepm.sdk.model.BindingInfo;
 import com.sanrats.tabepm.sdk.model.SessionCustomizations;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.HttpStatusCode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
-import reactor.core.publisher.Mono;
+import org.springframework.web.client.RestTemplate;
 
-import java.time.Duration;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Client for communicating with TABEPM Service.
- * 
- * <p>Fetches session customizations (bindings) for a given customization key.</p>
+ * Client for communicating with TABEPM service.
  */
-@Slf4j
 @Component
 public class TabepmClient {
-    
-    private final WebClient webClient;
-    private final ExtensionPointSdkProperties properties;
+
+    private static final Logger log = LoggerFactory.getLogger(TabepmClient.class);
+
+    private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
-    
-    public TabepmClient(ExtensionPointSdkProperties properties, ObjectMapper objectMapper) {
-        this.properties = properties;
+    private final ExtensionPointSdkProperties properties;
+
+    public TabepmClient(RestTemplate restTemplate,
+            ObjectMapper objectMapper,
+            ExtensionPointSdkProperties properties) {
+        this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
-        
-        this.webClient = WebClient.builder()
-                .baseUrl(properties.getServiceUrl())
-                .build();
-        
-        log.info("TabepmClient initialized: serviceUrl={}", properties.getServiceUrl());
+        this.properties = properties;
     }
-    
+
     /**
-     * Fetch all session customizations for a customization key.
+     * Fetch session customizations from TABEPM service.
      * 
-     * <p>Calls: GET /api/v1/session/customizations/{customizationKey}</p>
-     * 
-     * @param customizationKey the customization key
-     * @return SessionCustomizations containing all bindings
-     * @throws ExtensionPointException if the call fails
+     * @param customizationKey The customization key (e.g., "techcorp-v2")
+     * @return SessionCustomizations or null if not found
      */
-    public SessionCustomizations getSessionCustomizations(String customizationKey) {
-        log.debug("Fetching session customizations for key: {}", customizationKey);
-        
+    public SessionCustomizations fetchSessionCustomizations(String customizationKey) {
         try {
-            String response = webClient.get()
-                    .uri("/api/v1/session/customizations/{key}", customizationKey)
-                    .retrieve()
-                    .onStatus(HttpStatusCode::isError, clientResponse -> 
-                        clientResponse.bodyToMono(String.class)
-                            .flatMap(body -> Mono.error(new ExtensionPointException(
-                                "TABEPM service error: " + body))))
-                    .bodyToMono(String.class)
-                    .timeout(Duration.ofMillis(properties.getTimeoutMs()))
-                    .block();
-            
-            return parseSessionCustomizations(response);
-            
-        } catch (WebClientResponseException e) {
-            log.error("TABEPM service returned error for key {}: {} - {}", 
-                    customizationKey, e.getStatusCode(), e.getResponseBodyAsString());
-            throw new ExtensionPointException(
-                    "Failed to fetch customizations: " + e.getMessage(), e);
-        } catch (Exception e) {
-            log.error("Failed to fetch session customizations for key {}: {}", 
-                    customizationKey, e.getMessage());
-            throw new ExtensionPointException(
-                    "Failed to fetch customizations: " + e.getMessage(), e);
-        }
-    }
-    
-    /**
-     * Validate a customization key.
-     * 
-     * <p>Calls: GET /api/v1/session/validate/{customizationKey}</p>
-     * 
-     * @param customizationKey the customization key
-     * @return true if valid and active
-     */
-    public boolean validateCustomizationKey(String customizationKey) {
-        try {
-            String response = webClient.get()
-                    .uri("/api/v1/session/validate/{key}", customizationKey)
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .timeout(Duration.ofMillis(properties.getTimeoutMs()))
-                    .block();
-            
-            JsonNode root = objectMapper.readTree(response);
-            JsonNode data = root.path("data");
-            return data.path("valid").asBoolean(false);
-            
-        } catch (Exception e) {
-            log.warn("Failed to validate customization key {}: {}", 
-                    customizationKey, e.getMessage());
-            return false;
-        }
-    }
-    
-    /**
-     * Parse the TABEPM response into SessionCustomizations.
-     */
-    private SessionCustomizations parseSessionCustomizations(String response) {
-        try {
-            JsonNode root = objectMapper.readTree(response);
-            JsonNode data = root.path("data");
-            
-            if (data.isMissingNode()) {
-                throw new ExtensionPointException("Invalid TABEPM response: missing data");
+            String url = properties.getServiceUrl() + "/api/v1/session/customizations/" + customizationKey;
+
+            log.debug("Fetching customizations from: {}", url);
+
+            ResponseEntity<Map> response = restTemplate.getForEntity(url, Map.class);
+
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                return parseSessionCustomizations(response.getBody(), customizationKey);
             }
-            
-            List<BindingInfo> bindings = new ArrayList<>();
-            JsonNode bindingsNode = data.path("bindings");
-            
-            if (bindingsNode.isArray()) {
-                for (JsonNode bindingNode : bindingsNode) {
-                    BindingInfo binding = BindingInfo.builder()
-                            .extensionPointKey(bindingNode.path("extensionPointKey").asText())
-                            .executionMode(bindingNode.path("executionMode").asText())
-                            .customizationId(bindingNode.path("customizationId").asText())
-                            .customizationName(bindingNode.path("customizationName").asText())
-                            .customizationEndpoint(bindingNode.path("customizationEndpoint").asText())
-                            .timeoutMs(bindingNode.path("timeoutMs").asInt(5000))
-                            .retryCount(bindingNode.path("retryCount").asInt(1))
-                            .fallbackPolicy(bindingNode.path("fallbackPolicy").asText("USE_DEFAULT"))
-                            .priority(bindingNode.path("priority").asInt(1))
-                            .healthy(bindingNode.path("healthy").asBoolean(true))
-                            .build();
-                    bindings.add(binding);
+
+            log.warn("No customizations found for key: {}", customizationKey);
+            return null;
+
+        } catch (Exception e) {
+            log.error("Failed to fetch customizations for key: {}", customizationKey, e);
+            return null;
+        }
+    }
+
+    /**
+     * Fetch effective configuration value for a tenant.
+     * 
+     * @param tenantId  The tenant ID
+     * @param configKey The configuration key
+     * @return Configuration value or null
+     */
+    public String fetchConfiguration(String tenantId, String configKey) {
+        try {
+            String url = properties.getServiceUrl() + "/api/configurations/effective/" + configKey;
+
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("X-Tenant-ID", tenantId);
+
+            HttpEntity<Void> entity = new HttpEntity<>(headers);
+
+            ResponseEntity<Map> response = restTemplate.exchange(
+                    url, HttpMethod.GET, entity, Map.class);
+
+            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                Object value = response.getBody().get("value");
+                return value != null ? value.toString() : null;
+            }
+
+            return null;
+
+        } catch (Exception e) {
+            log.warn("Failed to fetch config {} for tenant {}: {}", configKey, tenantId, e.getMessage());
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private SessionCustomizations parseSessionCustomizations(Map<String, Object> responseBody,
+            String customizationKey) {
+        try {
+            String tenantId = (String) responseBody.get("tenantId");
+            String tenantName = (String) responseBody.get("tenantName");
+            List<Map<String, Object>> bindingsRaw = (List<Map<String, Object>>) responseBody.get("bindings");
+
+            List<BindingInfo> bindings = bindingsRaw.stream()
+                    .map(this::parseBindingInfo)
+                    .toList();
+
+            // Build lookup map
+            Map<String, BindingInfo> bindingMap = new HashMap<>();
+            for (BindingInfo binding : bindings) {
+                if (binding.isActive()) {
+                    bindingMap.put(binding.getExtensionPointKey(), binding);
                 }
             }
-            
-            SessionCustomizations session = SessionCustomizations.builder()
-                    .tenantId(data.path("tenantId").asText())
-                    .tenantName(data.path("tenantName").asText())
-                    .customizationKey(data.path("customizationKey").asText())
+
+            return SessionCustomizations.builder()
+                    .customizationKey(customizationKey)
+                    .tenantId(tenantId)
+                    .tenantName(tenantName)
                     .bindings(bindings)
-                    .bindingCount(bindings.size())
-                    .cachedAt(LocalDateTime.now())
-                    .expiresAt(LocalDateTime.now().plusMinutes(properties.getCache().getTtlMinutes()))
+                    .bindingMap(bindingMap)
                     .build();
-            
-            session.buildBindingMap();
-            
-            log.debug("Parsed {} bindings for customization key: {}", 
-                    bindings.size(), session.getCustomizationKey());
-            
-            return session;
-            
+
         } catch (Exception e) {
-            log.error("Failed to parse TABEPM response: {}", e.getMessage());
-            throw new ExtensionPointException("Failed to parse TABEPM response: " + e.getMessage(), e);
+            log.error("Failed to parse session customizations", e);
+            return null;
         }
     }
-    
-    /**
-     * Health check for TABEPM service.
-     * 
-     * @return true if TABEPM service is healthy
-     */
-    public boolean isHealthy() {
-        try {
-            webClient.get()
-                    .uri("/api/v1/health")
-                    .retrieve()
-                    .bodyToMono(String.class)
-                    .timeout(Duration.ofSeconds(5))
-                    .block();
-            return true;
-        } catch (Exception e) {
-            log.warn("TABEPM health check failed: {}", e.getMessage());
-            return false;
-        }
+
+    private BindingInfo parseBindingInfo(Map<String, Object> raw) {
+        return BindingInfo.builder()
+                .extensionPointKey((String) raw.get("extensionPointKey"))
+                .customizationId((String) raw.get("customizationId"))
+                .serviceEndpoint((String) raw.get("serviceEndpoint"))
+                .executionMode((String) raw.get("executionMode"))
+                .fallbackPolicy((String) raw.get("fallbackPolicy"))
+                .timeoutMs(raw.get("timeoutMs") != null ? ((Number) raw.get("timeoutMs")).intValue() : null)
+                .priority(raw.get("priority") != null ? ((Number) raw.get("priority")).intValue() : 0)
+                .active(raw.get("active") != null ? (Boolean) raw.get("active") : true)
+                .build();
     }
 }

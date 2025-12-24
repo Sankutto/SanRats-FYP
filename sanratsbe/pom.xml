@@ -14,12 +14,12 @@
 
     <modules>
         <module>common</module>
+        <module>extension-point-sdk</module>
+        <module>tabepm-service</module>
         <module>employee-service</module>
         <module>leave-service</module>
         <module>attendance-service</module>
         <module>payroll-service</module>
-        <module>tabepm-service</module>
-        <module>extension-point-sdk</module>
     </modules>
 
     <properties>

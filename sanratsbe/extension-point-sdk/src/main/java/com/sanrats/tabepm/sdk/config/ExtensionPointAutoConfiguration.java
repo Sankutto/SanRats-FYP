@@ -1,113 +1,83 @@
 package com.sanrats.tabepm.sdk.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.sanrats.tabepm.sdk.aspect.ExtensionPointAspect;
 import com.sanrats.tabepm.sdk.cache.BindingCache;
 import com.sanrats.tabepm.sdk.client.TabepmClient;
-import com.sanrats.tabepm.sdk.context.RequestContextHolder;
 import com.sanrats.tabepm.sdk.invoker.CustomizationInvoker;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.AutoConfiguration;
+import com.sanrats.tabepm.sdk.service.TenantConfigurationService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.EnableAspectJAutoProxy;
+import org.springframework.web.client.RestTemplate;
+
+import java.time.Duration;
 
 /**
- * Auto-configuration for the TABEPM Extension Point SDK.
+ * Auto-configuration for Extension Point SDK.
  * 
- * <p>Automatically configures all SDK components when the SDK is on the classpath.</p>
- * 
- * <p>Can be disabled with: {@code tabepm.sdk.enabled=false}</p>
- * 
- * <h2>Configured Components:</h2>
- * <ul>
- *   <li>{@link ExtensionPointSdkProperties} - Configuration properties</li>
- *   <li>{@link RequestContextHolder} - HTTP request context access</li>
- *   <li>{@link BindingCache} - Local binding cache</li>
- *   <li>{@link TabepmClient} - TABEPM service client</li>
- *   <li>{@link CustomizationInvoker} - Customization service invoker</li>
- *   <li>{@link ExtensionPointAspect} - AOP aspect for @ExtensionPoint</li>
- * </ul>
+ * Enabled by default when tabepm.sdk.enabled=true (default)
  */
-@AutoConfiguration
-@EnableConfigurationProperties(ExtensionPointSdkProperties.class)
+@Configuration
 @EnableAspectJAutoProxy
-@ConditionalOnProperty(prefix = "tabepm.sdk", name = "enabled", havingValue = "true", matchIfMissing = true)
-@Slf4j
+@EnableConfigurationProperties(ExtensionPointSdkProperties.class)
+@ConditionalOnProperty(name = "tabepm.sdk.enabled", havingValue = "true", matchIfMissing = true)
 public class ExtensionPointAutoConfiguration {
-    
-    /**
-     * Create ObjectMapper with Java 8 time support.
-     */
+
     @Bean
     @ConditionalOnMissingBean
-    public ObjectMapper extensionPointObjectMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.registerModule(new JavaTimeModule());
-        return mapper;
+    public RestTemplate sdkRestTemplate(RestTemplateBuilder builder, ExtensionPointSdkProperties properties) {
+        return builder
+                .setConnectTimeout(Duration.ofMillis(properties.getTimeoutMs()))
+                .setReadTimeout(Duration.ofMillis(properties.getTimeoutMs()))
+                .build();
     }
-    
-    /**
-     * Create RequestContextHolder for accessing HTTP request context.
-     */
+
     @Bean
     @ConditionalOnMissingBean
-    public RequestContextHolder requestContextHolder() {
-        log.debug("Creating RequestContextHolder");
-        return new RequestContextHolder();
+    public ObjectMapper sdkObjectMapper() {
+        return new ObjectMapper();
     }
-    
-    /**
-     * Create BindingCache for caching session customizations.
-     */
+
     @Bean
     @ConditionalOnMissingBean
     public BindingCache bindingCache(ExtensionPointSdkProperties properties) {
-        log.debug("Creating BindingCache with TTL={}min, maxSize={}", 
-                properties.getCache().getTtlMinutes(),
-                properties.getCache().getMaxSize());
         return new BindingCache(properties);
     }
-    
-    /**
-     * Create TabepmClient for fetching bindings from TABEPM service.
-     */
+
     @Bean
     @ConditionalOnMissingBean
-    public TabepmClient tabepmClient(ExtensionPointSdkProperties properties, 
-                                      ObjectMapper objectMapper) {
-        log.debug("Creating TabepmClient with serviceUrl={}", properties.getServiceUrl());
-        return new TabepmClient(properties, objectMapper);
+    public TabepmClient tabepmClient(RestTemplate sdkRestTemplate,
+            ObjectMapper sdkObjectMapper,
+            ExtensionPointSdkProperties properties) {
+        return new TabepmClient(sdkRestTemplate, sdkObjectMapper, properties);
     }
-    
-    /**
-     * Create CustomizationInvoker for calling customization services.
-     */
+
     @Bean
     @ConditionalOnMissingBean
-    public CustomizationInvoker customizationInvoker(ObjectMapper objectMapper,
-                                                      ExtensionPointSdkProperties properties) {
-        log.debug("Creating CustomizationInvoker with circuit breaker enabled={}", 
-                properties.getCircuitBreaker().isEnabled());
-        return new CustomizationInvoker(objectMapper, properties);
+    public CustomizationInvoker customizationInvoker(RestTemplate sdkRestTemplate,
+            ExtensionPointSdkProperties properties) {
+        return new CustomizationInvoker(sdkRestTemplate, properties);
     }
-    
-    /**
-     * Create ExtensionPointAspect for intercepting @ExtensionPoint methods.
-     */
+
+    @Bean
+    @ConditionalOnMissingBean
+    public TenantConfigurationService tenantConfigurationService(TabepmClient tabepmClient,
+            ObjectMapper sdkObjectMapper,
+            ExtensionPointSdkProperties properties) {
+        return new TenantConfigurationService(tabepmClient, sdkObjectMapper, properties);
+    }
+
     @Bean
     @ConditionalOnMissingBean
     public ExtensionPointAspect extensionPointAspect(ExtensionPointSdkProperties properties,
-                                                      RequestContextHolder requestContextHolder,
-                                                      BindingCache bindingCache,
-                                                      TabepmClient tabepmClient,
-                                                      CustomizationInvoker customizationInvoker,
-                                                      ObjectMapper objectMapper) {
-        log.info("Creating ExtensionPointAspect - SDK is ENABLED");
-        return new ExtensionPointAspect(properties, requestContextHolder, bindingCache,
-                tabepmClient, customizationInvoker, objectMapper);
+            BindingCache bindingCache,
+            TabepmClient tabepmClient,
+            CustomizationInvoker customizationInvoker) {
+        return new ExtensionPointAspect(properties, bindingCache, tabepmClient, customizationInvoker);
     }
 }
