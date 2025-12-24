@@ -1,49 +1,36 @@
 package com.sanrats.tabepm.sdk.exception;
 
 /**
- * Exception thrown when a customization service fails.
+ * Exception thrown when a customization service call fails.
  */
-public class CustomizationException extends ExtensionPointException {
-    
+public class CustomizationException extends RuntimeException {
+
     private final String customizationId;
-    private final String customizationEndpoint;
-    private final int httpStatus;
-    
-    public CustomizationException(String message, String extensionPointKey, 
-                                   String customizationId, String customizationEndpoint) {
-        super(message, extensionPointKey, "CUSTOMIZATION_ERROR");
-        this.customizationId = customizationId;
-        this.customizationEndpoint = customizationEndpoint;
-        this.httpStatus = 0;
+    private final String serviceEndpoint;
+
+    public CustomizationException(String message) {
+        super(message);
+        this.customizationId = null;
+        this.serviceEndpoint = null;
     }
-    
-    public CustomizationException(String message, String extensionPointKey, 
-                                   String customizationId, String customizationEndpoint,
-                                   int httpStatus) {
-        super(message, extensionPointKey, "CUSTOMIZATION_ERROR");
+
+    public CustomizationException(String customizationId, String serviceEndpoint, String message) {
+        super(message);
         this.customizationId = customizationId;
-        this.customizationEndpoint = customizationEndpoint;
-        this.httpStatus = httpStatus;
+        this.serviceEndpoint = serviceEndpoint;
     }
-    
-    public CustomizationException(String message, String extensionPointKey,
-                                   String customizationId, String customizationEndpoint,
-                                   Throwable cause) {
-        super(message, extensionPointKey, cause);
+
+    public CustomizationException(String customizationId, String serviceEndpoint, String message, Throwable cause) {
+        super(message, cause);
         this.customizationId = customizationId;
-        this.customizationEndpoint = customizationEndpoint;
-        this.httpStatus = 0;
+        this.serviceEndpoint = serviceEndpoint;
     }
-    
+
     public String getCustomizationId() {
         return customizationId;
     }
-    
-    public String getCustomizationEndpoint() {
-        return customizationEndpoint;
-    }
-    
-    public int getHttpStatus() {
-        return httpStatus;
+
+    public String getServiceEndpoint() {
+        return serviceEndpoint;
     }
 }

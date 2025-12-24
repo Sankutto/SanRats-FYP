@@ -5,7 +5,9 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
@@ -13,10 +15,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
- * Leave request entity.
- * 
- * Note: No @Table(schema="...") annotation needed!
- * Schema is set dynamically by Hibernate multi-tenancy.
+ * Entity representing a leave request.
  */
 @Entity
 @Table(name = "leave")
@@ -42,14 +41,10 @@ public class Leave {
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
 
-    @Column(name = "days_count", nullable = false)
+    @Column(name = "days_count")
     private Integer daysCount;
 
-    /**
-     * Leave request status.
-     * Values: PENDING, APPROVED, REJECTED, CANCELLED
-     */
-    @Column(length = 20)
+    @Column(length = 50)
     @Builder.Default
     private String status = "PENDING";
 
@@ -59,37 +54,32 @@ public class Leave {
     @Column(name = "approved_by")
     private Long approvedBy;
 
+    @Column(name = "approved_by_name")
+    private String approvedByName;
+
     @Column(name = "approved_at")
     private LocalDateTime approvedAt;
 
-    /**
-     * Flexible metadata for tenant-specific workflow data.
-     * Examples:
-     * - TechCorp: {"backupAssigned": "jane.doe@techcorp.com", "projectNotified":
-     * true}
-     * - HealthCare: {"committeeApprovals": ["dr.smith", "dr.jones"],
-     * "coverageConfirmed": true}
-     */
+    @Column(name = "rejection_reason", columnDefinition = "TEXT")
+    private String rejectionReason;
+
+    @Column(name = "current_approval_level")
+    @Builder.Default
+    private Integer currentApprovalLevel = 0;
+
+    @Column(name = "required_approval_levels")
+    @Builder.Default
+    private Integer requiredApprovalLevels = 1;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private Map<String, Object> metadata;
 
+    @CreationTimestamp
     @Column(name = "created_at", updatable = false)
-    @Builder.Default
-    private LocalDateTime createdAt = LocalDateTime.now();
+    private LocalDateTime createdAt;
 
+    @UpdateTimestamp
     @Column(name = "updated_at")
-    @Builder.Default
-    private LocalDateTime updatedAt = LocalDateTime.now();
-
-    @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
-        updatedAt = LocalDateTime.now();
-    }
-
-    @PreUpdate
-    protected void onUpdate() {
-        updatedAt = LocalDateTime.now();
-    }
+    private LocalDateTime updatedAt;
 }

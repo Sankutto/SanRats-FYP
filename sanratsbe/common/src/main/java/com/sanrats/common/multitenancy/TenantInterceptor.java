@@ -2,126 +2,76 @@ package com.sanrats.common.multitenancy;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import java.util.Set;
+import java.util.UUID;
 
 /**
- * HTTP interceptor that extracts tenant ID from request headers
- * and sets up the tenant context for the request lifecycle.
+ * Interceptor that extracts tenant context from HTTP headers.
  * 
- * Flow:
- * 1. Request arrives with X-Tenant-ID header
- * 2. preHandle() validates the tenant and sets TenantContext
- * 3. Request processing happens with correct schema
- * 4. afterCompletion() clears TenantContext (prevents memory leaks)
+ * Expected headers:
+ * - X-Tenant-ID: The tenant identifier (required for tenant operations)
+ * - X-Customization-Key: The customization bundle key (optional)
+ * - X-User-ID: The user identifier (optional)
+ * - X-Request-ID: Request correlation ID (optional, generated if missing)
  */
-@Slf4j
 @Component
 public class TenantInterceptor implements HandlerInterceptor {
 
-    public static final String TENANT_HEADER = "X-Tenant-ID";
+    private static final Logger log = LoggerFactory.getLogger(TenantInterceptor.class);
 
-    private final TenantSchemaResolver schemaResolver;
+    public static final String TENANT_ID_HEADER = "X-Tenant-ID";
+    public static final String CUSTOMIZATION_KEY_HEADER = "X-Customization-Key";
+    public static final String USER_ID_HEADER = "X-User-ID";
+    public static final String REQUEST_ID_HEADER = "X-Request-ID";
 
-    /**
-     * Paths that don't require tenant ID (e.g., health checks, actuator).
-     */
-    @Value("${multitenancy.excluded-paths:/actuator/**,/health,/info}")
-    private String excludedPathsConfig;
-
-    private Set<String> excludedPaths;
-
-    @Autowired
-    public TenantInterceptor(TenantSchemaResolver schemaResolver) {
-        this.schemaResolver = schemaResolver;
-    }
-
-    /**
-     * Called before the request handler is executed.
-     * Extracts and validates tenant ID, sets up TenantContext.
-     * 
-     * @return true to continue processing, false to abort
-     */
     @Override
-    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-        String path = request.getRequestURI();
-        
-        // Skip tenant validation for excluded paths
-        if (isExcludedPath(path)) {
-            log.debug("Path {} is excluded from tenant validation", path);
-            return true;
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
+            Object handler) throws Exception {
+
+        // Extract tenant ID
+        String tenantId = request.getHeader(TENANT_ID_HEADER);
+        if (tenantId != null && !tenantId.trim().isEmpty()) {
+            TenantContext.setTenantId(tenantId.trim());
+            log.debug("Tenant context set: {}", tenantId);
+        } else {
+            log.trace("No tenant ID header in request to {}", request.getRequestURI());
         }
 
-        String tenantId = request.getHeader(TENANT_HEADER);
-        log.debug("Received request to {} with tenant header: {}", path, tenantId);
-
-        // Validate tenant ID is provided
-        if (tenantId == null || tenantId.isBlank()) {
-            log.warn("Missing tenant ID header for request to {}", path);
-            response.setStatus(HttpStatus.BAD_REQUEST.value());
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\": \"Missing required header: " + TENANT_HEADER + "\"}");
-            return false;
+        // Extract customization key
+        String customizationKey = request.getHeader(CUSTOMIZATION_KEY_HEADER);
+        if (customizationKey != null && !customizationKey.trim().isEmpty()) {
+            TenantContext.setCustomizationKey(customizationKey.trim());
+            log.debug("Customization key set: {}", customizationKey);
         }
 
-        // Validate tenant exists
-        if (!schemaResolver.isValidTenant(tenantId)) {
-            log.warn("Invalid tenant ID: {} for request to {}", tenantId, path);
-            response.setStatus(HttpStatus.FORBIDDEN.value());
-            response.setContentType("application/json");
-            response.getWriter().write("{\"error\": \"Invalid tenant: " + tenantId + "\"}");
-            return false;
+        // Extract user ID
+        String userId = request.getHeader(USER_ID_HEADER);
+        if (userId != null && !userId.trim().isEmpty()) {
+            TenantContext.setUserId(userId.trim());
         }
 
-        // Set tenant context for this request thread
-        TenantContext.setCurrentTenant(tenantId);
-        log.info("Set tenant context to: {} for request to {}", tenantId, path);
-        
+        // Extract or generate request ID
+        String requestId = request.getHeader(REQUEST_ID_HEADER);
+        if (requestId == null || requestId.trim().isEmpty()) {
+            requestId = UUID.randomUUID().toString();
+        }
+        TenantContext.setRequestId(requestId.trim());
+
+        // Add request ID to response for tracing
+        response.setHeader(REQUEST_ID_HEADER, requestId);
+
         return true;
     }
 
-    /**
-     * Called after request processing completes (success or failure).
-     * Clears the tenant context to prevent memory leaks.
-     */
     @Override
-    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) throws Exception {
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+            Object handler, Exception ex) throws Exception {
+        // Clear context to prevent memory leaks
         TenantContext.clear();
-        log.debug("Cleared tenant context after request to {}", request.getRequestURI());
-    }
-
-    /**
-     * Check if a path should be excluded from tenant validation.
-     * 
-     * @param path The request URI path
-     * @return true if the path should skip tenant validation
-     */
-    private boolean isExcludedPath(String path) {
-        // Initialize excluded paths on first use
-        if (excludedPaths == null) {
-            excludedPaths = Set.of(excludedPathsConfig.split(","));
-        }
-
-        for (String pattern : excludedPaths) {
-            pattern = pattern.trim();
-            if (pattern.endsWith("/**")) {
-                // Wildcard pattern: /actuator/** matches /actuator/health
-                String prefix = pattern.substring(0, pattern.length() - 3);
-                if (path.startsWith(prefix)) {
-                    return true;
-                }
-            } else if (path.equals(pattern)) {
-                // Exact match
-                return true;
-            }
-        }
-        
-        return false;
+        log.trace("Tenant context cleared after request to {}", request.getRequestURI());
     }
 }

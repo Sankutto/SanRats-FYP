@@ -1,138 +1,144 @@
 package com.sanrats.tabepm.sdk.cache;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.sanrats.tabepm.sdk.config.ExtensionPointSdkProperties;
-import com.sanrats.tabepm.sdk.model.BindingInfo;
 import com.sanrats.tabepm.sdk.model.SessionCustomizations;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
-import java.util.concurrent.TimeUnit;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Local in-memory cache for session customizations.
- * 
- * <p>Caches bindings fetched from TABEPM service to avoid repeated HTTP calls.
- * The cache key is the customization key (e.g., "techcorp-v2").</p>
- * 
- * <p>Uses Caffeine cache with configurable TTL and max size.</p>
+ * Local cache for session customizations.
+ * Caches binding information by customization key.
  */
-@Slf4j
 @Component
 public class BindingCache {
-    
-    private final Cache<String, SessionCustomizations> cache;
+
+    private static final Logger log = LoggerFactory.getLogger(BindingCache.class);
+
     private final ExtensionPointSdkProperties properties;
-    
+
+    // Cache: customizationKey -> CacheEntry
+    private final Map<String, CacheEntry> cache = new ConcurrentHashMap<>();
+
     public BindingCache(ExtensionPointSdkProperties properties) {
         this.properties = properties;
-        
-        this.cache = Caffeine.newBuilder()
-                .maximumSize(properties.getCache().getMaxSize())
-                .expireAfterWrite(properties.getCache().getTtlMinutes(), TimeUnit.MINUTES)
-                .recordStats()
-                .build();
-        
-        log.info("BindingCache initialized: maxSize={}, ttl={}min",
-                properties.getCache().getMaxSize(),
-                properties.getCache().getTtlMinutes());
     }
-    
+
     /**
-     * Get cached session customizations for a customization key.
-     * 
-     * @param customizationKey the customization key
-     * @return Optional containing the cached data, or empty if not cached
+     * Get cached customizations for a key.
+     * Returns null if not cached or expired.
      */
-    public Optional<SessionCustomizations> get(String customizationKey) {
-        if (!properties.getCache().isEnabled()) {
-            return Optional.empty();
+    public SessionCustomizations get(String customizationKey) {
+        if (customizationKey == null) {
+            return null;
         }
-        
-        SessionCustomizations cached = cache.getIfPresent(customizationKey);
-        if (cached != null) {
-            log.debug("Cache HIT for customization key: {}", customizationKey);
-            return Optional.of(cached);
+
+        CacheEntry entry = cache.get(customizationKey);
+        if (entry == null) {
+            log.debug("Cache miss for key: {}", customizationKey);
+            return null;
         }
-        
-        log.debug("Cache MISS for customization key: {}", customizationKey);
-        return Optional.empty();
+
+        if (entry.isExpired()) {
+            log.debug("Cache entry expired for key: {}", customizationKey);
+            cache.remove(customizationKey);
+            return null;
+        }
+
+        log.debug("Cache hit for key: {}", customizationKey);
+        return entry.getValue();
     }
-    
+
     /**
-     * Cache session customizations.
-     * 
-     * @param customizationKey the customization key
-     * @param customizations the data to cache
+     * Put customizations in cache.
      */
     public void put(String customizationKey, SessionCustomizations customizations) {
-        if (!properties.getCache().isEnabled()) {
+        if (customizationKey == null || customizations == null) {
             return;
         }
-        
-        // Build the binding map for fast lookup
-        customizations.buildBindingMap();
-        
-        cache.put(customizationKey, customizations);
-        log.debug("Cached {} bindings for customization key: {}", 
-                customizations.getBindingCount(), customizationKey);
+
+        // Check cache size limit
+        if (cache.size() >= properties.getCache().getMaxSize()) {
+            evictOldest();
+        }
+
+        long ttlMs = properties.getCache().getTtlMinutes() * 60 * 1000L;
+        cache.put(customizationKey, new CacheEntry(customizations, ttlMs));
+        log.debug("Cached customizations for key: {}", customizationKey);
     }
-    
+
     /**
-     * Get a specific binding from cache.
-     * 
-     * @param customizationKey the customization key
-     * @param extensionPointKey the extension point key
-     * @return Optional containing the binding, or empty if not found
+     * Remove from cache.
      */
-    public Optional<BindingInfo> getBinding(String customizationKey, String extensionPointKey) {
-        return get(customizationKey)
-                .flatMap(session -> session.getBinding(extensionPointKey));
+    public void remove(String customizationKey) {
+        cache.remove(customizationKey);
+        log.debug("Removed from cache: {}", customizationKey);
     }
-    
+
     /**
-     * Check if a customization key is cached.
-     * 
-     * @param customizationKey the customization key
-     * @return true if cached
-     */
-    public boolean contains(String customizationKey) {
-        return cache.getIfPresent(customizationKey) != null;
-    }
-    
-    /**
-     * Invalidate cached data for a customization key.
-     * 
-     * @param customizationKey the customization key
-     */
-    public void invalidate(String customizationKey) {
-        cache.invalidate(customizationKey);
-        log.debug("Invalidated cache for customization key: {}", customizationKey);
-    }
-    
-    /**
-     * Clear all cached data.
+     * Clear entire cache.
      */
     public void clear() {
-        cache.invalidateAll();
-        log.info("Cleared all cached bindings");
+        cache.clear();
+        log.info("Cache cleared");
     }
-    
+
     /**
-     * Get cache statistics.
-     * 
-     * @return cache stats string
+     * Get cache size.
      */
-    public String getStats() {
-        var stats = cache.stats();
-        return String.format(
-                "Cache Stats: hitRate=%.2f%%, hits=%d, misses=%d, size=%d",
-                stats.hitRate() * 100,
-                stats.hitCount(),
-                stats.missCount(),
-                cache.estimatedSize()
-        );
+    public int size() {
+        return cache.size();
+    }
+
+    private void evictOldest() {
+        // Simple eviction: remove first expired, or first entry
+        String keyToRemove = null;
+        long oldestTime = Long.MAX_VALUE;
+
+        for (Map.Entry<String, CacheEntry> entry : cache.entrySet()) {
+            if (entry.getValue().isExpired()) {
+                keyToRemove = entry.getKey();
+                break;
+            }
+            if (entry.getValue().getCreatedAt() < oldestTime) {
+                oldestTime = entry.getValue().getCreatedAt();
+                keyToRemove = entry.getKey();
+            }
+        }
+
+        if (keyToRemove != null) {
+            cache.remove(keyToRemove);
+            log.debug("Evicted cache entry: {}", keyToRemove);
+        }
+    }
+
+    /**
+     * Cache entry with TTL.
+     */
+    private static class CacheEntry {
+        private final SessionCustomizations value;
+        private final long createdAt;
+        private final long expiresAt;
+
+        CacheEntry(SessionCustomizations value, long ttlMs) {
+            this.value = value;
+            this.createdAt = System.currentTimeMillis();
+            this.expiresAt = createdAt + ttlMs;
+        }
+
+        SessionCustomizations getValue() {
+            return value;
+        }
+
+        long getCreatedAt() {
+            return createdAt;
+        }
+
+        boolean isExpired() {
+            return System.currentTimeMillis() > expiresAt;
+        }
     }
 }

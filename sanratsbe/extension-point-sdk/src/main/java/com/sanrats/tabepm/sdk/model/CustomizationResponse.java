@@ -1,63 +1,53 @@
 package com.sanrats.tabepm.sdk.model;
 
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.Map;
 
 /**
  * Response from customization services.
- * 
- * <p>This is the standard contract that all customization services must return.</p>
- * 
- * <h2>Example Response:</h2>
- * <pre>{@code
- * {
- *   "success": true,
- *   "result": { "firstName": "John", "lastName": "Doe", "validated": true },
- *   "metadata": {
- *     "processingTimeMs": 45,
- *     "customizationVersion": "1.0.0"
- *   }
- * }
- * }</pre>
  */
 @Data
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
 public class CustomizationResponse {
-    
+
     /**
-     * Whether the customization completed successfully.
+     * Whether customization executed successfully.
      */
     private boolean success;
-    
+
     /**
-     * The processed/modified data.
-     * 
-     * <p>For BEFORE: Modified input to be passed to original method</p>
-     * <p>For AFTER: Modified output to be returned to caller</p>
-     * <p>For REPLACE: Complete result to be returned to caller</p>
+     * The result data from customization.
      */
     private Object result;
-    
+
     /**
-     * Error message if success=false.
+     * Error message if failed.
      */
-    private String error;
-    
+    private String errorMessage;
+
     /**
-     * Error code if success=false.
+     * Error code if failed.
      */
     private String errorCode;
-    
+
     /**
-     * Optional metadata about the processing.
+     * Whether to skip default logic (for BEFORE mode).
+     */
+    private boolean skipDefault;
+
+    /**
+     * Additional metadata from customization.
      */
     private Map<String, Object> metadata;
-    
+
     /**
-     * Create a successful response.
+     * Create a success response.
      */
     public static CustomizationResponse success(Object result) {
         return CustomizationResponse.builder()
@@ -65,36 +55,14 @@ public class CustomizationResponse {
                 .result(result)
                 .build();
     }
-    
+
     /**
-     * Create a successful response with metadata.
+     * Create a failure response.
      */
-    public static CustomizationResponse success(Object result, Map<String, Object> metadata) {
-        return CustomizationResponse.builder()
-                .success(true)
-                .result(result)
-                .metadata(metadata)
-                .build();
-    }
-    
-    /**
-     * Create an error response.
-     */
-    public static CustomizationResponse error(String error) {
+    public static CustomizationResponse failure(String errorMessage) {
         return CustomizationResponse.builder()
                 .success(false)
-                .error(error)
-                .build();
-    }
-    
-    /**
-     * Create an error response with code.
-     */
-    public static CustomizationResponse error(String error, String errorCode) {
-        return CustomizationResponse.builder()
-                .success(false)
-                .error(error)
-                .errorCode(errorCode)
+                .errorMessage(errorMessage)
                 .build();
     }
 }

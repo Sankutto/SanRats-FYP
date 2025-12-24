@@ -9,6 +9,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+/**
+ * DTO for leave request information.
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -24,7 +27,11 @@ public class LeaveDTO {
     private String status;
     private String reason;
     private Long approvedBy;
+    private String approvedByName;
     private LocalDateTime approvedAt;
+    private String rejectionReason;
+    private Integer currentApprovalLevel;
+    private Integer requiredApprovalLevels;
     private Map<String, Object> metadata;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

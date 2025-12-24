@@ -5,8 +5,9 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.time.LocalDateTime;
-
+/**
+ * DTO for leave balance information.
+ */
 @Data
 @Builder
 @NoArgsConstructor
@@ -20,7 +21,7 @@ public class LeaveBalanceDTO {
     private Integer entitledDays;
     private Integer usedDays;
     private Integer carriedOverDays;
-    private Integer remainingDays; // Calculated: entitled + carriedOver - used
-    private LocalDateTime createdAt;
-    private LocalDateTime updatedAt;
+    private Integer pendingDays;
+    private Integer availableBalance;
+    private Integer totalEntitlement;
 }
