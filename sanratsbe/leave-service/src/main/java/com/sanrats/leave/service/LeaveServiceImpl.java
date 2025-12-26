@@ -7,6 +7,9 @@ import com.sanrats.leave.exception.ResourceNotFoundException;
 import com.sanrats.leave.exception.ValidationException;
 import com.sanrats.leave.repository.LeaveRepository;
 import com.sanrats.leave.repository.LeaveBalanceRepository;
+import com.sanrats.tabepm.sdk.annotation.ExecutionMode;
+import com.sanrats.tabepm.sdk.annotation.ExtensionPoint;
+import com.sanrats.tabepm.sdk.annotation.FallbackPolicy;
 import com.sanrats.tabepm.sdk.service.TenantConfigurationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -20,12 +23,17 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Leave Service Implementation.
+ * Leave Service Implementation with Extension Points.
  * 
- * Extension Points (to be annotated in Phase 5):
- * - leave.balance.calculation (REPLACE) - calculateBalance()
- * - leave.approval.workflow (REPLACE) - processApproval()
- * - leave.eligibility.check (BEFORE) - checkEligibility()
+ * This service uses the TABEPM SDK's @ExtensionPoint annotation to enable
+ * tenant-specific customizations via AOP interception.
+ * 
+ * Extension Points:
+ * - leave.balance.calculation (REPLACE mode) - Complete balance logic
+ * replacement
+ * - leave.approval.workflow (REPLACE mode) - Complete approval logic
+ * replacement
+ * - leave.eligibility.check (BEFORE mode) - Pre-check before leave request
  */
 @Service
 @Transactional
@@ -43,7 +51,7 @@ public class LeaveServiceImpl implements LeaveService {
     public LeaveDTO create(CreateLeaveRequest req) {
         log.info("Creating leave request for employee: {}", req.getEmployeeId());
 
-        // Check eligibility first
+        // Check eligibility first (BEFORE extension point will intercept this)
         int requestedDays = calculateDaysCount(req.getStartDate(), req.getEndDate());
         LeaveEligibilityResponse eligibility = checkEligibility(
                 req.getEmployeeId(), req.getLeaveType(), requestedDays);
@@ -125,7 +133,6 @@ public class LeaveServiceImpl implements LeaveService {
             leave.setReason(req.getReason());
         }
 
-        // Recalculate days
         leave.setDaysCount(calculateDaysCount(leave.getStartDate(), leave.getEndDate()));
 
         Leave saved = leaveRepo.save(leave);
@@ -155,18 +162,26 @@ public class LeaveServiceImpl implements LeaveService {
     // ==================== Extension Point Methods ====================
 
     /**
-     * Calculate leave balance.
-     * Extension Point: leave.balance.calculation (REPLACE mode)
+     * Calculate leave balance for an employee.
      * 
-     * Configuration keys:
-     * - leave.default_annual_days (default: 20)
-     * - leave.default_sick_days (default: 15)
-     * - leave.default_personal_days (default: 5)
-     * - leave.unlimited_pto (default: false)
+     * EXTENSION POINT: leave.balance.calculation
+     * MODE: REPLACE - Customization completely replaces balance calculation logic
+     * 
+     * Flow with customization:
+     * 1. SDK intercepts this method call
+     * 2. SDK calls customization service with employeeId, leaveType, year
+     * 3. Customization returns LeaveBalanceDTO (original method NEVER executes)
+     * 4. If customization fails with USE_DEFAULT, original method executes
+     * 
+     * Tenant customizations can:
+     * - TechCorp: Implement unlimited PTO tracking
+     * - HealthCare: Tenure-based accrual with carry-over
+     * - Manufacturing: Shift-based allocation
      */
     @Override
+    @ExtensionPoint(key = "leave.balance.calculation", mode = ExecutionMode.REPLACE, fallbackPolicy = FallbackPolicy.USE_DEFAULT)
     public LeaveBalanceDTO calculateBalance(Long employeeId, String leaveType, Integer year) {
-        log.debug("Calculating balance for employee {}, type {}, year {}",
+        log.debug("Executing DEFAULT balance calculation for employee {}, type {}, year {}",
                 employeeId, leaveType, year);
 
         // Check if unlimited PTO (for TechCorp-style tenants)
@@ -177,10 +192,10 @@ public class LeaveServiceImpl implements LeaveService {
                 .orElse(null);
 
         if (balance == null) {
-            // Create new balance
             int entitledDays;
             if (unlimitedPto && "ANNUAL".equals(leaveType)) {
                 entitledDays = 999; // Unlimited
+                log.info("Creating UNLIMITED PTO balance for employee {}", employeeId);
             } else {
                 entitledDays = getDefaultEntitlement(leaveType);
             }
@@ -195,22 +210,37 @@ public class LeaveServiceImpl implements LeaveService {
                     .pendingDays(0)
                     .build();
             balance = balanceRepo.save(balance);
+            log.info("Created DEFAULT balance for employee {}: {} days of {}",
+                    employeeId, entitledDays, leaveType);
         }
 
-        return toBalanceDto(balance);
+        LeaveBalanceDTO dto = toBalanceDto(balance);
+        log.debug("DEFAULT balance calculation result: available={}", dto.getAvailableBalance());
+        return dto;
     }
 
     /**
      * Process leave approval.
-     * Extension Point: leave.approval.workflow (REPLACE mode)
      * 
-     * Configuration keys:
-     * - leave.approval_levels (default: 1)
-     * - leave.require_rejection_reason (default: true)
+     * EXTENSION POINT: leave.approval.workflow
+     * MODE: REPLACE - Customization completely replaces approval logic
+     * 
+     * Flow with customization:
+     * 1. SDK intercepts this method call
+     * 2. SDK calls customization service with LeaveApprovalRequest
+     * 3. Customization returns LeaveApprovalResponse (original method NEVER
+     * executes)
+     * 4. If customization fails with USE_DEFAULT, original method executes
+     * 
+     * Tenant customizations can:
+     * - TechCorp: Project-based approval (check backup assigned)
+     * - HealthCare: Multi-level committee approval
+     * - Manufacturing: Check production schedule, notify shift manager
      */
     @Override
+    @ExtensionPoint(key = "leave.approval.workflow", mode = ExecutionMode.REPLACE, fallbackPolicy = FallbackPolicy.USE_DEFAULT)
     public LeaveApprovalResponse processApproval(LeaveApprovalRequest request) {
-        log.info("Processing approval for leave {}: approved={}",
+        log.info("Executing DEFAULT approval for leave {}: approved={}",
                 request.getLeaveId(), request.getApproved());
 
         Leave leave = leaveRepo.findById(request.getLeaveId())
@@ -227,6 +257,8 @@ public class LeaveServiceImpl implements LeaveService {
         String approverName = request.getApproverName() != null
                 ? request.getApproverName()
                 : "Approver " + request.getApproverId();
+
+        LeaveApprovalResponse response;
 
         if (request.getApproved()) {
             // Approve
@@ -250,14 +282,18 @@ public class LeaveServiceImpl implements LeaveService {
                 }
 
                 leaveRepo.save(leave);
-                log.info("Leave {} fully approved by {}", leave.getId(), approverName);
-                return LeaveApprovalResponse.approved(leave.getId(), approverName);
+                log.info("Leave {} fully approved (DEFAULT workflow) by {}", leave.getId(), approverName);
+
+                response = LeaveApprovalResponse.approved(leave.getId(), approverName);
+                response.getMetadata().put("workflowType", "DEFAULT_SINGLE_LEVEL");
             } else {
                 // Pending next level
                 leaveRepo.save(leave);
-                log.info("Leave {} approved at level {}, pending level {}",
+                log.info("Leave {} approved at level {} (DEFAULT workflow), pending level {}",
                         leave.getId(), currentLevel, currentLevel + 1);
-                return LeaveApprovalResponse.pendingNextLevel(leave.getId(), currentLevel, requiredLevels);
+
+                response = LeaveApprovalResponse.pendingNextLevel(leave.getId(), currentLevel, requiredLevels);
+                response.getMetadata().put("workflowType", "DEFAULT_MULTI_LEVEL");
             }
         } else {
             // Reject
@@ -282,23 +318,39 @@ public class LeaveServiceImpl implements LeaveService {
             }
 
             leaveRepo.save(leave);
-            log.info("Leave {} rejected by {}: {}", leave.getId(), approverName, request.getRejectionReason());
-            return LeaveApprovalResponse.rejected(leave.getId(), approverName, request.getRejectionReason());
+            log.info("Leave {} rejected (DEFAULT workflow) by {}: {}",
+                    leave.getId(), approverName, request.getRejectionReason());
+
+            response = LeaveApprovalResponse.rejected(leave.getId(), approverName, request.getRejectionReason());
+            response.getMetadata().put("workflowType", "DEFAULT");
         }
+
+        return response;
     }
 
     /**
-     * Check leave eligibility.
-     * Extension Point: leave.eligibility.check (BEFORE mode)
+     * Check leave eligibility before request.
      * 
-     * Configuration keys:
-     * - leave.min_employment_days (default: 0)
-     * - leave.max_consecutive_days (default: 30)
-     * - leave.advance_notice_days (default: 0)
+     * EXTENSION POINT: leave.eligibility.check
+     * MODE: BEFORE - Customization can add additional eligibility checks
+     * 
+     * Flow with customization:
+     * 1. SDK intercepts this method call
+     * 2. SDK calls customization service with employeeId, leaveType, requestedDays
+     * 3. Customization returns LeaveEligibilityResponse
+     * 4. If customization succeeds, its result is used
+     * 5. If customization fails with USE_DEFAULT, original method executes
+     * 
+     * Tenant customizations can:
+     * - Check minimum employment duration
+     * - Verify project deadlines
+     * - Check blackout periods
+     * - Validate against external HR systems
      */
     @Override
+    @ExtensionPoint(key = "leave.eligibility.check", mode = ExecutionMode.BEFORE, fallbackPolicy = FallbackPolicy.USE_DEFAULT)
     public LeaveEligibilityResponse checkEligibility(Long employeeId, String leaveType, int requestedDays) {
-        log.debug("Checking eligibility for employee {}, type {}, days {}",
+        log.debug("Executing DEFAULT eligibility check for employee {}, type {}, days {}",
                 employeeId, leaveType, requestedDays);
 
         // Get configuration
@@ -337,12 +389,14 @@ public class LeaveServiceImpl implements LeaveService {
         // Add warnings
         if (balance.getAvailableBalance() - requestedDays < 5 && response.isEligible()) {
             response.addWarning("Low balance warning: Only " +
-                    (balance.getAvailableBalance() - requestedDays) + " days will remain after this request");
+                    (balance.getAvailableBalance() - requestedDays) + " days will remain");
         }
 
         response.getMetadata().put("tenantId", configService.getCurrentTenantId());
         response.getMetadata().put("checkedAt", LocalDateTime.now().toString());
+        response.getMetadata().put("checkType", "DEFAULT");
 
+        log.debug("DEFAULT eligibility check result: eligible={}", response.isEligible());
         return response;
     }
 
@@ -389,7 +443,7 @@ public class LeaveServiceImpl implements LeaveService {
 
         for (LeaveBalance fromBalance : fromBalances) {
             if (!"ANNUAL".equals(fromBalance.getLeaveType())) {
-                continue; // Only annual leave carries over
+                continue;
             }
 
             int available = fromBalance.getAvailableBalance();
