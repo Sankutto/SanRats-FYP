@@ -1,0 +1,25 @@
+server:
+  port: 8092
+
+spring:
+  application:
+    desc: healthcare-customizations
+
+customization:
+  tenant-id: tenant_002
+  tenant-name: HealthCare Inc
+  
+  compliance:
+    hipaa-required: true
+    background-check-required: true
+    license-verification: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.sanrats.customizations: DEBUG

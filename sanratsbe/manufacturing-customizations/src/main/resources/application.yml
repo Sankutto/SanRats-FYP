@@ -1,0 +1,25 @@
+server:
+  port: 8093
+
+spring:
+  application:
+    desc: manufacturing-customizations
+
+customization:
+  tenant-id: tenant_003
+  tenant-name: ManufacturingCo
+  
+  production:
+    blackout-check: true
+    shift-coverage-check: true
+    notice-period-days: 7
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    com.sanrats.customizations: DEBUG

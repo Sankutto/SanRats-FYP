@@ -20,6 +20,9 @@
         <module>leave-service</module>
         <module>attendance-service</module>
         <module>payroll-service</module>
+        <module>techcorp-customizations</module>
+        <module>healthcare-customizations</module>
+        <module>manufacturing-customizations</module>
     </modules>
 
     <properties>
