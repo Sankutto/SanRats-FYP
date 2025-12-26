@@ -5,6 +5,9 @@ import com.sanrats.employee.entity.Employee;
 import com.sanrats.employee.exception.ResourceNotFoundException;
 import com.sanrats.employee.exception.ValidationException;
 import com.sanrats.employee.repository.EmployeeRepository;
+import com.sanrats.tabepm.sdk.annotation.ExecutionMode;
+import com.sanrats.tabepm.sdk.annotation.ExtensionPoint;
+import com.sanrats.tabepm.sdk.annotation.FallbackPolicy;
 import com.sanrats.tabepm.sdk.service.TenantConfigurationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,13 +22,16 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Employee Service Implementation.
+ * Employee Service Implementation with Extension Points.
  * 
- * Uses TenantConfigurationService to read tenant-specific configuration values.
+ * This service uses the TABEPM SDK's @ExtensionPoint annotation to enable
+ * tenant-specific customizations via AOP interception.
  * 
- * Extension Points (to be annotated in Phase 5):
- * - employee.validation.rules (BEFORE mode) - validateEmployee()
- * - employee.onboarding.workflow (AFTER mode) - onboardEmployee()
+ * Extension Points:
+ * - employee.validation.rules (BEFORE mode) - Customization can modify/validate
+ * input
+ * - employee.onboarding.workflow (AFTER mode) - Customization can perform
+ * post-actions
  */
 @Service
 @Transactional
@@ -45,7 +51,7 @@ public class EmployeeServiceImpl implements EmployeeService {
     public EmployeeDTO create(CreateEmployeeRequest req) {
         log.info("Creating employee with email: {}", req.getEmail());
 
-        // Step 1: Validate
+        // Step 1: Validate (BEFORE extension point will intercept this)
         ValidationResult validationResult = validateEmployee(req);
         if (!validationResult.isValid()) {
             String errorMsg = validationResult.getErrors().stream()
@@ -70,7 +76,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         Employee saved = repo.save(employee);
         log.info("Employee saved with ID: {}", saved.getId());
 
-        // Step 3: Onboard
+        // Step 3: Onboard (AFTER extension point will intercept this)
         OnboardingResult onboardingResult = onboardEmployee(saved);
         log.info("Onboarding completed for employee {}: success={}",
                 saved.getId(), onboardingResult.isSuccess());
@@ -148,15 +154,27 @@ public class EmployeeServiceImpl implements EmployeeService {
     /**
      * Validate employee creation request.
      * 
-     * Extension Point: employee.validation.rules (BEFORE mode)
+     * EXTENSION POINT: employee.validation.rules
+     * MODE: BEFORE - Customization receives the request and can modify/validate it
      * 
-     * Configuration keys used:
-     * - employee.require_department (default: true)
-     * - employee.require_manager (default: false)
+     * Flow with customization:
+     * 1. SDK intercepts this method call
+     * 2. SDK calls customization service with the CreateEmployeeRequest
+     * 3. Customization returns ValidationResult (with modified request or errors)
+     * 4. If customization succeeds, its result is returned (original method skipped
+     * for BEFORE)
+     * 5. If customization fails/unavailable with USE_DEFAULT, original method
+     * executes
+     * 
+     * Tenant customizations can:
+     * - Add additional validation rules (e.g., TechCorp requires GitHub username)
+     * - Validate against external systems
+     * - Transform/enrich the request
      */
     @Override
+    @ExtensionPoint(key = "employee.validation.rules", mode = ExecutionMode.BEFORE, fallbackPolicy = FallbackPolicy.USE_DEFAULT)
     public ValidationResult validateEmployee(CreateEmployeeRequest request) {
-        log.debug("Validating employee request: {}", request.getEmail());
+        log.debug("Executing DEFAULT validation for employee: {}", request.getEmail());
 
         ValidationResult result = new ValidationResult();
         result.setValid(true);
@@ -205,11 +223,12 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Add metadata
         result.addMetadata("validatedAt", LocalDateTime.now().toString());
         result.addMetadata("tenantId", configService.getCurrentTenantId());
+        result.addMetadata("validationType", "DEFAULT");
 
         if (result.hasErrors()) {
-            log.warn("Validation failed for employee request: {} errors", result.getErrors().size());
+            log.warn("DEFAULT validation failed for employee request: {} errors", result.getErrors().size());
         } else {
-            log.debug("Validation passed for employee: {}", request.getEmail());
+            log.debug("DEFAULT validation passed for employee: {}", request.getEmail());
         }
 
         return result;
@@ -218,17 +237,28 @@ public class EmployeeServiceImpl implements EmployeeService {
     /**
      * Perform onboarding tasks after employee creation.
      * 
-     * Extension Point: employee.onboarding.workflow (AFTER mode)
+     * EXTENSION POINT: employee.onboarding.workflow
+     * MODE: AFTER - Original method executes first, then customization receives the
+     * result
      * 
-     * Configuration keys used:
-     * - employee.probation_days (default: 90)
-     * - employee.auto_generate_id (default: true)
-     * - employee.id_prefix (default: EMP)
-     * - employee.id_length (default: 5)
+     * Flow with customization:
+     * 1. This method executes first (default onboarding)
+     * 2. SDK intercepts the result (OnboardingResult)
+     * 3. SDK calls customization service with the OnboardingResult
+     * 4. Customization can add actions, trigger workflows, etc.
+     * 5. Customization's result becomes the final result
+     * 
+     * Tenant customizations can:
+     * - Create accounts in external systems (Slack, GitHub, JIRA)
+     * - Send welcome emails
+     * - Trigger HR workflows
+     * - Notify managers
+     * - Schedule orientation meetings
      */
     @Override
+    @ExtensionPoint(key = "employee.onboarding.workflow", mode = ExecutionMode.AFTER, fallbackPolicy = FallbackPolicy.USE_DEFAULT)
     public OnboardingResult onboardEmployee(Employee employee) {
-        log.info("Starting onboarding for employee ID: {}", employee.getId());
+        log.info("Executing DEFAULT onboarding for employee ID: {}", employee.getId());
 
         OnboardingResult result = OnboardingResult.success(employee.getId());
 
@@ -276,13 +306,14 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         // Add metadata
         result.addMetadata("tenantId", configService.getCurrentTenantId());
+        result.addMetadata("onboardingType", "DEFAULT");
         result.addMetadata("hireDate", employee.getHireDate() != null
                 ? employee.getHireDate().toString()
                 : LocalDate.now().toString());
 
         result.setCompletedAt(LocalDateTime.now());
 
-        log.info("Onboarding completed for employee {} with {} actions",
+        log.info("DEFAULT onboarding completed for employee {} with {} actions",
                 employee.getId(), result.getActions().size());
 
         return result;
