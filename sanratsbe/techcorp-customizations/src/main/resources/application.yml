@@ -1,0 +1,40 @@
+server:
+  port: 8091
+
+spring:
+  application:
+    n: techcorp-customizations
+
+# Customization Service Configuration
+customization:
+  tenant-id: tenant_001
+  tenant-name: TechCorp
+  
+  # External service integrations (simulated)
+  integrations:
+    github:
+      org: techcorp
+      enabled: true
+    slack:
+      workspace: techcorp
+      enabled: true
+    jira:
+      project: TECH
+      enabled: true
+    sendgrid:
+      enabled: true
+
+# Actuator endpoints
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# Logging
+logging:
+  level:
+    com.sanrats.customizations: DEBUG

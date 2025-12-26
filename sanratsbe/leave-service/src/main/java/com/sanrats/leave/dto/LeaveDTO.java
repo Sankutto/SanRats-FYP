@@ -9,6 +9,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 /**
  * DTO for leave request information.
  */
@@ -33,6 +35,10 @@ public class LeaveDTO {
     private Integer currentApprovalLevel;
     private Integer requiredApprovalLevels;
     private Map<String, Object> metadata;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDateTime createdAt;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDateTime updatedAt;
 }
