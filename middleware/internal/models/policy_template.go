@@ -1,12 +1,66 @@
 package models
 
 import (
+	"database/sql/driver"
 	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
+
+// JSONB is a custom type for handling JSONB columns (objects)
+type JSONB map[string]interface{}
+
+// Value implements the driver.Valuer interface for JSONB
+func (j JSONB) Value() (driver.Value, error) {
+	if j == nil {
+		return json.Marshal(map[string]interface{}{})
+	}
+	return json.Marshal(j)
+}
+
+// Scan implements the sql.Scanner interface for JSONB
+func (j *JSONB) Scan(value interface{}) error {
+	if value == nil {
+		*j = make(map[string]interface{})
+		return nil
+	}
+	
+	bytes, ok := value.([]byte)
+	if !ok {
+		return nil
+	}
+	
+	return json.Unmarshal(bytes, j)
+}
+
+// JSONArray is a custom type for handling JSONB array columns (stores []interface{})
+type JSONArray []interface{}
+
+// Value implements the driver.Valuer interface for JSONArray
+func (j JSONArray) Value() (driver.Value, error) {
+	if j == nil {
+		return json.Marshal([]interface{}{})
+	}
+	return json.Marshal(j)
+}
+
+// Scan implements the sql.Scanner interface for JSONArray
+func (j *JSONArray) Scan(value interface{}) error {
+	if value == nil {
+		*j = []interface{}{}
+		return nil
+	}
+	
+	bytes, ok := value.([]byte)
+	if !ok {
+		return nil
+	}
+	
+	return json.Unmarshal(bytes, j)
+}
 
 // PolicyTemplateCategory represents template categories
 type PolicyTemplateCategory string
@@ -32,14 +86,14 @@ type PolicyTemplate struct {
 	PolicyScope string `json:"policy_scope" gorm:"default:'TENANT'"`
 
 	// Parameter schema (JSON Schema format)
-	ParameterSchema  map[string]interface{} `json:"parameter_schema" gorm:"type:jsonb"`
-	ExampleParameters map[string]interface{} `json:"example_parameters" gorm:"type:jsonb"`
+	ParameterSchema   JSONB `json:"parameter_schema" gorm:"type:jsonb"`
+	ExampleParameters JSONB `json:"example_parameters" gorm:"type:jsonb"`
 
 	// Metadata
-	Version         string      `json:"version" gorm:"default:'v1.0.0'"`
-	IsSystemDefined bool        `json:"is_system_defined" gorm:"default:false"`
-	IsActive        bool        `json:"is_active" gorm:"default:true"`
-	Tags            StringArray `json:"tags" gorm:"type:text[]"`
+	Version         string         `json:"version" gorm:"default:'v1.0.0'"`
+	IsSystemDefined bool           `json:"is_system_defined" gorm:"default:false"`
+	IsActive        bool           `json:"is_active" gorm:"default:true"`
+	Tags            pq.StringArray `json:"tags" gorm:"type:text[]"`
 
 	// Audit fields
 	CreatedBy string    `json:"created_by"`
@@ -100,12 +154,12 @@ type TenantPolicyBinding struct {
 	PolicyTemplateID  string `json:"policy_template_id" gorm:"type:uuid;not null"`
 	PolicyTemplate    PolicyTemplate `json:"policy_template,omitempty" gorm:"foreignKey:PolicyTemplateID"`
 
-	// Customization scope (NEW)
-	CustomizationID   *string `json:"customization_id,omitempty" gorm:"type:varchar(255)"`
+	// Customization scope (links to specific customization or marks as default)
+	CustomizationID   *string `json:"customization_id,omitempty"`
 	IsDefault         bool    `json:"is_default" gorm:"default:false"`
 
 	// Custom parameters for this tenant
-	Parameters map[string]interface{} `json:"parameters" gorm:"type:jsonb"`
+	Parameters JSONB `json:"parameters" gorm:"type:jsonb"`
 
 	// Generated policy reference
 	GeneratedPolicyID *string        `json:"generated_policy_id"`

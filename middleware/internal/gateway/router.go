@@ -65,8 +65,8 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
 
         // Policy enforcement middleware (if available)
         if policyResolver != nil {
-            v1.Use(PolicyEnforcementMiddleware(policyResolver, log))
-        }
+			v1.Use(PolicyEnforcementMiddleware(policyResolver, db, log))
+		}
 
         // Request tracking for observability
         v1.Use(RequestTrackingMiddleware(db, log))
@@ -162,6 +162,34 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.POST("/tenants/:tenant_id/generate-policies", templateHandler.GenerateTenantPolicies)
     admin.POST("/policies/regenerate-stale", templateHandler.RegenerateStale)
     admin.GET("/tenants/:tenant_id/generation-stats", templateHandler.GetGenerationStats)
+    
+    // Customization Route Management endpoints
+    routeHandler := NewCustomizationRouteHandler(db, logger.GetLogger())
+    
+    // Customization route CRUD
+    admin.GET("/customizations/:customization_id/routes", routeHandler.ListCustomizationRoutes)
+    admin.GET("/customization-routes/:route_id", routeHandler.GetCustomizationRoute)
+    admin.POST("/customization-routes", routeHandler.CreateCustomizationRoute)
+    admin.PUT("/customization-routes/:route_id", routeHandler.UpdateCustomizationRoute)
+    admin.DELETE("/customization-routes/:route_id", routeHandler.DeleteCustomizationRoute)
+    
+    // Tenant customization routes (read-only views)
+    admin.GET("/tenants/:tenant_id/customization-routes", routeHandler.GetTenantCustomizationRoutes)
+    admin.GET("/customization-routes/catalog", routeHandler.GetRouteCatalog)
+    
+    // Endpoint Policy Management endpoints
+    endpointPolicyHandler := NewEndpointPolicyHandler(db, logger.GetLogger())
+    
+    // Endpoint-policy mapping CRUD
+    admin.GET("/endpoint-policies", endpointPolicyHandler.ListEndpointPolicyMappings)
+    admin.GET("/endpoint-policies/:id", endpointPolicyHandler.GetEndpointPolicyMapping)
+    admin.POST("/endpoint-policies", endpointPolicyHandler.CreateEndpointPolicyMapping)
+    admin.PUT("/endpoint-policies/:id", endpointPolicyHandler.UpdateEndpointPolicyMapping)
+    admin.DELETE("/endpoint-policies/:id", endpointPolicyHandler.DeleteEndpointPolicyMapping)
+    
+    // Endpoint policy coverage and resolution
+    admin.GET("/endpoint-policies/coverage", endpointPolicyHandler.GetEndpointCoverage)
+    admin.GET("/endpoint-policies/resolve", endpointPolicyHandler.GetEndpointPoliciesForRequest)
     
     // TODO: Re-enable auth and full handlers after fixing OPA initialization
     /*

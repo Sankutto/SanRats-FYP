@@ -57,25 +57,63 @@ type PolicyResolutionResult struct {
 }
 
 // ResolvePolicies resolves all applicable policies for a request
+// Now enhanced with endpoint-based filtering
 func (pr *PolicyResolver) ResolvePolicies(ctx context.Context, resCtx *ResolutionContext) (*PolicyResolutionResult, error) {
 	startTime := time.Now()
 
 	pr.logger.Debug("Resolving policies",
 		zap.String("tenant_id", resCtx.TenantID),
 		zap.Any("customization_id", resCtx.CustomizationID),
-		zap.String("path", resCtx.RequestPath))
+		zap.String("path", resCtx.RequestPath),
+		zap.String("method", resCtx.RequestMethod))
 
-	// Build query for applicable policy bindings
+	// Step 1: Get endpoint-specific policy requirements
+	var endpointPolicyIDs []string
+	var hasEndpointRequirements bool
+
+	if resCtx.RequestPath != "" && resCtx.RequestMethod != "" {
+		endpointQuery := `
+			SELECT DISTINCT policy_template_id 
+			FROM endpoint_policy_mappings 
+			WHERE is_active = true 
+			  AND is_required = true
+			  AND (endpoint_pattern = $1 OR endpoint_pattern = '*')
+			  AND (http_method = $2 OR http_method = '*')
+			  AND (applies_to_scope = 'ALL' OR 
+			       (applies_to_scope = 'CUSTOMIZATION' AND customization_id = $3))
+		`
+		
+		customizationIDValue := ""
+		if resCtx.CustomizationID != nil {
+			customizationIDValue = *resCtx.CustomizationID
+		}
+		
+		if err := pr.db.WithContext(ctx).Raw(endpointQuery, resCtx.RequestPath, resCtx.RequestMethod, customizationIDValue).
+			Pluck("policy_template_id", &endpointPolicyIDs).Error; err != nil {
+			pr.logger.Error("Failed to get endpoint policy requirements", zap.Error(err))
+		} else if len(endpointPolicyIDs) > 0 {
+			hasEndpointRequirements = true
+			pr.logger.Debug("Found endpoint policy requirements",
+				zap.Int("required_policy_count", len(endpointPolicyIDs)))
+		}
+	}
+
+	// Step 2: Build query for applicable policy bindings
 	query := pr.db.WithContext(ctx).
 		Table("tenant_policy_bindings tpb").
-		Select("tpb.id as binding_id, tpb.priority, tpb.customization_id, "+
+		Select("tpb.id as binding_id, tpb.priority, tpb.customization_id, tpb.policy_template_id, "+
 			"pv.id as policy_id, pv.name as policy_name, pv.version as policy_version, pv.rego_content").
 		Joins("JOIN policy_versions pv ON tpb.generated_policy_id = pv.id").
 		Where("tpb.tenant_id = ?", resCtx.TenantID).
 		Where("tpb.is_active = ?", true).
 		Where("pv.is_active = ?", true)
 
-	// Resolution logic:
+	// Step 3: Apply endpoint-based filtering if requirements exist
+	if hasEndpointRequirements {
+		query = query.Where("tpb.policy_template_id IN ?", endpointPolicyIDs)
+	}
+
+	// Step 4: Resolution logic for customization
 	// 1. If customization_id is provided: get customization-specific + default policies
 	// 2. If no customization_id: get only default policies
 	if resCtx.CustomizationID != nil && *resCtx.CustomizationID != "" {
@@ -95,6 +133,7 @@ func (pr *PolicyResolver) ResolvePolicies(ctx context.Context, resCtx *Resolutio
 		BindingID        string  `json:"binding_id"`
 		Priority         int     `json:"priority"`
 		CustomizationID  *string `json:"customization_id"`
+		PolicyTemplateID string  `json:"policy_template_id"`
 		PolicyID         string  `json:"policy_id"`
 		PolicyName       string  `json:"policy_name"`
 		PolicyVersion    string  `json:"policy_version"`
@@ -137,6 +176,8 @@ func (pr *PolicyResolver) ResolvePolicies(ctx context.Context, resCtx *Resolutio
 		overallResType = "MIXED"
 	} else if hasCustomization {
 		overallResType = "CUSTOMIZATION"
+	} else if hasEndpointRequirements && len(policies) == 0 {
+		overallResType = "ENDPOINT_REQUIRED_BUT_MISSING"
 	} else {
 		overallResType = "DEFAULT"
 	}
