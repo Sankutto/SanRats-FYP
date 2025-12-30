@@ -46,6 +46,11 @@ public class CacheConfig {
     private static final Duration SESSION_CUSTOMIZATIONS_TTL = Duration.ofHours(24);
 
     /**
+     * Merged configurations cache TTL.
+     */
+    private static final Duration MERGED_CONFIG_TTL = Duration.ofMinutes(15);
+
+    /**
      * Configure Redis cache manager with different TTLs for different caches.
      */
     @Bean
@@ -63,17 +68,37 @@ public class CacheConfig {
         // Cache-specific configurations
         Map<String, RedisCacheConfiguration> cacheConfigurations = new HashMap<>();
 
-        // Resolution cache - short TTL for quick updates
+        // =====================================================
+        // Resolution & Runtime Caches
+        // =====================================================
+
+        // Resolution cache - short TTL for quick updates (used by ResolutionService)
         cacheConfigurations.put("resolutions", defaultConfig.entryTtl(RESOLUTION_TTL));
 
-        // Tenant configurations cache
+        // =====================================================
+        // Tenant Configuration Caches
+        // =====================================================
+
+        // Tenant configurations cache (used by TenantConfigService)
         cacheConfigurations.put("tenantConfigs", defaultConfig.entryTtl(TENANT_CONFIG_TTL));
 
-        // Health status cache - very short TTL
-        cacheConfigurations.put("healthStatus", defaultConfig.entryTtl(Duration.ofSeconds(30)));
+        // Merged configurations cache (used by
+        // ConfigurationService.getMergedConfiguration)
+        cacheConfigurations.put("tenantMergedConfigs", defaultConfig.entryTtl(MERGED_CONFIG_TTL));
+
+        // Simplified configurations cache (used by
+        // ConfigurationService.getSimplifiedConfiguration)
+        cacheConfigurations.put("tenantSimpleConfigs", defaultConfig.entryTtl(MERGED_CONFIG_TTL));
+
+        // =====================================================
+        // Session & Health Caches
+        // =====================================================
 
         // Session customizations cache - longer TTL for session-based data
         cacheConfigurations.put("sessionCustomizations", defaultConfig.entryTtl(SESSION_CUSTOMIZATIONS_TTL));
+
+        // Health status cache - very short TTL for real-time health monitoring
+        cacheConfigurations.put("healthStatus", defaultConfig.entryTtl(Duration.ofSeconds(30)));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaultConfig)

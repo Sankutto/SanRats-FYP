@@ -18,11 +18,21 @@ public class CacheService {
 
     private final CacheManager cacheManager;
 
-    // Cache names
+    // =====================================================
+    // Cache Names (must match CacheConfig)
+    // =====================================================
+
+    // Resolution & Runtime
     public static final String RESOLUTIONS_CACHE = "resolutions";
+
+    // Tenant Configuration
     public static final String TENANT_CONFIGS_CACHE = "tenantConfigs";
-    public static final String HEALTH_STATUS_CACHE = "healthStatus";
+    public static final String TENANT_MERGED_CONFIGS_CACHE = "tenantMergedConfigs";
+    public static final String TENANT_SIMPLE_CONFIGS_CACHE = "tenantSimpleConfigs";
+
+    // Session & Health
     public static final String SESSION_CUSTOMIZATIONS_CACHE = "sessionCustomizations";
+    public static final String HEALTH_STATUS_CACHE = "healthStatus";
 
     /**
      * Invalidate resolution cache for a specific tenant/extension point.
@@ -64,6 +74,26 @@ public class CacheService {
     }
 
     /**
+     * Invalidate tenant merged configurations cache.
+     * Called when tenant configuration overrides change.
+     */
+    public void invalidateTenantMergedConfig(String tenantId) {
+        evictFromCache(TENANT_MERGED_CONFIGS_CACHE, tenantId);
+        evictFromCache(TENANT_SIMPLE_CONFIGS_CACHE, tenantId);
+        log.debug("Invalidated tenant merged/simple config caches for: {}", tenantId);
+    }
+
+    /**
+     * Invalidate all configuration-related caches for a tenant.
+     * Called when significant tenant configuration changes occur.
+     */
+    public void invalidateAllTenantCaches(String tenantId) {
+        invalidateTenantConfig(tenantId);
+        invalidateTenantMergedConfig(tenantId);
+        log.debug("Invalidated all tenant caches for: {}", tenantId);
+    }
+
+    /**
      * Invalidate health status cache for a customization.
      */
     public void invalidateHealthStatus(String customizationId) {
@@ -78,6 +108,8 @@ public class CacheService {
     public void clearAllCaches() {
         clearCache(RESOLUTIONS_CACHE);
         clearCache(TENANT_CONFIGS_CACHE);
+        clearCache(TENANT_MERGED_CONFIGS_CACHE);
+        clearCache(TENANT_SIMPLE_CONFIGS_CACHE);
         clearCache(HEALTH_STATUS_CACHE);
         clearCache(SESSION_CUSTOMIZATIONS_CACHE);
         log.info("Cleared all caches");
