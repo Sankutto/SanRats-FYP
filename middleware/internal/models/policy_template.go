@@ -10,7 +10,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// JSONB is a custom type for handling JSONB columns
+// JSONB is a custom type for handling JSONB columns (objects)
 type JSONB map[string]interface{}
 
 // Value implements the driver.Valuer interface for JSONB
@@ -25,6 +25,32 @@ func (j JSONB) Value() (driver.Value, error) {
 func (j *JSONB) Scan(value interface{}) error {
 	if value == nil {
 		*j = make(map[string]interface{})
+		return nil
+	}
+	
+	bytes, ok := value.([]byte)
+	if !ok {
+		return nil
+	}
+	
+	return json.Unmarshal(bytes, j)
+}
+
+// JSONArray is a custom type for handling JSONB array columns (stores []interface{})
+type JSONArray []interface{}
+
+// Value implements the driver.Valuer interface for JSONArray
+func (j JSONArray) Value() (driver.Value, error) {
+	if j == nil {
+		return json.Marshal([]interface{}{})
+	}
+	return json.Marshal(j)
+}
+
+// Scan implements the sql.Scanner interface for JSONArray
+func (j *JSONArray) Scan(value interface{}) error {
+	if value == nil {
+		*j = []interface{}{}
 		return nil
 	}
 	
@@ -128,12 +154,12 @@ type TenantPolicyBinding struct {
 	PolicyTemplateID  string `json:"policy_template_id" gorm:"type:uuid;not null"`
 	PolicyTemplate    PolicyTemplate `json:"policy_template,omitempty" gorm:"foreignKey:PolicyTemplateID"`
 
-	// Customization scope (NEW)
-	CustomizationID   *string `json:"customization_id,omitempty" gorm:"type:varchar(255)"`
+	// Customization scope (links to specific customization or marks as default)
+	CustomizationID   *string `json:"customization_id,omitempty"`
 	IsDefault         bool    `json:"is_default" gorm:"default:false"`
 
 	// Custom parameters for this tenant
-	Parameters map[string]interface{} `json:"parameters" gorm:"type:jsonb"`
+	Parameters JSONB `json:"parameters" gorm:"type:jsonb"`
 
 	// Generated policy reference
 	GeneratedPolicyID *string        `json:"generated_policy_id"`

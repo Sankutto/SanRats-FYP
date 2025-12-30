@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -22,6 +23,31 @@ func NewTenantConfigHandler(db *gorm.DB, logger *zap.Logger) *TenantConfigHandle
 		db:     db,
 		logger: logger,
 	}
+}
+
+// Helper: Convert []string to JSONArray
+func stringArrayToJSONArray(arr []string) models.JSONArray {
+	if arr == nil {
+		return models.JSONArray{}
+	}
+	result := make(models.JSONArray, len(arr))
+	for i, v := range arr {
+		result[i] = v
+	}
+	return result
+}
+
+// Helper: Convert string (JSON) to JSONB  
+func stringToJSONB(s string) models.JSONB {
+	if s == "" || s == "{}" {
+		return models.JSONB{}
+	}
+	// Parse the JSON string into map
+	var result models.JSONB
+	if err := json.Unmarshal([]byte(s), &result); err != nil {
+		return models.JSONB{}
+	}
+	return result
 }
 
 // CreateTenantConfig creates a new tenant configuration
@@ -66,28 +92,21 @@ func (h *TenantConfigHandler) CreateTenantConfig(c *gin.Context) {
 	userEmail := c.GetString("user_email")
 
 	config := models.TenantConfig{
-		ID:                      uuid.New().String(),
-		TenantID:                req.TenantID,
-		TenantName:              req.TenantName,
-		Tier:                    req.Tier,
-		Status:                  "active",
-		AllowedRoutes:           req.AllowedRoutes,
-		BlockedRoutes:           req.BlockedRoutes,
-		RoutePatterns:           req.RoutePatterns,
-		EnabledExtensions:       req.EnabledExtensions,
-		CustomizationConfig:     req.CustomizationConfig,
-		RateLimitPerMinute:      req.RateLimitPerMinute,
-		RateLimitPerHour:        req.RateLimitPerHour,
-		BurstLimit:              req.BurstLimit,
-		CircuitBreakerEnabled:   req.CircuitBreakerEnabled,
-		CircuitBreakerThreshold: req.CircuitBreakerThreshold,
-		CircuitBreakerTimeout:   req.CircuitBreakerTimeout,
-		CacheEnabled:            req.CacheEnabled,
-		CacheTTL:                req.CacheTTL,
-		CreatedBy:               userEmail,
-		UpdatedBy:               userEmail,
-		CreatedAt:               time.Now(),
-		UpdatedAt:               time.Now(),
+		ID:                  uuid.New().String(),
+		TenantID:            req.TenantID,
+		TenantName:          req.TenantName,
+		Tier:                req.Tier,
+		Status:              "active",
+		AllowedRoutes:       stringArrayToJSONArray(req.AllowedRoutes),
+		BlockedRoutes:       stringArrayToJSONArray(req.BlockedRoutes),
+		RoutePatterns:       stringArrayToJSONArray(req.RoutePatterns),
+		EnabledExtensions:   stringArrayToJSONArray(req.EnabledExtensions),
+		CustomizationConfig: stringToJSONB(req.CustomizationConfig),
+		// Note: Rate limiting and circuit breaker fields not in DB schema
+		CreatedBy:           userEmail,
+		UpdatedBy:           userEmail,
+		CreatedAt:           time.Now(),
+		UpdatedAt:           time.Now(),
 	}
 
 	if err := h.db.Create(&config).Error; err != nil {
@@ -281,7 +300,7 @@ func (h *TenantConfigHandler) AddRoutePolicy(c *gin.Context) {
 		Method:          req.Method,
 		Allowed:         req.Allowed,
 		RequireAuth:     req.RequireAuth,
-		AllowedRoles:    req.AllowedRoles,
+		AllowedRoles:    stringArrayToJSONArray(req.AllowedRoles),
 		CustomRateLimit: req.CustomRateLimit,
 		Description:     req.Description,
 		CreatedBy:       userEmail,
