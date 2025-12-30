@@ -1,12 +1,40 @@
 package models
 
 import (
+	"database/sql/driver"
 	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"gorm.io/gorm"
 )
+
+// JSONB is a custom type for handling JSONB columns
+type JSONB map[string]interface{}
+
+// Value implements the driver.Valuer interface for JSONB
+func (j JSONB) Value() (driver.Value, error) {
+	if j == nil {
+		return json.Marshal(map[string]interface{}{})
+	}
+	return json.Marshal(j)
+}
+
+// Scan implements the sql.Scanner interface for JSONB
+func (j *JSONB) Scan(value interface{}) error {
+	if value == nil {
+		*j = make(map[string]interface{})
+		return nil
+	}
+	
+	bytes, ok := value.([]byte)
+	if !ok {
+		return nil
+	}
+	
+	return json.Unmarshal(bytes, j)
+}
 
 // PolicyTemplateCategory represents template categories
 type PolicyTemplateCategory string
@@ -32,14 +60,14 @@ type PolicyTemplate struct {
 	PolicyScope string `json:"policy_scope" gorm:"default:'TENANT'"`
 
 	// Parameter schema (JSON Schema format)
-	ParameterSchema  map[string]interface{} `json:"parameter_schema" gorm:"type:jsonb"`
-	ExampleParameters map[string]interface{} `json:"example_parameters" gorm:"type:jsonb"`
+	ParameterSchema   JSONB `json:"parameter_schema" gorm:"type:jsonb"`
+	ExampleParameters JSONB `json:"example_parameters" gorm:"type:jsonb"`
 
 	// Metadata
-	Version         string      `json:"version" gorm:"default:'v1.0.0'"`
-	IsSystemDefined bool        `json:"is_system_defined" gorm:"default:false"`
-	IsActive        bool        `json:"is_active" gorm:"default:true"`
-	Tags            StringArray `json:"tags" gorm:"type:text[]"`
+	Version         string         `json:"version" gorm:"default:'v1.0.0'"`
+	IsSystemDefined bool           `json:"is_system_defined" gorm:"default:false"`
+	IsActive        bool           `json:"is_active" gorm:"default:true"`
+	Tags            pq.StringArray `json:"tags" gorm:"type:text[]"`
 
 	// Audit fields
 	CreatedBy string    `json:"created_by"`

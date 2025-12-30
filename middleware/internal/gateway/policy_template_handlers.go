@@ -8,6 +8,8 @@ import (
 	"sanrats-middleware/internal/policy"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/lib/pq"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -103,15 +105,33 @@ func (h *PolicyTemplateHandler) CreateTemplate(c *gin.Context) {
 
 	userEmail := c.GetString("user_email")
 
+	// Convert tags to pq.StringArray
+	tags := pq.StringArray{}
+	if req.Tags != nil {
+		tags = pq.StringArray(req.Tags)
+	}
+
+	// Convert parameter schema and example parameters to JSONB
+	parameterSchema := models.JSONB{}
+	if req.ParameterSchema != nil {
+		parameterSchema = models.JSONB(req.ParameterSchema)
+	}
+
+	exampleParameters := models.JSONB{}
+	if req.ExampleParameters != nil {
+		exampleParameters = models.JSONB(req.ExampleParameters)
+	}
+
 	template := models.PolicyTemplate{
+		ID:                uuid.New().String(),
 		Name:              req.Name,
 		Category:          models.PolicyTemplateCategory(req.Category),
 		Description:       req.Description,
 		TemplateContent:   req.TemplateContent,
-		ParameterSchema:   req.ParameterSchema,
-		ExampleParameters: req.ExampleParameters,
+		ParameterSchema:   parameterSchema,
+		ExampleParameters: exampleParameters,
 		Version:           req.Version,
-		Tags:              req.Tags,
+		Tags:              tags,
 		IsSystemDefined:   false,
 		IsActive:          true,
 		CreatedBy:         userEmail,

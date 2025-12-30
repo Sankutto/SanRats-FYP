@@ -75,13 +75,45 @@ export default function PolicyTemplateFormPage() {
   });
 
   const handleSubmit = (values: any) => {
+    // Parse JSON strings to objects
+    let parameterSchema = {};
+    let exampleParameters = {};
+
+    try {
+      if (
+        values.parameter_schema &&
+        typeof values.parameter_schema === "string"
+      ) {
+        parameterSchema = JSON.parse(values.parameter_schema);
+      } else {
+        parameterSchema = values.parameter_schema || {};
+      }
+    } catch (e) {
+      message.error("Invalid Parameter Schema JSON");
+      return;
+    }
+
+    try {
+      if (
+        values.example_parameters &&
+        typeof values.example_parameters === "string"
+      ) {
+        exampleParameters = JSON.parse(values.example_parameters);
+      } else {
+        exampleParameters = values.example_parameters || {};
+      }
+    } catch (e) {
+      message.error("Invalid Example Parameters JSON");
+      return;
+    }
+
     const templateData: CreateTemplateRequest = {
       name: values.name,
       category: values.category,
       description: values.description,
       template_content: values.template_content,
-      parameter_schema: values.parameter_schema || {},
-      example_parameters: values.example_parameters || {},
+      parameter_schema: parameterSchema,
+      example_parameters: exampleParameters,
       version: values.version || "v1.0.0",
       tags: values.tags || [],
     };
