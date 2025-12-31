@@ -14,10 +14,13 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDateTime;
 import java.util.*;
+
+import com.sanrats.tabepm.security.JwtService;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -27,6 +30,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(ConfigurationController.class)
 @DisplayName("ConfigurationController Tests")
 @AutoConfigureMockMvc(addFilters = false)
+@ActiveProfiles("test")
 class ConfigurationControllerTest {
 
         @Autowired
@@ -37,6 +41,9 @@ class ConfigurationControllerTest {
 
         @MockBean
         private ConfigurationService configurationService;
+
+        @MockBean
+        private JwtService jwtService;
 
         private ConfigurationDefaultDTO leaveMaxDaysDefault;
         private MergedConfigurationDTO mergedConfig;

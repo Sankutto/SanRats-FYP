@@ -76,9 +76,10 @@ spring:
 
 # JWT Configuration (for Phase 8)
 jwt:
-  secret: tabepm-secret-key-change-in-production-must-be-at-least-256-bits
-  expiration: 86400000  # 24 hours
+  secret: dGhpc2lzYXZlcnlzZWN1cmVzZWNyZXRrZXlmb3JzYW5yYXRzdGFiZXBtand0
+  expiration: 86400000       # 24 hours
   refresh-expiration: 604800000  # 7 days
+  issuer: tabepm-service
 
 # Middleware Configuration
 middleware:
