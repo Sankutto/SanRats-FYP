@@ -2,80 +2,54 @@ package com.sanrats.tabepm.repository;
 
 import com.sanrats.tabepm.entity.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
-/**
- * Repository for User entity operations.
- */
 @Repository
-public interface UserRepository extends JpaRepository<User, Integer> {
+public interface UserRepository extends JpaRepository<User, UUID> {
 
-    /**
-     * Find user by username.
-     */
     Optional<User> findByUsername(String username);
 
-    /**
-     * Find user by email.
-     */
     Optional<User> findByEmail(String email);
 
-    /**
-     * Find active user by username (for authentication).
-     */
-    @Query("SELECT u FROM User u WHERE u.username = :username AND u.isActive = true")
-    Optional<User> findActiveByUsername(String username);
+    @Query("SELECT u FROM User u WHERE LOWER(u.username) = LOWER(:username) OR LOWER(u.email) = LOWER(:email)")
+    Optional<User> findByUsernameOrEmail(@Param("username") String username, @Param("email") String email);
 
-    /**
-     * Find all users for a tenant.
-     */
-    @Query("SELECT u FROM User u WHERE u.tenant.tenantId = :tenantId")
-    List<User> findByTenantId(String tenantId);
-
-    /**
-     * Find all active users for a tenant.
-     */
-    @Query("SELECT u FROM User u WHERE u.tenant.tenantId = :tenantId AND u.isActive = true")
-    List<User> findActiveByTenantId(String tenantId);
-
-    /**
-     * Find users by role.
-     */
-    List<User> findByRole(String role);
-
-    /**
-     * Find all active users.
-     */
-    List<User> findByIsActiveTrue();
-
-    /**
-     * Check if username exists.
-     */
     boolean existsByUsername(String username);
 
-    /**
-     * Check if email exists.
-     */
     boolean existsByEmail(String email);
 
-    /**
-     * Count users by role.
-     */
+    List<User> findByTenantId(String tenantId);
+
+    @Query("SELECT u FROM User u WHERE u.tenantId = :tenantId AND u.status = 'ACTIVE'")
+    List<User> findActiveByTenantId(@Param("tenantId") String tenantId);
+
+    List<User> findByRole(String role);
+
+    List<User> findByTenantIdAndRole(String tenantId, String role);
+
+    @Modifying
+    @Query("UPDATE User u SET u.failedLoginAttempts = 0, u.accountLocked = false, u.lockExpiresAt = null WHERE u.id = :userId")
+    int resetFailedAttempts(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("UPDATE User u SET u.lastLogin = :loginTime WHERE u.id = :userId")
+    int updateLastLogin(@Param("userId") UUID userId, @Param("loginTime") LocalDateTime loginTime);
+
+    long countByTenantId(String tenantId);
+
     long countByRole(String role);
 
     /**
      * Count active users.
      */
-    @Query("SELECT COUNT(u) FROM User u WHERE u.isActive = true")
+    @Query("SELECT COUNT(u) FROM User u WHERE u.status = 'ACTIVE'")
     long countActive();
-
-    /**
-     * Find all super admins.
-     */
-    @Query("SELECT u FROM User u WHERE u.role = 'SUPER_ADMIN' AND u.isActive = true")
-    List<User> findActiveSuperAdmins();
 }

@@ -1,13 +1,14 @@
 package com.sanrats.tabepm.entity;
 
+import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.Type;
 
 import java.time.LocalDateTime;
+import java.util.Map;
+import java.util.UUID;
 
-/**
- * User entity representing an authenticated user in the TABEPM system.
- */
 @Entity
 @Table(name = "users", schema = "tabepm")
 @Getter
@@ -18,34 +19,45 @@ import java.time.LocalDateTime;
 public class User {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "tenant_id", length = 50)
+    private String tenantId;
 
     @Column(name = "username", nullable = false, unique = true, length = 100)
     private String username;
 
-    @Column(name = "email", nullable = false, unique = true)
+    @Column(name = "email", length = 255)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "full_name", length = 200)
+    private String fullName;
+
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "tenant_id")
-    private Tenant tenant;
-
-    @Column(name = "tenant_id", insertable = false, updatable = false)
-    private String tenantId;
-
-    @Column(name = "role", nullable = false, length = 50)
+    @Column(name = "role", length = 50)
     private String role;
 
-    @Column(name = "is_active")
-    @Builder.Default
-    private Boolean isActive = true;
+    @Column(name = "status", length = 20)
+    private String status;
 
-    @Column(name = "last_login_at")
-    private LocalDateTime lastLoginAt;
+    @Column(name = "last_login")
+    private LocalDateTime lastLogin;
+
+    @Column(name = "failed_login_attempts")
+    private Integer failedLoginAttempts;
+
+    @Column(name = "account_locked")
+    private Boolean accountLocked;
+
+    @Column(name = "lock_expires_at")
+    private LocalDateTime lockExpiresAt;
+
+    @Type(JsonType.class)
+    @Column(name = "preferences", columnDefinition = "jsonb")
+    private Map<String, Object> preferences;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -57,6 +69,14 @@ public class User {
     protected void onCreate() {
         createdAt = LocalDateTime.now();
         updatedAt = LocalDateTime.now();
+        if (status == null)
+            status = "ACTIVE";
+        if (role == null)
+            role = "USER";
+        if (failedLoginAttempts == null)
+            failedLoginAttempts = 0;
+        if (accountLocked == null)
+            accountLocked = false;
     }
 
     @PreUpdate
@@ -64,36 +84,19 @@ public class User {
         updatedAt = LocalDateTime.now();
     }
 
-    /**
-     * Check if user is a super admin (platform-wide access).
-     */
+    public boolean isActive() {
+        return "ACTIVE".equals(status);
+    }
+
+    public boolean hasRole(String requiredRole) {
+        return role != null && role.equals(requiredRole);
+    }
+
     public boolean isSuperAdmin() {
-        return Role.SUPER_ADMIN.name().equals(role);
+        return hasRole("SUPER_ADMIN");
     }
 
-    /**
-     * Check if user is a tenant admin.
-     */
     public boolean isTenantAdmin() {
-        return Role.TENANT_ADMIN.name().equals(role);
-    }
-
-    /**
-     * Check if user can access the specified tenant.
-     */
-    public boolean canAccessTenant(String targetTenantId) {
-        if (isSuperAdmin()) {
-            return true;
-        }
-        return tenantId != null && tenantId.equals(targetTenantId);
-    }
-
-    /**
-     * Valid role values.
-     */
-    public enum Role {
-        SUPER_ADMIN,   // Platform administrator - all access
-        TENANT_ADMIN,  // Tenant administrator - own tenant only
-        USER           // Regular user - read-only
+        return hasRole("TENANT_ADMIN") || isSuperAdmin();
     }
 }
