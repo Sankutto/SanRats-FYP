@@ -1,6 +1,9 @@
 // API Configuration
 // Toggle this flag to switch between mock and real API
-export const USE_MOCK_API = true;
+// API Configuration
+// Toggle this flag to switch between mock and real API
+// Priority: localStorage > constants
+export const USE_MOCK_API = localStorage.getItem('USE_MOCK_API') === 'false' ? false : true;
 
 export const API_CONFIG = {
   baseURL: 'http://localhost:8080/api/v1',

@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Users, Calendar, Clock, DollarSign } from 'lucide-react';
+import { LayoutDashboard, Users, Calendar, Clock, DollarSign, Activity } from 'lucide-react';
 import { cn } from '@sanrats/utils';
 import { createHoverPrefetchHandler } from '../../utils/remotePreloader';
 
@@ -35,6 +35,13 @@ const navItems: NavItem[] = [
     to: '/payroll',
     icon: <DollarSign className="w-5 h-5" />,
     label: 'Payroll',
+  },
+  {
+    to: '/diagnostics',
+    // Using simple circle icon if Activity not imported, but instructed to use Activity in plan 
+    // Wait, Sidebar doesn't import Activity. I need to add it to imports first.
+    icon: <Activity className="w-5 h-5 text-red-400" />,
+    label: 'Diagnostics',
   },
 ];
 
