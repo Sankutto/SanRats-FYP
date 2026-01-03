@@ -9,6 +9,8 @@ import (
 	"sanrats-middleware/pkg/opa"
 
 	"github.com/gin-gonic/gin"
+	swaggerFiles "github.com/swaggo/files"
+	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -30,6 +32,13 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     router.GET("/health", func(c *gin.Context) {
         c.JSON(200, gin.H{"status": "healthy"})
     })
+
+    // Swagger documentation endpoint with custom OpenAPI spec
+    url := ginSwagger.URL("/api-spec.yaml") // Use our comprehensive OpenAPI spec
+    router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, url))
+    
+    // Serve the comprehensive OpenAPI spec directly
+    router.StaticFile("/api-spec.yaml", "./api/openapi/swagger.yaml")
 
     // Initialize OPA engine for policy enforcement
     log := logger.GetLogger()

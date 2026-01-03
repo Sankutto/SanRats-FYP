@@ -1,0 +1,30 @@
+basePath: /
+host: localhost:8080
+info:
+  contact:
+    email: support@sanrats.com
+    name: SanRats API Support
+  description: API Gateway and Policy Management for SanRats Multi-Tenant HR Platform
+  license:
+    name: Apache 2.0
+    url: http://www.apache.org/licenses/LICENSE-2.0.html
+  termsOfService: http://swagger.io/terms/
+  title: SanRats Middleware API
+  version: "1.0"
+paths: {}
+securityDefinitions:
+  BearerAuth:
+    description: Type "Bearer" followed by a space and JWT token.
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
+tags:
+- description: Tenant management operations
+  name: Tenants
+- description: Policy template and version management
+  name: Policies
+- description: Policy to endpoint binding management
+  name: Policy Bindings
+- description: Health check endpoints
+  name: Health

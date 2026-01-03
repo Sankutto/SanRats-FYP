@@ -23,6 +23,8 @@ WORKDIR /root/
 # Copy binary from builder
 COPY --from=builder /app/middleware .
 COPY --from=builder /app/configs ./configs
+COPY --from=builder /app/docs ./docs
+COPY --from=builder /app/api ./api
 
 EXPOSE 8080
 

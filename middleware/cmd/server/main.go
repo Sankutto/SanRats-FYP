@@ -17,7 +17,37 @@ import (
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/database"
 	"sanrats-middleware/pkg/logger"
+
+	_ "sanrats-middleware/docs" // Import generated swagger docs
 )
+
+// @title           SanRats Middleware API
+// @version         1.0
+// @description     API Gateway and Policy Management for SanRats Multi-Tenant HR Platform
+// @termsOfService  http://swagger.io/terms/
+
+// @contact.name   SanRats API Support
+// @contact.email  support@sanrats.com
+
+// @license.name  Apache 2.0
+// @license.url   http://www.apache.org/licenses/LICENSE-2.0.html
+
+// @host      localhost:8080
+// @BasePath  /
+
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description Type "Bearer" followed by a space and JWT token.
+
+// @tag.name Tenants
+// @tag.description Tenant management operations
+// @tag.name Policies
+// @tag.description Policy template and version management
+// @tag.name Policy Bindings
+// @tag.description Policy to endpoint binding management
+// @tag.name Health
+// @tag.description Health check endpoints
 
 func main() {
     // Initialize logger

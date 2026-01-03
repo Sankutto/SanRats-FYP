@@ -157,4 +157,15 @@ dev: docker-up
 install-tools:
 	@echo "Installing development tools..."
 	go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+	go install github.com/swaggo/swag/cmd/swag@latest
 	@echo "Tools installed!"
+
+# Swagger documentation
+swagger:
+	@echo "Generating Swagger documentation..."
+	swag init -g cmd/server/main.go -o docs
+	@echo "Swagger docs generated in docs/ directory"
+
+swagger-serve:
+	@echo "Swagger UI available at: http://localhost:8080/swagger/index.html"
+	@echo "Run 'make run' to start the server and access Swagger UI"
