@@ -5,6 +5,7 @@ import { ManifestProvider } from './contexts/ManifestContext';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { MainLayout } from './components/Layout';
 import { SkeletonDashboard } from './components/Skeleton';
+import { UpgradeModal } from './components/UpgradeModal';
 
 // Performance: Code Splitting - Lazy load pages to reduce initial bundle by ~70%
 // Pages are loaded on-demand, significantly reducing Time to Interactive (TTI)
@@ -13,6 +14,7 @@ const Employees = lazy(() => import('./pages/Employees'));
 const Leave = lazy(() => import('./pages/Leave'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Payroll = lazy(() => import('./pages/Payroll'));
+const MiddlewareDiagnostics = lazy(() => import('./pages/MiddlewareDiagnostics'));
 
 // Protected Route Component
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -162,6 +164,8 @@ const App: React.FC = () => {
       <AuthProvider>
         <TenantProvider>
           <ManifestWrapper>
+            {/* Global UpgradeModal - listens for CUSTOMIZATION_NOT_AUTHORIZED events */}
+            <UpgradeModal />
             <Routes>
               <Route path="/login" element={<LoginPage />} />
               <Route
@@ -178,6 +182,7 @@ const App: React.FC = () => {
                 <Route path="leave" element={<Suspense fallback={<SkeletonDashboard />}><Leave /></Suspense>} />
                 <Route path="attendance" element={<Suspense fallback={<SkeletonDashboard />}><Attendance /></Suspense>} />
                 <Route path="payroll" element={<Suspense fallback={<SkeletonDashboard />}><Payroll /></Suspense>} />
+                <Route path="diagnostics" element={<Suspense fallback={<SkeletonDashboard />}><MiddlewareDiagnostics /></Suspense>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

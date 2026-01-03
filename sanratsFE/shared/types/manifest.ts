@@ -37,6 +37,8 @@ export interface RemoteModule {
   url: string;                   // Runtime URL (e.g., "http://localhost:3001/remoteEntry.js")
   exposedModules: string[];      // Available components (e.g., ["./OnboardingWorkflow"])
   version?: string;              // For cache busting
+  customizationId?: string;      // Per-remote authorization identifier for middleware
+  apiVersion?: string;           // API version for versioned routing (defaults to '1.0.0')
 }
 
 /**
@@ -70,6 +72,8 @@ export interface WidgetConfig {
   props?: Record<string, any>;   // Props to pass to component
   order?: number;                // Rendering order within slot (lower = first)
   condition?: WidgetCondition;   // Optional conditional rendering
+  customizationId?: string;      // Per-widget authorization identifier for middleware
+  apiVersion?: string;           // API version for widget-specific calls (defaults to '1.0.0')
 }
 
 /**

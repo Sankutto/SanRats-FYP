@@ -26,9 +26,10 @@ import {
   generateMockAuthResponse,
   delay,
 } from './mockData';
+import { performanceMonitor } from '../utils/performanceMonitoring';
 
 // Create axios instance
-const apiClient: AxiosInstance = axios.create({
+export const apiClient: AxiosInstance = axios.create({
   baseURL: GATEWAY_CONFIG.enabled ? GATEWAY_CONFIG.url : API_CONFIG.baseURL,
   timeout: API_CONFIG.timeout,
   headers: API_CONFIG.headers,
@@ -37,6 +38,9 @@ const apiClient: AxiosInstance = axios.create({
 // Request interceptor
 apiClient.interceptors.request.use(
   (config) => {
+    // Track request start time for performance monitoring
+    (config as any).metadata = { startTime: performance.now() };
+
     // Add authentication token
     const tokens = storage.get<any>('tokens');
     if (tokens?.accessToken) {
@@ -49,6 +53,15 @@ apiClient.interceptors.request.use(
       config.headers['X-Tenant-ID'] = tenantId;
     }
 
+    // Add customization ID (if provided in request or stored globally)
+    const customizationId = config.headers['X-Customization-ID'] || storage.get<string>('currentCustomizationId');
+    if (customizationId) {
+      config.headers['X-Customization-ID'] = customizationId;
+    }
+
+    // Add API version (default to '1.0.0' per middleware contract)
+    config.headers['X-API-Version'] = config.headers['X-API-Version'] || '1.0.0';
+
     return config;
   },
   (error) => Promise.reject(error)
@@ -56,7 +69,25 @@ apiClient.interceptors.request.use(
 
 // Response interceptor
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // Track successful API call for performance metrics
+    const config = response.config as any;
+    if (config.metadata?.startTime) {
+      const duration = performance.now() - config.metadata.startTime;
+      performanceMonitor.trackApiCall(
+        config.url || '',
+        config.method?.toUpperCase() || 'GET',
+        duration,
+        response.status,
+        {
+          tenantId: config.headers?.['X-Tenant-ID'],
+          customizationId: config.headers?.['X-Customization-ID'],
+          apiVersion: config.headers?.['X-API-Version'],
+        }
+      );
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
 
@@ -78,6 +109,26 @@ apiClient.interceptors.response.use(
         storage.remove('tokens');
         window.location.href = '/login';
         return Promise.reject(refreshError);
+      }
+    }
+
+    // Handle 403 - Forbidden (including CUSTOMIZATION_NOT_AUTHORIZED)
+    if (error.response?.status === 403) {
+      const errorCode = error.response?.data?.code;
+      const errorMessage = error.response?.data?.message || 'Access denied';
+
+      if (errorCode === 'CUSTOMIZATION_NOT_AUTHORIZED') {
+        // Dispatch event to trigger upgrade modal
+        window.dispatchEvent(new CustomEvent('customization-not-authorized', {
+          detail: {
+            customizationId: originalRequest.headers?.['X-Customization-ID'],
+            tenantId: originalRequest.headers?.['X-Tenant-ID'],
+            message: errorMessage,
+          }
+        }));
+        console.warn('[API] Customization not authorized:', errorMessage);
+      } else {
+        console.error('[API] 403 Forbidden:', errorMessage);
       }
     }
 

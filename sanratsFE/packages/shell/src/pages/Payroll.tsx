@@ -126,7 +126,7 @@ const Payroll: React.FC = () => {
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Employee</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Period</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Basic Salary</th>
-                  {currentTenant.id === 'tenant-a' && (
+                  {hasWidgetsInSlot('payroll', 'payroll-calculator') && (
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Commission</th>
                   )}
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Gross Pay</th>
@@ -144,7 +144,7 @@ const Payroll: React.FC = () => {
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                       {formatCurrency(record.basicSalary)}
                     </td>
-                    {currentTenant.id === 'tenant-a' && (
+                    {hasWidgetsInSlot('payroll', 'payroll-calculator') && (
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-success-600 font-medium">
                         {record.commission ? formatCurrency(record.commission) : '-'}
                       </td>
@@ -167,11 +167,11 @@ const Payroll: React.FC = () => {
       </Card>
 
       {/* Feature Demonstration Note */}
-      {currentTenant.id !== 'tenant-a' && (
+      {!hasWidgetsInSlot('payroll', 'payroll-calculator') && (
         <Card className="mt-6 bg-gray-50">
           <p className="text-sm text-gray-600">
-            <span className="font-semibold">Note:</span> The Commission Calculator feature is only available
-            for Tech Company (Tenant A). Switch to Tenant A in the header to see this feature.
+            <span className="font-semibold">Note:</span> The Commission Calculator feature is not configured
+            for {currentTenant.name}. This is controlled by the tenant manifest.
           </p>
         </Card>
       )}

@@ -34,10 +34,24 @@ interface ManifestLoadMetric {
   timestamp: number;
 }
 
+interface ApiCallMetric {
+  endpoint: string;
+  method: string;
+  duration: number;
+  status: number;
+  headers: {
+    tenantId?: string;
+    customizationId?: string;
+    apiVersion?: string;
+  };
+  timestamp: number;
+}
+
 class PerformanceMonitor {
   private metrics: PerformanceMetric[] = [];
   private remoteMetrics: RemoteLoadMetric[] = [];
   private manifestMetrics: ManifestLoadMetric[] = [];
+  private apiMetrics: ApiCallMetric[] = [];
   private enabled: boolean = true;
 
   /**
@@ -168,12 +182,41 @@ class PerformanceMonitor {
   }
 
   /**
+   * Track API call with middleware headers
+   */
+  trackApiCall(
+    endpoint: string,
+    method: string,
+    duration: number,
+    status: number,
+    headers: { tenantId?: string; customizationId?: string; apiVersion?: string }
+  ): void {
+    if (!this.enabled) return;
+
+    const metric: ApiCallMetric = {
+      endpoint,
+      method,
+      duration,
+      status,
+      headers,
+      timestamp: Date.now(),
+    };
+
+    this.apiMetrics.push(metric);
+
+    console.log(
+      `[Performance Monitor] API call: ${method} ${endpoint} (${duration.toFixed(2)}ms, status: ${status})`
+    );
+  }
+
+  /**
    * Get performance summary for research metrics
    */
   getSummary(): {
     webVitals: PerformanceMetric[];
     remotes: RemoteLoadMetric[];
     manifests: ManifestLoadMetric[];
+    apiCalls: ApiCallMetric[];
     averages: {
       lcp?: number;
       fid?: number;
@@ -182,6 +225,14 @@ class PerformanceMonitor {
       remoteLoad?: number;
       manifestLoad?: number;
       manifestCacheLoad?: number;
+      apiCallDuration?: number;
+    };
+    middlewareIntegration: {
+      totalApiCalls: number;
+      callsWithTenantId: number;
+      callsWithCustomizationId: number;
+      callsWithApiVersion: number;
+      headerComplianceRate: number;
     };
   } {
     const lcpMetrics = this.metrics.filter((m) => m.name === 'LCP');
@@ -191,10 +242,20 @@ class PerformanceMonitor {
 
     const cachedManifests = this.manifestMetrics.filter((m) => m.cacheHit);
 
+    // Middleware integration stats
+    const totalApiCalls = this.apiMetrics.length;
+    const callsWithTenantId = this.apiMetrics.filter((m) => m.headers.tenantId).length;
+    const callsWithCustomizationId = this.apiMetrics.filter((m) => m.headers.customizationId).length;
+    const callsWithApiVersion = this.apiMetrics.filter((m) => m.headers.apiVersion).length;
+    const headerComplianceRate = totalApiCalls > 0
+      ? ((callsWithTenantId + callsWithCustomizationId + callsWithApiVersion) / (totalApiCalls * 3)) * 100
+      : 0;
+
     return {
       webVitals: this.metrics,
       remotes: this.remoteMetrics,
       manifests: this.manifestMetrics,
+      apiCalls: this.apiMetrics,
       averages: {
         lcp: this.average(lcpMetrics.map((m) => m.value)),
         fid: this.average(fidMetrics.map((m) => m.value)),
@@ -203,6 +264,14 @@ class PerformanceMonitor {
         remoteLoad: this.average(this.remoteMetrics.map((m) => m.loadTime)),
         manifestLoad: this.average(this.manifestMetrics.map((m) => m.loadTime)),
         manifestCacheLoad: this.average(cachedManifests.map((m) => m.loadTime)),
+        apiCallDuration: this.average(this.apiMetrics.map((m) => m.duration)),
+      },
+      middlewareIntegration: {
+        totalApiCalls,
+        callsWithTenantId,
+        callsWithCustomizationId,
+        callsWithApiVersion,
+        headerComplianceRate,
       },
     };
   }
@@ -214,22 +283,27 @@ class PerformanceMonitor {
     const summary = this.getSummary();
 
     console.group('📊 Performance Report');
-    console.log('Web Vitals:');
-    console.log(`  LCP: ${summary.averages.lcp?.toFixed(2)}ms (target: < 2500ms)`);
-    console.log(`  FID: ${summary.averages.fid?.toFixed(2)}ms (target: < 100ms)`);
-    console.log(`  CLS: ${summary.averages.cls?.toFixed(3)} (target: < 0.1)`);
-    console.log(`  TTFB: ${summary.averages.ttfb?.toFixed(2)}ms (target: < 600ms)`);
-    console.log('\nCustom Metrics:');
-    console.log(
-      `  Avg Remote Load: ${summary.averages.remoteLoad?.toFixed(2)}ms`
-    );
-    console.log(
-      `  Avg Manifest Load: ${summary.averages.manifestLoad?.toFixed(2)}ms`
-    );
-    console.log(
-      `  Avg Manifest Cache Load: ${summary.averages.manifestCacheLoad?.toFixed(2)}ms`
-    );
-    console.log(`\nTotal Metrics: ${this.metrics.length} web vitals, ${this.remoteMetrics.length} remotes, ${this.manifestMetrics.length} manifests`);
+
+    console.log('\n🌐 Web Vitals:');
+    console.log(`  LCP: ${summary.averages.lcp?.toFixed(2) || 'N/A'}ms (target: < 2500ms)`);
+    console.log(`  FID: ${summary.averages.fid?.toFixed(2) || 'N/A'}ms (target: < 100ms)`);
+    console.log(`  CLS: ${summary.averages.cls?.toFixed(3) || 'N/A'} (target: < 0.1)`);
+    console.log(`  TTFB: ${summary.averages.ttfb?.toFixed(2) || 'N/A'}ms (target: < 600ms)`);
+
+    console.log('\n⚡ Custom Metrics:');
+    console.log(`  Avg Remote Load: ${summary.averages.remoteLoad?.toFixed(2) || 'N/A'}ms`);
+    console.log(`  Avg Manifest Load: ${summary.averages.manifestLoad?.toFixed(2) || 'N/A'}ms`);
+    console.log(`  Avg Manifest Cache Load: ${summary.averages.manifestCacheLoad?.toFixed(2) || 'N/A'}ms`);
+    console.log(`  Avg API Call Duration: ${summary.averages.apiCallDuration?.toFixed(2) || 'N/A'}ms`);
+
+    console.log('\n🔗 Middleware Integration:');
+    console.log(`  Total API Calls: ${summary.middlewareIntegration.totalApiCalls}`);
+    console.log(`  Calls with X-Tenant-ID: ${summary.middlewareIntegration.callsWithTenantId}`);
+    console.log(`  Calls with X-Customization-ID: ${summary.middlewareIntegration.callsWithCustomizationId}`);
+    console.log(`  Calls with X-API-Version: ${summary.middlewareIntegration.callsWithApiVersion}`);
+    console.log(`  Header Compliance Rate: ${summary.middlewareIntegration.headerComplianceRate.toFixed(1)}%`);
+
+    console.log(`\n📈 Totals: ${this.metrics.length} web vitals, ${this.remoteMetrics.length} remotes, ${this.manifestMetrics.length} manifests, ${this.apiMetrics.length} API calls`);
     console.groupEnd();
   }
 
@@ -247,6 +321,7 @@ class PerformanceMonitor {
     this.metrics = [];
     this.remoteMetrics = [];
     this.manifestMetrics = [];
+    this.apiMetrics = [];
   }
 
   /**
