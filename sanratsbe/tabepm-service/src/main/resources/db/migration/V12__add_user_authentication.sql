@@ -63,7 +63,7 @@ WHERE password_hash IS NULL;
 
 CREATE TABLE IF NOT EXISTS tabepm.refresh_tokens (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES tabepm.users(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES tabepm.users(id) ON DELETE CASCADE,
     token_hash VARCHAR(255) NOT NULL,
     expires_at TIMESTAMP NOT NULL,
     created_at TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'UTC'),

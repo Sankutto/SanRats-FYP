@@ -1,0 +1,48 @@
+# SanRats Development Mode - Infrastructure Only
+# Use this when running services from your IDE
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: sanrats-postgres-dev
+    environment:
+      POSTGRES_DB: sanratsdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: root
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+      - ./sanratsbe/docker/init-scripts:/docker-entrypoint-initdb.d
+    networks:
+      - sanrats-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: sanrats-redis-dev
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    networks:
+      - sanrats-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  sanrats-network:
+    driver: bridge
+
+volumes:
+  postgres_dev_data:
+  redis_dev_data:
