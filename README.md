@@ -154,7 +154,7 @@ docker-compose up -d postgres redis tabepm-service employee-service middleware a
 
 | Service | Port | URL | Purpose |
 |---------|------|-----|---------|
-| Admin UI | 3001 | http://localhost:3001 | Admin interface |
+| Admin UI | 3001 | http://localhost:5927 | Admin interface |
 | Middleware | 8080 | http://localhost:8080 | API Gateway |
 | TABEPM | 8085 | http://localhost:8085 | Platform config |
 | Employee | 8081 | http://localhost:8081 | Employee mgmt |
