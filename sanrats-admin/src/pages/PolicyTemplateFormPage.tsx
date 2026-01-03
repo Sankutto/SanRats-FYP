@@ -46,7 +46,30 @@ export default function PolicyTemplateFormPage() {
 
   useEffect(() => {
     if (existingTemplate) {
-      form.setFieldsValue(existingTemplate);
+      // Convert JSON objects to strings for form fields
+      const formatJsonField = (field: any) => {
+        if (!field) return "";
+        if (typeof field === "string") return field;
+        try {
+          return JSON.stringify(field, null, 2);
+        } catch (e) {
+          return String(field);
+        }
+      };
+
+      form.setFieldsValue({
+        name: existingTemplate.name,
+        version: existingTemplate.version,
+        category: existingTemplate.category,
+        policy_scope: existingTemplate.policy_scope || "TENANT",
+        description: existingTemplate.description,
+        template_content: existingTemplate.template_content,
+        parameter_schema: formatJsonField(existingTemplate.parameter_schema),
+        example_parameters: formatJsonField(
+          existingTemplate.example_parameters
+        ),
+        tags: existingTemplate.tags || [],
+      });
     }
   }, [existingTemplate, form]);
 

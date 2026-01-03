@@ -12,6 +12,9 @@ import {
   AppstoreOutlined,
   EyeOutlined,
   ApiOutlined,
+  CheckCircleOutlined,
+  ThunderboltOutlined,
+  LineChartOutlined,
 } from "@ant-design/icons";
 import TenantConfigPage from "./pages/TenantConfigPage";
 import TenantConfigCreatePage from "./pages/TenantConfigCreatePage";
@@ -22,6 +25,9 @@ import PolicyTemplateFormPage from "./pages/PolicyTemplateFormPage";
 import TenantPolicyBindingsPage from "./pages/TenantPolicyBindingsPage";
 import TenantObservabilityPage from "./pages/TenantObservabilityPage";
 import TenantDetailPage from "./pages/TenantDetailPage";
+import GeneratedPoliciesPage from "./pages/GeneratedPoliciesPage";
+import PolicyApprovalPage from "./pages/PolicyApprovalPage";
+import PolicyDivergenceDashboard from "./pages/PolicyDivergenceDashboard";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
@@ -110,10 +116,65 @@ function App() {
                   type: "divider",
                 },
                 {
-                  key: "tenants",
+                  key: "policy-management",
+                  icon: <FileTextOutlined />,
+                  label: "Policy Management",
+                  children: [
+                    {
+                      key: "generated-policies",
+                      icon: <ThunderboltOutlined />,
+                      label: "Generated Policies",
+                      onClick: () =>
+                        (window.location.href = "/policies/generated"),
+                    },
+                    {
+                      key: "policy-approval",
+                      icon: <CheckCircleOutlined />,
+                      label: "Approval Workflow",
+                      onClick: () =>
+                        (window.location.href = "/policies/approval"),
+                    },
+                    {
+                      key: "policy-templates",
+                      icon: <FileTextOutlined />,
+                      label: "Policy Templates",
+                      onClick: () =>
+                        (window.location.href = "/policy-templates"),
+                    },
+                    {
+                      key: "policy-divergence",
+                      icon: <LineChartOutlined />,
+                      label: "Shadow Monitoring",
+                      onClick: () =>
+                        (window.location.href = "/policies/divergence"),
+                    },
+                  ],
+                },
+                {
+                  type: "divider",
+                },
+                {
+                  key: "tenant-management",
                   icon: <AppstoreOutlined />,
-                  label: "Tenants",
-                  onClick: () => (window.location.href = "/tenants"),
+                  label: "Tenant Management",
+                  children: [
+                    {
+                      key: "tenants",
+                      icon: <AppstoreOutlined />,
+                      label: "Tenants",
+                      onClick: () => (window.location.href = "/tenants"),
+                    },
+                    {
+                      key: "policy-bindings",
+                      icon: <ApiOutlined />,
+                      label: "Policy Bindings",
+                      onClick: () =>
+                        (window.location.href = "/tenant-bindings"),
+                    },
+                  ],
+                },
+                {
+                  type: "divider",
                 },
                 {
                   key: "monitoring",
@@ -121,21 +182,6 @@ function App() {
                   label: "Monitoring",
                   onClick: () =>
                     (window.location.href = "/observability/tenants"),
-                },
-                {
-                  type: "divider",
-                },
-                {
-                  key: "policy-templates",
-                  icon: <FileTextOutlined />,
-                  label: "Policy Templates",
-                  onClick: () => (window.location.href = "/policy-templates"),
-                },
-                {
-                  key: "policy-bindings",
-                  icon: <ApiOutlined />,
-                  label: "Policy Bindings",
-                  onClick: () => (window.location.href = "/tenant-bindings"),
                 },
               ]}
             />
@@ -170,6 +216,18 @@ function App() {
                 />
 
                 {/* Policy Management */}
+                <Route
+                  path="/policies/generated"
+                  element={<GeneratedPoliciesPage />}
+                />
+                <Route
+                  path="/policies/approval"
+                  element={<PolicyApprovalPage />}
+                />
+                <Route
+                  path="/policies/divergence"
+                  element={<PolicyDivergenceDashboard />}
+                />
                 <Route
                   path="/policy-templates"
                   element={<PolicyTemplateListPage />}

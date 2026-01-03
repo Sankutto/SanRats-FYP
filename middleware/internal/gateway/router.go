@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"sanrats-middleware/internal/config"
+	"sanrats-middleware/internal/models"
 	"sanrats-middleware/internal/policy"
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/logger"
@@ -97,11 +98,7 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.GET("/health", func(c *gin.Context) {
         c.JSON(200, gin.H{"status": "admin_healthy"})
     })
-    
-    // Temporary: Simple policy list endpoint without auth for testing
-    admin.GET("/policies", func(c *gin.Context) {
-        c.JSON(200, []interface{}{})
-    })
+
     
     // Tenant configuration endpoints
     tenantHandler := NewTenantConfigHandler(db, logger.GetLogger())
@@ -151,6 +148,7 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.GET("/policy-templates/usage", templateHandler.GetTemplateUsage)
     
     // Tenant policy bindings
+    admin.GET("/policy-bindings", templateHandler.ListAllBindings) // List all bindings across all tenants
     admin.GET("/tenants/:tenant_id/policy-bindings", templateHandler.ListTenantBindings)
     admin.POST("/tenants/:tenant_id/policy-bindings", templateHandler.CreateTenantBinding)
     admin.PUT("/policy-bindings/:id", templateHandler.UpdateTenantBinding)
@@ -191,51 +189,35 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     admin.GET("/endpoint-policies/coverage", endpointPolicyHandler.GetEndpointCoverage)
     admin.GET("/endpoint-policies/resolve", endpointPolicyHandler.GetEndpointPoliciesForRequest)
     
-    // TODO: Re-enable auth and full handlers after fixing OPA initialization
-    /*
-    admin.Use(AdminAuthMiddleware(cfg.Auth.JWTSecret, log))
-    admin.Use(AuditLogMiddleware(db, log))
-    {
-        approvalHandler := NewPolicyApprovalHandler(db, log)
+    // Policy approval endpoints
+    approvalHandler := NewPolicyApprovalHandler(db, log)
+    
+    // Simple policy listing endpoint (for approval page)
+    admin.GET("/policies", func(c *gin.Context) {
+        var policies []models.PolicyVersion
+        query := db.Order("created_at DESC")
         
-        // Initialize OPA engine and policy service
-        opaEngine, err := opa.NewPolicyEngine(opa.PolicyConfig{
-            BundlePath:    "./policies",
-            BundleName:    "sanrats",
-            DecisionPath:  "authz/allow",
-            ConsoleLogger: false,
-        })
-        if err != nil {
-            log.Warn("Failed to initialize OPA engine - policy features limited", zap.Error(err))
-            return router
+        if name := c.Query("name"); name != "" {
+            query = query.Where("name = ?", name)
+        }
+        if c.Query("active_only") == "true" {
+            query = query.Where("is_active = ?", true)
         }
         
-        policyService := policy.NewPolicyVersionService(db, log, "./policies", opaEngine)
-        shadowEvaluator := policy.NewShadowEvaluator(policyService, opaEngine, log)
+        if err := query.Find(&policies).Error; err != nil {
+            log.Error("Failed to list policies", zap.Error(err))
+            c.JSON(500, gin.H{"error": "Failed to list policies"})
+            return
+        }
         
-        policyHandler := NewPolicyHandler(policyService, shadowEvaluator, log)
-
-        // Policy CRUD (policy_manager or admin role)
-        admin.POST("/policies", policyHandler.CreatePolicy)
-        admin.GET("/policies", policyHandler.ListPolicies)
-        admin.POST("/policies/:id/activate", RequireAdminRole(log), policyHandler.ActivatePolicy)
-        admin.POST("/policies/:id/deactivate", RequireAdminRole(log), policyHandler.DeactivatePolicy)
-        
-        // Policy approval workflow (admin-only)
-        admin.POST("/policies/:id/submit", approvalHandler.SubmitPolicyForApproval)
-        admin.POST("/policies/:id/approve", RequireAdminRole(log), approvalHandler.ApprovePolicy)
-        admin.POST("/policies/:id/reject", RequireAdminRole(log), approvalHandler.RejectPolicy)
-        admin.PATCH("/policies/:id/rollout", RequireAdminRole(log), approvalHandler.UpdateRolloutPercentage)
-        
-        // Shadow mode & testing
-        admin.POST("/policies/:id/shadow", policyHandler.EnableShadowMode)
-        admin.GET("/policies/:id/divergence", policyHandler.GetDivergenceStats)
-        admin.GET("/policies/compare/:version1/:version2", policyHandler.ComparePolicyVersions)
-        
-        // Hot reload
-        admin.POST("/policies/reload", RequireAdminRole(log), policyHandler.HotReloadPolicies)
-    }
-    */
+        c.JSON(200, gin.H{"policies": policies})
+    })
+    
+    // Policy approval workflow
+    admin.POST("/policies/:id/submit", approvalHandler.SubmitPolicyForApproval)
+    admin.PUT("/policies/:id/approve", approvalHandler.ApprovePolicy)
+    admin.PUT("/policies/:id/reject", approvalHandler.RejectPolicy)
+    admin.PATCH("/policies/:id/rollout", approvalHandler.UpdateRolloutPercentage)
 
     log.Info("Router setup complete")
     return router

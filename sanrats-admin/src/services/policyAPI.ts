@@ -84,10 +84,13 @@ export const policyAPI = {
     name?: string;
     active_only?: boolean;
   }): Promise<Policy[]> => {
-    const response = await apiClient.get<Policy[]>("/admin/policies", {
-      params: params || {},
-    });
-    return response.data;
+    const response = await apiClient.get<{ policies: Policy[] }>(
+      "/admin/policies",
+      {
+        params: params || {},
+      }
+    );
+    return response.data.policies || [];
   },
 
   // Get single policy

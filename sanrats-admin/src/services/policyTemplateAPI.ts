@@ -15,6 +15,7 @@ export interface PolicyTemplate {
     | "ACCESS_CONTROL"
     | "FEATURE_MANAGEMENT"
     | "BREAKING_CHANGES";
+  policy_scope?: string;
   description: string;
   template_content: string;
   parameter_schema: Record<string, any>;
