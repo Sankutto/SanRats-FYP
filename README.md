@@ -12,7 +12,7 @@ A comprehensive SaaS-based Human Resource Management System with dynamic extensi
 │  ┌──────────────┐         ┌──────────────┐                │
 │  │  Admin UI    │         │  Frontend    │                │
 │  │  (React)     │         │  (React)     │                │
-│  │  Port: 3001  │         │  Port: 3000  │                │
+│  │  Port: 5927  │         │  Port: 3000  │                │
 │  └──────┬───────┘         └──────┬───────┘                │
 │         │                        │                         │
 │         └────────────┬───────────┘                         │
