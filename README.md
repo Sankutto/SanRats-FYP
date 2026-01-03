@@ -121,7 +121,7 @@ This starts everything:
 
 **Wait 60 seconds** for all services to start, then access:
 
-- **Admin UI**: http://localhost:3001
+- **Admin UI**: http://localhost:5927
 - **API Gateway**: http://localhost:8080
 - **Swagger UI**: http://localhost:8085/swagger-ui.html
 
@@ -154,7 +154,7 @@ docker-compose up -d postgres redis tabepm-service employee-service middleware a
 
 | Service | Port | URL | Purpose |
 |---------|------|-----|---------|
-| Admin UI | 3001 | http://localhost:5927 | Admin interface |
+| Admin UI | 5927 | http://localhost:5927 | Admin interface |
 | Middleware | 8080 | http://localhost:8080 | API Gateway |
 | TABEPM | 8085 | http://localhost:8085 | Platform config |
 | Employee | 8081 | http://localhost:8081 | Employee mgmt |
@@ -304,14 +304,6 @@ docker-compose ps postgres
 docker exec -it sanrats-postgres psql -U postgres -d sanratsdb
 ```
 
-### Out of memory?
-
-Increase Docker memory:
-1. Open Docker Desktop
-2. Settings → Resources → Memory
-3. Set to 8GB or higher
-4. Apply & Restart
-
 ### Clean rebuild?
 
 ```bash
@@ -376,35 +368,10 @@ Spring Boot services expose metrics via Actuator:
 docker-compose -f docker-compose.dev.yml up -d
 ```
 
-### Production
-
-For production deployment:
-
-1. Use orchestration (Kubernetes, ECS, etc.)
-2. Set up secrets management
-3. Configure SSL/TLS
-4. Enable monitoring (Prometheus/Grafana)
-5. Set up centralized logging
-6. Use managed database services
-7. Implement auto-scaling
-8. Configure load balancing
-9. Enable automated backups
-
-## 🤝 Contributing
-
-1. Create feature branch
-2. Make changes
-3. Write tests
-4. Update documentation
-5. Submit pull request
-
 ## 📄 License
 
 Proprietary - SanRats Project
 
-## 👥 Team
-
-SLIIT 4th Year Research Project
 
 ## 📞 Support
 
@@ -416,8 +383,5 @@ For issues:
 
 ---
 
-**🎉 Quick Start**: `docker-compose up -d` and access http://localhost:3001
+**🎉 Quick Start**: `docker-compose up -d` and access http://localhost:5927
 
-**📚 Full Docs**: See component-specific README files
-
-**🐳 Docker Help**: Run `docker-start.bat` or `docker-start.sh` for interactive menu
