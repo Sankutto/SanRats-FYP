@@ -98,6 +98,46 @@ export default function TenantPolicyBindingsPage() {
     },
   });
 
+  const updateBindingMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) =>
+      tenantPolicyBindingAPI.update(id, data),
+    onSuccess: () => {
+      message.success("Binding updated successfully");
+      queryClient.invalidateQueries({ queryKey: ["tenant-policy-bindings"] });
+      setIsModalVisible(false);
+      setEditingBinding(null);
+      form.resetFields();
+    },
+    onError: () => {
+      message.error("Failed to update binding");
+    },
+  });
+
+  // Prefill form when editing
+  React.useEffect(() => {
+    if (editingBinding && isModalVisible) {
+      const formatJsonField = (field: any): string => {
+        if (field === null || field === undefined) return "";
+        if (typeof field === "string") return field;
+        try {
+          return JSON.stringify(field, null, 2);
+        } catch (e) {
+          return String(field);
+        }
+      };
+
+      form.setFieldsValue({
+        tenant_id: editingBinding.tenant_id,
+        policy_template_id: editingBinding.policy_template_id,
+        customization_id: editingBinding.customization_id || "",
+        binding_name: editingBinding.binding_name,
+        priority: editingBinding.priority,
+        parameters: formatJsonField(editingBinding.parameters),
+        auto_regenerate: editingBinding.auto_regenerate,
+      });
+    }
+  }, [editingBinding, isModalVisible, form]);
+
   const deleteBindingMutation = useMutation({
     mutationFn: (bindingId: string) => tenantPolicyBindingAPI.delete(bindingId),
     onSuccess: () => {
@@ -109,19 +149,35 @@ export default function TenantPolicyBindingsPage() {
     },
   });
 
-  const handleCreateBinding = (values: any) => {
-    const bindingData = {
-      tenant_id: values.tenant_id,
-      binding: {
-        policy_template_id: values.policy_template_id,
-        customization_id: values.customization_id || null,
+  const handleSubmit = (values: any) => {
+    if (editingBinding) {
+      // Update existing binding
+      const updateData = {
         parameters: JSON.parse(values.parameters || "{}"),
         binding_name: values.binding_name,
         priority: values.priority || 100,
         auto_regenerate: values.auto_regenerate !== false,
-      },
-    };
-    createBindingMutation.mutate(bindingData);
+        is_active: true,
+      };
+      updateBindingMutation.mutate({
+        id: editingBinding.id,
+        data: updateData,
+      });
+    } else {
+      // Create new binding
+      const bindingData = {
+        tenant_id: values.tenant_id,
+        binding: {
+          policy_template_id: values.policy_template_id,
+          customization_id: values.customization_id || null,
+          parameters: JSON.parse(values.parameters || "{}"),
+          binding_name: values.binding_name,
+          priority: values.priority || 100,
+          auto_regenerate: values.auto_regenerate !== false,
+        },
+      };
+      createBindingMutation.mutate(bindingData);
+    }
   };
 
   const columns = [
@@ -245,6 +301,28 @@ export default function TenantPolicyBindingsPage() {
               size="small"
               icon={<SettingOutlined />}
               onClick={() => {
+                // Format JSON parameters for display
+                const formatJsonField = (field: any): string => {
+                  if (field === null || field === undefined) return "";
+                  if (typeof field === "string") return field;
+                  try {
+                    return JSON.stringify(field, null, 2);
+                  } catch (e) {
+                    return String(field);
+                  }
+                };
+
+                // Set form values immediately
+                form.setFieldsValue({
+                  tenant_id: record.tenant_id,
+                  policy_template_id: record.policy_template_id,
+                  customization_id: record.customization_id || "",
+                  binding_name: record.binding_name || "",
+                  priority: record.priority,
+                  parameters: formatJsonField(record.parameters),
+                  auto_regenerate: record.auto_regenerate !== false,
+                });
+
                 setEditingBinding(record);
                 setIsModalVisible(true);
               }}
@@ -342,6 +420,7 @@ export default function TenantPolicyBindingsPage() {
         open={isModalVisible}
         onCancel={() => {
           setIsModalVisible(false);
+          setEditingBinding(null);
           form.resetFields();
         }}
         footer={null}
@@ -350,7 +429,7 @@ export default function TenantPolicyBindingsPage() {
         <Form
           form={form}
           layout="vertical"
-          onFinish={handleCreateBinding}
+          onFinish={handleSubmit}
           initialValues={{
             priority: 100,
             auto_regenerate: true,
@@ -361,7 +440,7 @@ export default function TenantPolicyBindingsPage() {
             name="tenant_id"
             rules={[{ required: true, message: "Please enter tenant ID" }]}
           >
-            <Input placeholder="e.g., acme-corp" />
+            <Input placeholder="e.g., acme-corp" disabled={!!editingBinding} />
           </Form.Item>
 
           <Form.Item
@@ -369,7 +448,10 @@ export default function TenantPolicyBindingsPage() {
             name="policy_template_id"
             rules={[{ required: true, message: "Please select a template" }]}
           >
-            <Select placeholder="Select policy template">
+            <Select
+              placeholder="Select policy template"
+              disabled={!!editingBinding}
+            >
               {templates?.map((template) => (
                 <Option key={template.id} value={template.id}>
                   <Space>
@@ -428,11 +510,22 @@ export default function TenantPolicyBindingsPage() {
               <Button
                 type="primary"
                 htmlType="submit"
-                loading={createBindingMutation.isPending}
+                loading={
+                  createBindingMutation.isPending ||
+                  updateBindingMutation.isPending
+                }
               >
-                Create Binding
+                {editingBinding ? "Update Binding" : "Create Binding"}
               </Button>
-              <Button onClick={() => setIsModalVisible(false)}>Cancel</Button>
+              <Button
+                onClick={() => {
+                  setIsModalVisible(false);
+                  setEditingBinding(null);
+                  form.resetFields();
+                }}
+              >
+                Cancel
+              </Button>
             </Space>
           </Form.Item>
         </Form>

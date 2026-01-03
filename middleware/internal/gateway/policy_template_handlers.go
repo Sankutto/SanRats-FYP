@@ -311,6 +311,22 @@ func (h *PolicyTemplateHandler) DeleteTemplate(c *gin.Context) {
 
 // ===== TENANT POLICY BINDINGS =====
 
+// ListAllBindings handles GET /admin/policy-bindings (all tenants)
+func (h *PolicyTemplateHandler) ListAllBindings(c *gin.Context) {
+	var bindings []models.TenantPolicyBinding
+	if err := h.db.Preload("PolicyTemplate").Preload("GeneratedPolicy").
+		Order("tenant_id, priority DESC, created_at").
+		Find(&bindings).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error":   "database_error",
+			"message": "Failed to list bindings",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, bindings)
+}
+
 // ListTenantBindings handles GET /admin/tenants/:tenant_id/policy-bindings
 func (h *PolicyTemplateHandler) ListTenantBindings(c *gin.Context) {
 	tenantID := c.Param("tenant_id")
