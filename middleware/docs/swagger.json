@@ -1,0 +1,46 @@
+{
+    "swagger": "2.0",
+    "info": {
+        "description": "API Gateway and Policy Management for SanRats Multi-Tenant HR Platform",
+        "title": "SanRats Middleware API",
+        "termsOfService": "http://swagger.io/terms/",
+        "contact": {
+            "name": "SanRats API Support",
+            "email": "support@sanrats.com"
+        },
+        "license": {
+            "name": "Apache 2.0",
+            "url": "http://www.apache.org/licenses/LICENSE-2.0.html"
+        },
+        "version": "1.0"
+    },
+    "host": "localhost:8080",
+    "basePath": "/",
+    "paths": {},
+    "securityDefinitions": {
+        "BearerAuth": {
+            "description": "Type \"Bearer\" followed by a space and JWT token.",
+            "type": "apiKey",
+            "name": "Authorization",
+            "in": "header"
+        }
+    },
+    "tags": [
+        {
+            "description": "Tenant management operations",
+            "name": "Tenants"
+        },
+        {
+            "description": "Policy template and version management",
+            "name": "Policies"
+        },
+        {
+            "description": "Policy to endpoint binding management",
+            "name": "Policy Bindings"
+        },
+        {
+            "description": "Health check endpoints",
+            "name": "Health"
+        }
+    ]
+}
