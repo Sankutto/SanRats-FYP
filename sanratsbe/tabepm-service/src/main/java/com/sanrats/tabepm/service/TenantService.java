@@ -3,6 +3,7 @@ package com.sanrats.tabepm.service;
 import com.sanrats.tabepm.dto.TenantDTO;
 import com.sanrats.tabepm.entity.AuditLog;
 import com.sanrats.tabepm.entity.Tenant;
+import com.sanrats.tabepm.event.TenantEventPublisher;
 import com.sanrats.tabepm.exception.ResourceNotFoundException;
 import com.sanrats.tabepm.exception.ValidationException;
 import com.sanrats.tabepm.repository.TenantRepository;
@@ -24,6 +25,7 @@ public class TenantService {
 
     private final TenantRepository tenantRepository;
     private final AuditService auditService;
+    private final TenantEventPublisher eventPublisher;
 
     /**
      * Get all tenants.
@@ -86,6 +88,23 @@ public class TenantService {
                 tenant.getTenantId(), tenant.getCustomizationKey(), performedBy);
         auditService.logCreate(AuditLog.EntityType.TENANT, tenant.getTenantId(), tenant, performedBy);
 
+        // Publish tenant created event
+        try {
+            eventPublisher.publishTenantCreated(
+                    tenant.getTenantId(),
+                    tenant.getTenantName(),
+                    tenant.getCustomizationKey(),
+                    tenant.getStatus(),
+                    tenant.getPlanTier(),
+                    tenant.getIndustry(),
+                    tenant.getConfig(),
+                    performedBy
+            );
+        } catch (Exception e) {
+            log.error("Failed to publish tenant created event for tenant: {}", tenant.getTenantId(), e);
+            // Don't fail the transaction, just log the error
+        }
+
         return TenantDTO.fromEntity(tenant);
     }
 
@@ -139,6 +158,31 @@ public class TenantService {
 
         log.info("Updated tenant: {} by {}", tenantId, performedBy);
         auditService.logUpdate(AuditLog.EntityType.TENANT, tenantId, oldTenant, tenant, performedBy);
+
+        // Publish tenant updated event
+        try {
+            eventPublisher.publishTenantUpdated(
+                    tenant.getTenantId(),
+                    tenant.getTenantName(),
+                    tenant.getCustomizationKey(),
+                    tenant.getStatus(),
+                    tenant.getPlanTier(),
+                    tenant.getIndustry(),
+                    tenant.getConfig(),
+                    performedBy
+            );
+        } catch (Exception e) {
+            log.error("Failed to publish tenant updated event for tenant: {}", tenant.getTenantId(), e);
+            // Don't fail the transaction, just log the error
+        }
+
+        // Publish tenant deleted event
+        try {
+            eventPublisher.publishTenantDeleted(tenantId, performedBy);
+        } catch (Exception e) {
+            log.error("Failed to publish tenant deleted event for tenant: {}", tenantId, e);
+            // Don't fail the transaction, just log the error
+        }
 
         return TenantDTO.fromEntity(tenant);
     }
