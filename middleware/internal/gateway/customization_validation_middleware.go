@@ -7,8 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
-
-	"sanrats-middleware/internal/models"
 )
 
 // CustomizationValidationMiddleware validates if customization ID is required and valid for the tenant
@@ -130,11 +128,19 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 
 // checkTenantHasCustomizations checks if tenant has any customizations configured
 func checkTenantHasCustomizations(db *gorm.DB, tenantID string) (bool, error) {
-	var config models.TenantConfig
-	err := db.Where("tenant_id = ?", tenantID).First(&config).Error
+	// First check in tenants table (primary source)
+	var tenant struct {
+		HasCustomizations  bool   `gorm:"column:has_customizations"`
+		EnabledExtensions  string `gorm:"column:enabled_extensions;type:jsonb"`
+	}
+	
+	err := db.Table("tenants").
+		Select("has_customizations, enabled_extensions").
+		Where("tenant_id = ?", tenantID).
+		First(&tenant).Error
 	
 	if err == gorm.ErrRecordNotFound {
-		// No config found - treat as default tenant without customizations
+		// No tenant found - treat as default tenant without customizations
 		return false, nil
 	}
 	
@@ -142,33 +148,20 @@ func checkTenantHasCustomizations(db *gorm.DB, tenantID string) (bool, error) {
 		return false, err
 	}
 
-	// Check if tenant has enabled_extensions (indicating customization support)
-	return len(config.EnabledExtensions) > 0, nil
+	// Check if tenant has customizations enabled
+	return tenant.HasCustomizations, nil
 }
 
 // validateCustomizationID validates if the customization ID exists and belongs to the tenant
 func validateCustomizationID(db *gorm.DB, tenantID, customizationID string) (bool, error) {
-	// Check in tenant_customizations table (if exists)
+	// Check in customizations table
 	var count int64
-	err := db.Table("tenant_customizations").
-		Where("tenant_id = ? AND customization_id = ? AND status = ?", tenantID, customizationID, "active").
+	err := db.Table("customizations").
+		Where("tenant_id = ? AND customization_id = ? AND enabled = ?", tenantID, customizationID, true).
 		Count(&count).Error
 	
 	if err != nil {
-		// Table might not exist - check in config instead
-		var config models.TenantConfig
-		err = db.Where("tenant_id = ?", tenantID).First(&config).Error
-		if err != nil {
-			return false, err
-		}
-		
-		// If tenant has extensions enabled, accept any customization ID for now
-		// (In production, you'd have a proper customizations table)
-		if len(config.EnabledExtensions) > 0 {
-			return true, nil
-		}
-		
-		return false, nil
+		return false, err
 	}
 
 	return count > 0, nil

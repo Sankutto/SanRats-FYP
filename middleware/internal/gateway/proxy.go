@@ -20,6 +20,7 @@ import (
 	"sanrats-middleware/pkg/logger"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
@@ -248,10 +249,6 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 			}
 		}
 
-		// Track active connection
-		backend.ActiveConnections++
-		defer func() { backend.ActiveConnections-- }()
-
 		// Execute request through circuit breaker
 		var requestErr error
 		circuitBreaker := proxyConfig.CircuitBreakerManager.GetBreaker(backend.URL)
@@ -331,35 +328,85 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 
 // findRoute finds a matching route from database
 func findRoute(db *gorm.DB, path, method, tenantID string) (*models.Route, error) {
-	var route models.Route
-	
-	// Try exact match first
-	err := db.Where("path = ? AND method = ? AND tenant_id = ? AND is_active = ?",
-		path, method, tenantID, true).
-		Preload("Backends", "is_active = ? AND is_healthy = ?", true, true).
-		First(&route).Error
-	
-	if err == nil {
-		return &route, nil
+	// Query using raw SQL and manual parsing of array
+	type routeResult struct {
+		ID          uuid.UUID
+		TenantID    string
+		PathPattern string
+		Methods     string // PostgreSQL array as string
+		Enabled     bool
+		BackendID   uuid.UUID
+		BackendPath string
+		CreatedAt   time.Time
+		UpdatedAt   time.Time
 	}
 	
-	// Try wildcard match (e.g., /api/*)
-	err = db.Where("path LIKE ? AND method = ? AND tenant_id = ? AND is_active = ?",
-		path+"%", method, tenantID, true).
-		Preload("Backends", "is_active = ? AND is_healthy = ?", true, true).
-		First(&route).Error
+	var result routeResult
 	
-	if err == nil {
-		return &route, nil
+	// Try exact match first - PostgreSQL array syntax
+	err := db.Raw(`
+		SELECT id, tenant_id, path_pattern, 
+		       ARRAY_TO_STRING(methods, ',') as methods,
+		       enabled, backend_id, backend_path,
+		       created_at, updated_at
+		FROM routes
+		WHERE path_pattern = $1 
+		AND $2 = ANY(methods)
+		AND tenant_id = $3
+		AND enabled = true
+		LIMIT 1
+	`, path, method, tenantID).Scan(&result).Error
+	
+	if err != nil {
+		logger.Warn("Route not found", 
+			"path", path,
+			"method", method, 
+			"tenant_id", tenantID,
+			"error", err,
+		)
+		return nil, err
 	}
 	
-	// Try global route (no tenant)
-	err = db.Where("path = ? AND method = ? AND (tenant_id = '' OR tenant_id IS NULL) AND is_active = ?",
-		path, method, true).
-		Preload("Backends", "is_active = ? AND is_healthy = ?", true, true).
-		First(&route).Error
+	// Load backend if needed
+	var backend *models.SimpleBackend
+	if result.BackendID != uuid.Nil {
+		backend = &models.SimpleBackend{}
+		db.Where("id = ? AND enabled = true", result.BackendID).First(backend)
+	}
 	
-	return &route, err
+	// Convert to old Route model for compatibility
+	route := &models.Route{
+		ID:                      result.ID.String(),
+		Path:                    result.PathPattern,
+		BackendPath:             result.BackendPath, // Path on backend service
+		Method:                  method, // Use the requested method
+		TenantID:                result.TenantID,
+		IsActive:                result.Enabled,
+		CreatedAt:               result.CreatedAt,
+		UpdatedAt:               result.UpdatedAt,
+		// Set reasonable defaults for timeout and retry config
+		RequestTimeout:          30,  // 30 seconds
+		ResponseTimeout:         30,  // 30 seconds
+		MaxRetries:              3,
+		RetryTimeout:            1,
+		CircuitBreakerEnabled:   true,
+		CircuitBreakerThreshold: 5,
+		CircuitBreakerTimeout:   60,
+		Strategy:                "round-robin",
+	}
+	
+	// Convert backend if present
+	if backend != nil {
+		route.Backends = []models.Backend{{
+			ID:        backend.ID.String(),
+			Name:      backend.Name,
+			URL:       backend.BaseURL,
+			IsActive:  backend.Enabled,
+			IsHealthy: backend.HealthStatus == "healthy", // Map health_status to IsHealthy
+		}}
+	}
+	
+	return route, nil
 }
 
 // selectBackend selects a backend using the configured strategy
@@ -481,8 +528,13 @@ func selectWeighted(backends []models.Backend) *models.Backend {
 
 // forwardRequest forwards the request to the selected backend
 func forwardRequest(c *gin.Context, cfg *ProxyConfig, route *models.Route, backend *models.Backend, requestID string) error {
-	// Build target URL
-	targetURL, err := buildTargetURL(backend.URL, c.Request.URL, route.StripPrefix)
+	// Build target URL - use backend_path from route if available, otherwise use request path
+	targetPath := route.BackendPath
+	if targetPath == "" {
+		targetPath = c.Request.URL.Path
+	}
+	
+	targetURL, err := buildTargetURL(backend.URL, targetPath, c.Request.URL, false)
 	if err != nil {
 		return fmt.Errorf("failed to build target URL: %w", err)
 	}
@@ -548,13 +600,13 @@ func forwardRequest(c *gin.Context, cfg *ProxyConfig, route *models.Route, backe
 }
 
 // buildTargetURL builds the target backend URL
-func buildTargetURL(backendURL string, reqURL *url.URL, stripPrefix bool) (string, error) {
+func buildTargetURL(backendURL string, targetPath string, reqURL *url.URL, stripPrefix bool) (string, error) {
 	backend, err := url.Parse(backendURL)
 	if err != nil {
 		return "", err
 	}
 
-	path := reqURL.Path
+	path := targetPath
 	if stripPrefix {
 		// Strip first path segment (e.g., /api)
 		parts := strings.SplitN(path, "/", 3)

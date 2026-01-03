@@ -15,6 +15,7 @@ import {
   CheckCircleOutlined,
   ThunderboltOutlined,
   LineChartOutlined,
+  ExperimentOutlined,
 } from "@ant-design/icons";
 import TenantConfigPage from "./pages/TenantConfigPage";
 import TenantConfigCreatePage from "./pages/TenantConfigCreatePage";
@@ -28,6 +29,7 @@ import TenantDetailPage from "./pages/TenantDetailPage";
 import GeneratedPoliciesPage from "./pages/GeneratedPoliciesPage";
 import PolicyApprovalPage from "./pages/PolicyApprovalPage";
 import PolicyDivergenceDashboard from "./pages/PolicyDivergenceDashboard";
+import ValidationFlowDemo from "./pages/ValidationFlowDemo";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
@@ -183,6 +185,22 @@ function App() {
                   onClick: () =>
                     (window.location.href = "/observability/tenants"),
                 },
+                {
+                  type: "divider",
+                },
+                {
+                  key: "demo",
+                  icon: <ExperimentOutlined />,
+                  label: "Validation Flow Demo",
+                  onClick: () => (window.location.href = "/demo/validation"),
+                  style: {
+                    background:
+                      "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+                    color: "white",
+                    borderRadius: "8px",
+                    marginTop: "8px",
+                  },
+                },
               ]}
             />
           </Sider>
@@ -253,6 +271,12 @@ function App() {
                 <Route
                   path="/observability/tenants/:tenantId"
                   element={<TenantDetailPage />}
+                />
+
+                {/* Validation Flow Demo */}
+                <Route
+                  path="/demo/validation"
+                  element={<ValidationFlowDemo />}
                 />
               </Routes>
             </Content>
