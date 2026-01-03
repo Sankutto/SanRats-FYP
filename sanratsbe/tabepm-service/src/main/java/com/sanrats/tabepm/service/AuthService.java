@@ -34,6 +34,11 @@ public class AuthService {
     private static final int MAX_FAILED_ATTEMPTS = 5;
     private static final int LOCKOUT_DURATION_MINUTES = 30;
 
+    // Constants for SUPER_ADMIN without tenant
+    private static final String SUPER_ADMIN_ROLE = "SUPER_ADMIN";
+    private static final String SYSTEM_TENANT_ID = "SYSTEM";
+    private static final String SYSTEM_CUSTOMIZATION_KEY = "system-admin";
+
     @Transactional
     public LoginResponse login(LoginRequest request, String ipAddress, String userAgent) {
         log.info("Login attempt for user: {}", request.getUsername());
@@ -54,29 +59,65 @@ public class AuthService {
             throw new ValidationException("Account is inactive.");
         }
 
-        Tenant tenant = tenantRepository.findById(user.getTenantId())
-                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+        // ============================================
+        // FIX: Handle SUPER_ADMIN with NULL tenant_id
+        // ============================================
+        Tenant tenant = null;
+        TenantInfo tenantInfo;
+        String tenantId;
+        String customizationKey;
 
-        if (!tenant.isActive()) {
-            throw new ValidationException("Tenant account is inactive.");
+        if (user.getTenantId() == null || user.getTenantId().isEmpty()) {
+            // SUPER_ADMIN or system user without tenant
+            if (!SUPER_ADMIN_ROLE.equals(user.getRole())) {
+                throw new ValidationException("User has no tenant assigned. Contact administrator.");
+            }
+
+            log.info("SUPER_ADMIN login - no tenant required");
+            tenantId = SYSTEM_TENANT_ID;
+            customizationKey = SYSTEM_CUSTOMIZATION_KEY;
+            tenantInfo = buildSystemTenantInfo();
+        } else {
+            // Regular user with tenant
+            tenant = tenantRepository.findById(user.getTenantId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Tenant not found: " + user.getTenantId()));
+
+            if (!tenant.isActive()) {
+                throw new ValidationException("Tenant account is inactive.");
+            }
+
+            tenantId = tenant.getTenantId();
+            customizationKey = tenant.getCustomizationKey();
+            tenantInfo = buildTenantInfo(tenant);
         }
+        // ============================================
 
         resetFailedAttempts(user);
         user.setLastLogin(LocalDateTime.now());
         userRepository.save(user);
 
         String accessToken = jwtService.generateAccessToken(
-                user.getId().toString(), user.getUsername(), user.getTenantId(),
-                tenant.getCustomizationKey(), user.getRole());
+                user.getId().toString(),
+                user.getUsername(),
+                tenantId,
+                customizationKey,
+                user.getRole());
         String refreshToken = jwtService.generateRefreshToken(user.getId().toString(), user.getUsername());
 
         auditService.logLogin(user.getUsername(), ipAddress, userAgent);
 
-        log.info("Login successful: user={}, tenant={}, customizationKey={}",
-                user.getUsername(), tenant.getTenantId(), tenant.getCustomizationKey());
+        log.info("Login successful: user={}, tenant={}, customizationKey={}, role={}",
+                user.getUsername(), tenantId, customizationKey, user.getRole());
 
-        return LoginResponse.of(accessToken, refreshToken, jwtService.getExpirationInSeconds(),
-                buildUserInfo(user), buildTenantInfo(tenant));
+        return LoginResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtService.getExpirationInSeconds())
+                .customizationKey(customizationKey)
+                .user(buildUserInfo(user))
+                .tenant(tenantInfo)
+                .build();
     }
 
     @Transactional
@@ -93,23 +134,44 @@ public class AuthService {
         User user = userRepository.findById(java.util.UUID.fromString(userId))
                 .orElseThrow(() -> new ValidationException("User not found"));
 
-        Tenant tenant = tenantRepository.findById(user.getTenantId())
-                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+        // ============================================
+        // FIX: Handle SUPER_ADMIN with NULL tenant_id
+        // ============================================
+        String tenantId;
+        String customizationKey;
 
-        String newAccessToken = jwtService.generateAccessToken(userId, username,
-                user.getTenantId(), tenant.getCustomizationKey(), user.getRole());
+        if (user.getTenantId() == null || user.getTenantId().isEmpty()) {
+            tenantId = SYSTEM_TENANT_ID;
+            customizationKey = SYSTEM_CUSTOMIZATION_KEY;
+        } else {
+            Tenant tenant = tenantRepository.findById(user.getTenantId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+            tenantId = tenant.getTenantId();
+            customizationKey = tenant.getCustomizationKey();
+        }
+        // ============================================
+
+        String newAccessToken = jwtService.generateAccessToken(
+                userId,
+                username,
+                tenantId,
+                customizationKey,
+                user.getRole());
         String newRefreshToken = jwtService.generateRefreshToken(userId, username);
 
         return RefreshTokenResponse.builder()
-                .accessToken(newAccessToken).refreshToken(newRefreshToken)
-                .tokenType("Bearer").expiresIn(jwtService.getExpirationInSeconds()).build();
+                .accessToken(newAccessToken)
+                .refreshToken(newRefreshToken)
+                .tokenType("Bearer")
+                .expiresIn(jwtService.getExpirationInSeconds())
+                .build();
     }
 
     @Transactional
     public void logout(String userId, LogoutRequest request) {
         log.info("Logout for user: {}", userId);
         User user = userRepository.findById(java.util.UUID.fromString(userId)).orElse(null);
-        if (user != null) {
+        if (user != null && user.getTenantId() != null && !user.getTenantId().isEmpty()) {
             Tenant tenant = tenantRepository.findById(user.getTenantId()).orElse(null);
             if (tenant != null) {
                 cacheService.invalidateSessionCustomizations(tenant.getCustomizationKey());
@@ -121,12 +183,25 @@ public class AuthService {
     public CurrentUserResponse getCurrentUser(String userId) {
         User user = userRepository.findById(java.util.UUID.fromString(userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        Tenant tenant = tenantRepository.findById(user.getTenantId())
-                .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+
+        // ============================================
+        // FIX: Handle SUPER_ADMIN with NULL tenant_id
+        // ============================================
+        TenantInfo tenantInfo;
+        if (user.getTenantId() == null || user.getTenantId().isEmpty()) {
+            tenantInfo = buildSystemTenantInfo();
+        } else {
+            Tenant tenant = tenantRepository.findById(user.getTenantId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Tenant not found"));
+            tenantInfo = buildTenantInfo(tenant);
+        }
+        // ============================================
 
         return CurrentUserResponse.builder()
-                .user(buildUserInfo(user)).tenant(buildTenantInfo(tenant))
-                .lastLogin(user.getLastLogin()).build();
+                .user(buildUserInfo(user))
+                .tenant(tenantInfo)
+                .lastLogin(user.getLastLogin())
+                .build();
     }
 
     @Transactional
@@ -149,23 +224,38 @@ public class AuthService {
 
     public TokenValidationResponse validateAccessToken(String token) {
         try {
-            if (!jwtService.validateToken(token) || !jwtService.isAccessToken(token) || 
-                jwtService.isTokenExpired(token)) {
-                return TokenValidationResponse.builder().valid(false).reason("Invalid or expired token").build();
+            if (!jwtService.validateToken(token) || !jwtService.isAccessToken(token) ||
+                    jwtService.isTokenExpired(token)) {
+                return TokenValidationResponse.builder()
+                        .valid(false)
+                        .reason("Invalid or expired token")
+                        .build();
             }
-            return TokenValidationResponse.builder().valid(true)
+            return TokenValidationResponse.builder()
+                    .valid(true)
                     .userId(jwtService.extractUserId(token))
                     .tenantId(jwtService.extractTenantId(token))
                     .customizationKey(jwtService.extractCustomizationKey(token))
                     .role(jwtService.extractRole(token))
-                    .expiresAt(jwtService.extractExpiration(token).getTime()).build();
+                    .expiresAt(jwtService.extractExpiration(token).getTime())
+                    .build();
         } catch (Exception e) {
-            return TokenValidationResponse.builder().valid(false).reason(e.getMessage()).build();
+            log.error("Token validation error: {}", e.getMessage());
+            return TokenValidationResponse.builder()
+                    .valid(false)
+                    .reason(e.getMessage())
+                    .build();
         }
     }
 
+    // ============================================
+    // Helper Methods
+    // ============================================
+
     private boolean isAccountLocked(User user) {
-        if (user.getAccountLocked() == null || !user.getAccountLocked()) return false;
+        if (user.getAccountLocked() == null || !user.getAccountLocked()) {
+            return false;
+        }
         if (user.getLockExpiresAt() != null && user.getLockExpiresAt().isBefore(LocalDateTime.now())) {
             user.setAccountLocked(false);
             user.setLockExpiresAt(null);
@@ -182,6 +272,7 @@ public class AuthService {
         if (attempts >= MAX_FAILED_ATTEMPTS) {
             user.setAccountLocked(true);
             user.setLockExpiresAt(LocalDateTime.now().plusMinutes(LOCKOUT_DURATION_MINUTES));
+            log.warn("Account locked due to {} failed attempts: {}", attempts, user.getUsername());
         }
         userRepository.save(user);
     }
@@ -195,23 +286,65 @@ public class AuthService {
     }
 
     private UserInfo buildUserInfo(User user) {
-        return UserInfo.builder().userId(user.getId().toString()).username(user.getUsername())
-                .email(user.getEmail()).fullName(user.getFullName()).role(user.getRole())
-                .permissions(getPermissionsForRole(user.getRole())).build();
+        return UserInfo.builder()
+                .userId(user.getId().toString())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .fullName(user.getFullName())
+                .role(user.getRole())
+                .permissions(getPermissionsForRole(user.getRole()))
+                .build();
     }
 
     private TenantInfo buildTenantInfo(Tenant tenant) {
-        return TenantInfo.builder().tenantId(tenant.getTenantId()).tenantName(tenant.getTenantName())
-                .customizationKey(tenant.getCustomizationKey()).industry(tenant.getIndustry())
-                .planTier(tenant.getPlanTier()).build();
+        return TenantInfo.builder()
+                .tenantId(tenant.getTenantId())
+                .tenantName(tenant.getTenantName())
+                .customizationKey(tenant.getCustomizationKey())
+                .industry(tenant.getIndustry())
+                .planTier(tenant.getPlanTier())
+                .build();
+    }
+
+    /**
+     * Build a system-level TenantInfo for SUPER_ADMIN users without a tenant.
+     */
+    private TenantInfo buildSystemTenantInfo() {
+        return TenantInfo.builder()
+                .tenantId(SYSTEM_TENANT_ID)
+                .tenantName("System Administration")
+                .customizationKey(SYSTEM_CUSTOMIZATION_KEY)
+                .industry("Platform")
+                .planTier("SYSTEM")
+                .build();
     }
 
     private List<String> getPermissionsForRole(String role) {
         List<String> permissions = new ArrayList<>();
         switch (role) {
-            case "SUPER_ADMIN": permissions.addAll(List.of("admin:*", "tenant:*", "binding:*", "config:*")); break;
-            case "TENANT_ADMIN": permissions.addAll(List.of("tenant:read", "binding:*", "config:*")); break;
-            default: permissions.addAll(List.of("tenant:read", "config:read"));
+            case "SUPER_ADMIN":
+                permissions.addAll(List.of(
+                        "admin:*",
+                        "tenant:*",
+                        "binding:*",
+                        "config:*",
+                        "extension_point:*",
+                        "customization:*",
+                        "user:*"));
+                break;
+            case "TENANT_ADMIN":
+                permissions.addAll(List.of(
+                        "tenant:read",
+                        "binding:*",
+                        "config:*",
+                        "user:read",
+                        "user:create",
+                        "user:update"));
+                break;
+            default:
+                permissions.addAll(List.of(
+                        "tenant:read",
+                        "config:read"));
         }
         return permissions;
     }
