@@ -357,19 +357,27 @@ services:
     build:
       context: ./sanrats-admin
       dockerfile: Dockerfile
+      target: development
     container_name: sanrats-admin-ui
     ports:
-      - "5927:80"
+      - "5927:5173"
     environment:
       - VITE_API_BASE_URL=http://localhost:8080
       - VITE_MIDDLEWARE_URL=http://localhost:8080
+    volumes:
+      # Mount source code for hot reload
+      - ./sanrats-admin:/app
+      # Persist node_modules
+      - admin_node_modules:/app/node_modules
+    working_dir: /app
+    command: npm run dev -- --host 0.0.0.0 --port 5173
     depends_on:
       - middleware
     networks:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:80"]
+      test: ["CMD", "curl", "-f", "http://localhost:5173"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -398,3 +406,5 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+  go_modules_cache:
+  admin_node_modules:

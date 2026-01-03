@@ -1,3 +1,17 @@
+# Development stage with hot reload
+FROM node:20-alpine AS development
+
+WORKDIR /app
+
+# Install dependencies globally for faster reload
+RUN npm install -g npm@latest
+
+EXPOSE 5173
+
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+
+# ============================================================================
+
 # Build stage
 FROM node:20-alpine AS builder
 

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// Backend represents a backend server in the pool
+// Backend represents a backend server in the pool (old model for compatibility)
 type Backend struct {
 	ID       string    `json:"id" gorm:"primaryKey"`
 	Name     string    `json:"name" gorm:"not null"`
@@ -21,17 +21,17 @@ type Backend struct {
 	HealthCheckTimeout int       `json:"health_check_timeout"` // seconds
 	
 	// Connection tracking
-	ActiveConnections int       `json:"active_connections" gorm:"default:0"` // Runtime connection tracking (persisted for testing)
+	ActiveConnections int       `json:"active_connections" gorm:"default:0"`
 	TotalRequests     int64     `json:"total_requests" gorm:"default:0"`
 	FailedRequests    int64     `json:"failed_requests" gorm:"default:0"`
 	
-	// Version-aware fields (NEW)
-	ServiceVersion         string        `json:"service_version" gorm:"index"`                                 // e.g., "2.0.0"
-	APIVersion             string        `json:"api_version" gorm:"index"`                                     // e.g., "v2"
-	SchemaID               string        `json:"schema_id" gorm:"index"`                                       // FK to schema_versions
-	CompatibleAPIVersions  StringArray   `json:"compatible_api_versions" gorm:"type:text[]"`                   // e.g., ["v2", "v2.0", "v2.0.0"]
-	SupportedFeatures      StringArray   `json:"supported_features" gorm:"type:text[]"`                        // e.g., ["pagination", "filtering"]
-	BreakingChanges        StringArray   `json:"breaking_changes" gorm:"type:text[]"`                          // e.g., ["removed_field_phone"]
+	// Version-aware fields
+	ServiceVersion         string        `json:"service_version" gorm:"index"`
+	APIVersion             string        `json:"api_version" gorm:"index"`
+	SchemaID               string        `json:"schema_id" gorm:"index"`
+	CompatibleAPIVersions  StringArray   `json:"compatible_api_versions" gorm:"type:text[]"`
+	SupportedFeatures      StringArray   `json:"supported_features" gorm:"type:text[]"`
+	BreakingChanges        StringArray   `json:"breaking_changes" gorm:"type:text[]"`
 	
 	// Metadata
 	RouteID   string    `json:"route_id" gorm:"index"`
@@ -63,9 +63,4 @@ func (s *StringArray) Scan(value interface{}) error {
 	}
 	
 	return json.Unmarshal(bytes, s)
-}
-
-// TableName overrides the table name
-func (Backend) TableName() string {
-	return "backends"
 }

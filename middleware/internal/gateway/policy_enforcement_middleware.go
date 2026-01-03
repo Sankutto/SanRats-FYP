@@ -26,152 +26,29 @@ func PolicyEnforcementMiddleware(policyResolver *policy.PolicyResolver, db *gorm
 			return
 		}
 
-		// Extract and VALIDATE customization ID from header
+		// Extract customization ID from header (validation already done by CustomizationValidationMiddleware)
 		customizationIDHeader := c.GetHeader("X-Customization-ID")
 		var customizationID *string
 		if customizationIDHeader != "" {
-			// Validate customization ID belongs to tenant and is active
-			var customization models.CustomizationVersionBinding
-			err := db.Where("tenant_id = ? AND customization_id = ? AND is_active = ?",
-				tenantID.(string), customizationIDHeader, true).
-				First(&customization).Error
-
-			if err == gorm.ErrRecordNotFound {
-				logger.Warn("Invalid customization ID provided",
-					zap.String("tenant_id", tenantID.(string)),
-					zap.String("customization_id", customizationIDHeader),
-					zap.String("path", c.Request.URL.Path))
-
-				c.JSON(http.StatusForbidden, gin.H{
-					"error":   "invalid_customization",
-					"message": "The provided customization ID is not valid or not active for this tenant",
-					"details": map[string]interface{}{
-						"customization_id": customizationIDHeader,
-						"tenant_id":        tenantID.(string),
-					},
-				})
-				c.Abort()
-				return
-			}
-
-			if err != nil {
-				logger.Error("Failed to validate customization ID",
-					zap.Error(err),
-					zap.String("tenant_id", tenantID.(string)),
-					zap.String("customization_id", customizationIDHeader))
-
-				c.JSON(http.StatusInternalServerError, gin.H{
-					"error":   "customization_validation_failed",
-					"message": "Unable to validate customization",
-				})
-				c.Abort()
-				return
-			}
-
-			// Check if customization is expired
-			if customization.ExpiresAt != nil && customization.ExpiresAt.Before(time.Now()) {
-				logger.Warn("Expired customization ID provided",
-					zap.String("tenant_id", tenantID.(string)),
-					zap.String("customization_id", customizationIDHeader),
-					zap.Time("expired_at", *customization.ExpiresAt))
-
-				c.JSON(http.StatusForbidden, gin.H{
-					"error":   "customization_expired",
-					"message": "The provided customization has expired",
-					"details": map[string]interface{}{
-						"customization_id": customizationIDHeader,
-						"expired_at":       customization.ExpiresAt,
-					},
-				})
-				c.Abort()
-				return
-			}
-
 			customizationID = &customizationIDHeader
-			// Store validated customization ID in context
-			c.Set("customization_id", customizationIDHeader)
+			// Store customization ID in context if not already set
+			if c.GetString("customization_id") == "" {
+				c.Set("customization_id", customizationIDHeader)
+			}
 			
-			logger.Info("Customization validated",
+			logger.Debug("Using customization from header",
 				zap.String("tenant_id", tenantID.(string)),
 				zap.String("customization_id", customizationIDHeader))
-		
-		// CHECK ROUTE ACCESS: Verify tenant has required customizations for this route
-		var route models.TenantCustomizationRoute
-		err = db.Table("tenant_customization_routes").
-			Where("tenant_id = ? AND route_path = ? AND route_method IN (?, '*') AND access_status = 'ACTIVE'",
-				tenantID.(string), c.Request.URL.Path, c.Request.Method).
-			First(&route).Error
-		
-		if err == nil {
-			// Route requires specific customization - validate it matches
-			if route.CustomizationID != customizationIDHeader {
-				logger.Warn("Route requires different customization",
-					zap.String("tenant_id", tenantID.(string)),
-					zap.String("provided_customization", customizationIDHeader),
-					zap.String("required_customization", route.CustomizationID),
-					zap.String("path", c.Request.URL.Path))
-				
-				c.JSON(http.StatusForbidden, gin.H{
-					"error":   "wrong_customization",
-					"message": "This route requires a different customization",
-					"details": map[string]interface{}{
-						"provided_customization": customizationIDHeader,
-						"required_customization": route.CustomizationID,
-						"route_path":             c.Request.URL.Path,
-					},
-				})
-				c.Abort()
-				return
-			}
 		}
-	} else {
-		// No customization ID provided - check if route requires one
-		var routeRequiresCustomization bool
-		err := db.Table("customization_routes").
-			Select("COUNT(*) > 0").
-			Where("route_path = ? AND route_method IN (?, '*') AND is_required = true AND is_active = true",
-				c.Request.URL.Path, c.Request.Method).
-			Scan(&routeRequiresCustomization).Error
-		
-		if err == nil && routeRequiresCustomization {
-			// Get the required customization IDs
-			var routes []models.CustomizationRoute
-			db.Where("route_path = ? AND route_method IN (?, '*') AND is_required = true AND is_active = true",
-				c.Request.URL.Path, c.Request.Method).
-				Find(&routes)
-			
-			var requiredCustomizations []string
-			for _, r := range routes {
-				requiredCustomizations = append(requiredCustomizations, r.CustomizationID)
-			}
-			
-			logger.Warn("Route requires customization but none provided",
-				zap.String("tenant_id", tenantID.(string)),
-				zap.String("path", c.Request.URL.Path),
-				zap.Strings("required_customizations", requiredCustomizations))
-			
-			c.JSON(http.StatusForbidden, gin.H{
-				"error":   "customization_required",
-				"message": "This route requires a customization to be specified",
-				"details": map[string]interface{}{
-					"route_path":               c.Request.URL.Path,
-					"required_customizations": requiredCustomizations,
-					"hint":                    "Include X-Customization-ID header with one of the required customization IDs",
-				},
-			})
-			c.Abort()
-			return
-		}
-	}
 
-	// Build resolution context
-	resCtx := &policy.ResolutionContext{
-		TenantID:        tenantID.(string),
-		CustomizationID: customizationID,
-		RequestPath:     c.Request.URL.Path,
-		RequestMethod:   c.Request.Method,
-		RequestHeaders:  extractHeaders(c),
-	}
+		// Build resolution context
+		resCtx := &policy.ResolutionContext{
+			TenantID:        tenantID.(string),
+			CustomizationID: customizationID,
+			RequestPath:     c.Request.URL.Path,
+			RequestMethod:   c.Request.Method,
+			RequestHeaders:  extractHeaders(c),
+		}
 
 	// Check if this is a common API endpoint that allows access without policy
 	var allowWithoutPolicy bool

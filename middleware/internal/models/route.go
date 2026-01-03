@@ -7,10 +7,11 @@ import (
 	"gorm.io/gorm"
 )
 
-// Route represents an API route configuration
+// Route represents an API route configuration (old model for compatibility)
 type Route struct {
 	ID          string    `json:"id" gorm:"primaryKey"`
 	Path        string    `json:"path" gorm:"not null;index"`       // e.g., /api/users
+	BackendPath string    `json:"backend_path"`                      // Path on backend service, e.g., /api/demo/employees/list
 	Method      string    `json:"method" gorm:"not null;index"`     // GET, POST, etc.
 	StripPrefix bool      `json:"strip_prefix" gorm:"default:false"` // Strip /api prefix
 	
