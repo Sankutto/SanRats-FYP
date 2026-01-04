@@ -3,8 +3,14 @@ FROM node:20-alpine AS development
 
 WORKDIR /app
 
-# Install dependencies globally for faster reload
-RUN npm install -g npm@latest
+# Copy package files
+COPY package.json package-lock.json* ./
+
+# Install dependencies
+RUN npm install
+
+# Copy source code (will be overridden by volume mount in docker-compose)
+COPY . .
 
 EXPOSE 5173
 

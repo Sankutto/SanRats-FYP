@@ -16,6 +16,7 @@ import {
   ThunderboltOutlined,
   LineChartOutlined,
   ExperimentOutlined,
+  SettingOutlined,
 } from "@ant-design/icons";
 import TenantConfigPage from "./pages/TenantConfigPage";
 import TenantConfigCreatePage from "./pages/TenantConfigCreatePage";
@@ -30,6 +31,9 @@ import GeneratedPoliciesPage from "./pages/GeneratedPoliciesPage";
 import PolicyApprovalPage from "./pages/PolicyApprovalPage";
 import PolicyDivergenceDashboard from "./pages/PolicyDivergenceDashboard";
 import ValidationFlowDemo from "./pages/ValidationFlowDemo";
+import CustomizationsPage from "./pages/CustomizationsPage";
+import CustomizationCreatePage from "./pages/CustomizationCreatePage";
+import CustomizationEditPage from "./pages/CustomizationEditPage";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
@@ -167,6 +171,12 @@ function App() {
                       onClick: () => (window.location.href = "/tenants"),
                     },
                     {
+                      key: "customizations",
+                      icon: <SettingOutlined />,
+                      label: "Customizations",
+                      onClick: () => (window.location.href = "/customizations"),
+                    },
+                    {
                       key: "policy-bindings",
                       icon: <ApiOutlined />,
                       label: "Policy Bindings",
@@ -231,6 +241,20 @@ function App() {
                 <Route
                   path="/tenants/:tenantId/edit"
                   element={<TenantConfigEditPage />}
+                />
+
+                {/* Customizations */}
+                <Route
+                  path="/customizations"
+                  element={<CustomizationsPage />}
+                />
+                <Route
+                  path="/customizations/create"
+                  element={<CustomizationCreatePage />}
+                />
+                <Route
+                  path="/customizations/:customizationId/edit"
+                  element={<CustomizationEditPage />}
                 />
 
                 {/* Policy Management */}
