@@ -151,36 +151,34 @@ const (
 type TenantPolicyBinding struct {
 	ID                string `json:"id" gorm:"primaryKey;type:uuid"`
 	TenantID          string `json:"tenant_id" gorm:"not null"`
-	PolicyTemplateID  string `json:"policy_template_id" gorm:"type:uuid;not null"`
+	PolicyTemplateID  string `json:"policy_template_id" gorm:"column:template_id;type:uuid;not null"`
 	PolicyTemplate    PolicyTemplate `json:"policy_template,omitempty" gorm:"foreignKey:PolicyTemplateID"`
+	
+	// Database columns that exist
+	EndpointPattern   string     `json:"endpoint_pattern" gorm:"type:varchar(500);not null"`
+	Method            string     `json:"method" gorm:"type:varchar(10);not null"`
+	Parameters        JSONB      `json:"parameters" gorm:"type:jsonb"`
+	Enabled           bool       `json:"enabled" gorm:"default:true"`
+	Priority          int        `json:"priority" gorm:"default:100"`
+	EffectiveFrom     *time.Time `json:"effective_from"`
+	EffectiveTo       *time.Time `json:"effective_to"`
+	RolloutPercentage int        `json:"rollout_percentage" gorm:"default:100"`
+	CreatedBy         string     `json:"created_by"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
 
-	// Customization scope (links to specific customization or marks as default)
-	CustomizationID   *string `json:"customization_id,omitempty"`
-	IsDefault         bool    `json:"is_default" gorm:"default:false"`
-
-	// Custom parameters for this tenant
-	Parameters JSONB `json:"parameters" gorm:"type:jsonb"`
-
-	// Generated policy reference
-	GeneratedPolicyID *string        `json:"generated_policy_id"`
-	GeneratedPolicy   *PolicyVersion `json:"generated_policy,omitempty" gorm:"foreignKey:GeneratedPolicyID"`
-
-	// Binding metadata
-	BindingName string `json:"binding_name"`
-	Priority    int    `json:"priority" gorm:"default:100"`
-	IsActive    bool   `json:"is_active" gorm:"default:true"`
-
-	// Auto-generation settings
-	AutoRegenerate    bool              `json:"auto_regenerate" gorm:"default:true"`
-	LastGeneratedAt   *time.Time        `json:"last_generated_at"`
-	GenerationStatus  GenerationStatus  `json:"generation_status" gorm:"default:'PENDING'"`
-	GenerationError   string            `json:"generation_error" gorm:"type:text"`
-
-	// Audit fields
-	CreatedBy string    `json:"created_by"`
-	UpdatedBy string    `json:"updated_by"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	// Fields that don't exist in DB - ignored by GORM
+	CustomizationID   *string          `json:"customization_id,omitempty" gorm:"-"`
+	IsDefault         bool             `json:"is_default" gorm:"-"`
+	GeneratedPolicyID *string          `json:"generated_policy_id" gorm:"-"`
+	GeneratedPolicy   *PolicyVersion   `json:"generated_policy,omitempty" gorm:"-"`
+	BindingName       string           `json:"binding_name" gorm:"-"`
+	IsActive          bool             `json:"is_active" gorm:"-"`
+	AutoRegenerate    bool             `json:"auto_regenerate" gorm:"-"`
+	LastGeneratedAt   *time.Time       `json:"last_generated_at" gorm:"-"`
+	GenerationStatus  GenerationStatus `json:"generation_status" gorm:"-"`
+	GenerationError   string           `json:"generation_error" gorm:"-"`
+	UpdatedBy         string           `json:"updated_by" gorm:"-"`
 }
 
 // TableName overrides the table name

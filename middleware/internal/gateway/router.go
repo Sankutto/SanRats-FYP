@@ -201,6 +201,16 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
     // Policy approval endpoints
     approvalHandler := NewPolicyApprovalHandler(db, log)
     
+    // Customization management endpoints
+    customizationHandler := NewCustomizationHandler(db, log)
+    
+    admin.GET("/api/v1/customizations", customizationHandler.ListCustomizations)
+    admin.GET("/api/v1/customizations/:customization_id", customizationHandler.GetCustomization)
+    admin.POST("/api/v1/customizations", customizationHandler.CreateCustomization)
+    admin.PATCH("/api/v1/customizations/:customization_id", customizationHandler.UpdateCustomization)
+    admin.DELETE("/api/v1/customizations/:customization_id", customizationHandler.DeleteCustomization)
+    admin.GET("/api/v1/customizations/tenant/:tenant_id", customizationHandler.GetTenantCustomizations)
+    
     // Simple policy listing endpoint (for approval page)
     admin.GET("/policies", func(c *gin.Context) {
         var policies []models.PolicyVersion
