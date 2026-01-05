@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -10,6 +11,9 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
+
+// Tenant ID validation regex - allows alphanumeric, hyphens, underscores
+var tenantIDRegex = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 // RequestIDMiddleware adds unique request ID to each request
 func RequestIDMiddleware() gin.HandlerFunc {
@@ -68,6 +72,22 @@ func TenantContextMiddleware() gin.HandlerFunc {
 		// Extract tenant ID from header, subdomain, or JWT
 		tenantID := extractTenantID(c)
 		
+		// Validate tenant ID format to prevent SQL injection and invalid input
+		if tenantID != "" && !isValidTenantID(tenantID) {
+			logger.Warn("Invalid tenant ID format detected",
+				"tenant_id", tenantID,
+				"client_ip", c.ClientIP(),
+				"path", c.Request.URL.Path,
+			)
+			c.JSON(http.StatusNotFound, gin.H{
+				"error": "Tenant not found",
+				"code":  "ROUTE_NOT_FOUND",
+				"message": "No route found for the specified tenant",
+			})
+			c.Abort()
+			return
+		}
+		
 		if tenantID == "" {
 			// Generate a default tenant ID if not found
 			tenantID = uuid.New().String()
@@ -75,6 +95,21 @@ func TenantContextMiddleware() gin.HandlerFunc {
 
 		// Extract customization ID from header (NEW)
 		customizationID := c.GetHeader("X-Customization-ID")
+		
+		// Validate customization ID format
+		if customizationID != "" && !isValidTenantID(customizationID) {
+			logger.Warn("Invalid customization ID format detected",
+				"customization_id", customizationID,
+				"client_ip", c.ClientIP(),
+				"path", c.Request.URL.Path,
+			)
+			c.JSON(http.StatusUnauthorized, gin.H{
+				"error": "Invalid customization ID format",
+				"code":  "INVALID_CUSTOMIZATION_ID",
+			})
+			c.Abort()
+			return
+		}
 
 		c.Set("tenant_id", tenantID)
 		if customizationID != "" {
@@ -151,6 +186,17 @@ func extractTenantID(c *gin.Context) string {
 	}
 
 	return ""
+}
+
+// isValidTenantID validates tenant ID format to prevent SQL injection and invalid input
+func isValidTenantID(tenantID string) bool {
+	// Check length (reasonable limits)
+	if len(tenantID) == 0 || len(tenantID) > 255 {
+		return false
+	}
+	
+	// Check for valid characters only (alphanumeric, hyphens, underscores)
+	return tenantIDRegex.MatchString(tenantID)
 }
 
 // extractToken extracts JWT token from Authorization header

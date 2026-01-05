@@ -157,7 +157,7 @@ func validateCustomizationID(db *gorm.DB, tenantID, customizationID string) (boo
 	// Check in customizations table
 	var count int64
 	err := db.Table("customizations").
-		Where("tenant_id = ? AND customization_id = ? AND enabled = ?", tenantID, customizationID, true).
+		Where("tenant_id = ? AND customization_id = ? AND status = ?", tenantID, customizationID, "Approved").
 		Count(&count).Error
 	
 	if err != nil {
