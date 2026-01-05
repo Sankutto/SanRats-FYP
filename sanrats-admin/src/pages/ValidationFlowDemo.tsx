@@ -63,7 +63,7 @@ const ValidationFlowDemo: React.FC = () => {
       id: "success-1",
       name: "Default Tenant - Health Check",
       description:
-        "Default tenant can access health endpoint without customization",
+        "Health check should work for all tenants without customization",
       category: "success",
       tenantId: "default-tenant",
       endpoint: "/health",
@@ -322,24 +322,24 @@ const ValidationFlowDemo: React.FC = () => {
       : "0";
 
   return (
-    <div>
+    <div style={{ padding: "0 16px" }}>
       <div style={{ marginBottom: 24 }}>
         <Title level={2}>
           <ThunderboltOutlined /> Validation Flow Demo
         </Title>
         <Paragraph>
-          Live demonstration of tenant and customization validation flows for
-          VIVA presentation. Click individual tests or run all scenarios to see
-          request/response logs.
+          Live demonstration of tenant and customization validation flows. Test
+          scenarios match the PowerShell test suite for accurate validation.
         </Paragraph>
       </div>
 
       <Alert
         message="Demo Instructions"
-        description="This demo uses predefined test data (default-tenant, custom-tenant with CUST-001, CUST-002, CUST-003). Click buttons to test validation flows and see real-time logs."
+        description="This demo validates tenant and customization IDs against middleware rules. Green tests pass validation, orange/purple tests are properly rejected. Note: 404 with ROUTE_NOT_FOUND means validation passed but route config is missing."
         type="info"
         showIcon
         style={{ marginBottom: 24 }}
+        closable
       />
 
       {/* Control Panel */}
@@ -369,7 +369,7 @@ const ValidationFlowDemo: React.FC = () => {
       >
         <Row gutter={[16, 16]}>
           {/* Success Flows */}
-          <Col span={8}>
+          <Col xs={24} sm={24} md={8}>
             <Card
               type="inner"
               title={
@@ -391,9 +391,15 @@ const ValidationFlowDemo: React.FC = () => {
                     icon={<ApiOutlined />}
                     onClick={() => runSingleTest(scenario)}
                     loading={loading && currentTest === scenario.id}
-                    style={{ textAlign: "left" }}
+                    style={{
+                      textAlign: "left",
+                      height: "auto",
+                      padding: "8px 12px",
+                    }}
                   >
-                    {scenario.name}
+                    <div style={{ whiteSpace: "normal", textAlign: "left" }}>
+                      {scenario.name}
+                    </div>
                   </Button>
                 ))}
               </Space>
@@ -401,7 +407,7 @@ const ValidationFlowDemo: React.FC = () => {
           </Col>
 
           {/* Reject: Customization */}
-          <Col span={8}>
+          <Col xs={24} sm={24} md={8}>
             <Card
               type="inner"
               title={
@@ -423,9 +429,15 @@ const ValidationFlowDemo: React.FC = () => {
                     icon={<ApiOutlined />}
                     onClick={() => runSingleTest(scenario)}
                     loading={loading && currentTest === scenario.id}
-                    style={{ textAlign: "left" }}
+                    style={{
+                      textAlign: "left",
+                      height: "auto",
+                      padding: "8px 12px",
+                    }}
                   >
-                    {scenario.name}
+                    <div style={{ whiteSpace: "normal", textAlign: "left" }}>
+                      {scenario.name}
+                    </div>
                   </Button>
                 ))}
               </Space>
@@ -433,7 +445,7 @@ const ValidationFlowDemo: React.FC = () => {
           </Col>
 
           {/* Security Tests */}
-          <Col span={8}>
+          <Col xs={24} sm={24} md={8}>
             <Card
               type="inner"
               title={
@@ -455,9 +467,15 @@ const ValidationFlowDemo: React.FC = () => {
                     icon={<ApiOutlined />}
                     onClick={() => runSingleTest(scenario)}
                     loading={loading && currentTest === scenario.id}
-                    style={{ textAlign: "left" }}
+                    style={{
+                      textAlign: "left",
+                      height: "auto",
+                      padding: "8px 12px",
+                    }}
                   >
-                    {scenario.name}
+                    <div style={{ whiteSpace: "normal", textAlign: "left" }}>
+                      {scenario.name}
+                    </div>
                   </Button>
                 ))}
               </Space>
@@ -484,7 +502,7 @@ const ValidationFlowDemo: React.FC = () => {
           }
         >
           <Row gutter={16}>
-            <Col span={6}>
+            <Col xs={12} sm={12} md={6}>
               <Card bordered={false} style={{ background: "#f0f5ff" }}>
                 <div style={{ textAlign: "center" }}>
                   <Title level={2} style={{ margin: 0, color: "#1890ff" }}>
@@ -494,7 +512,7 @@ const ValidationFlowDemo: React.FC = () => {
                 </div>
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={12} sm={12} md={6}>
               <Card bordered={false} style={{ background: "#f6ffed" }}>
                 <div style={{ textAlign: "center" }}>
                   <Title level={2} style={{ margin: 0, color: "#52c41a" }}>
@@ -504,7 +522,7 @@ const ValidationFlowDemo: React.FC = () => {
                 </div>
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={12} sm={12} md={6}>
               <Card bordered={false} style={{ background: "#fff1f0" }}>
                 <div style={{ textAlign: "center" }}>
                   <Title level={2} style={{ margin: 0, color: "#ff4d4f" }}>
@@ -514,7 +532,7 @@ const ValidationFlowDemo: React.FC = () => {
                 </div>
               </Card>
             </Col>
-            <Col span={6}>
+            <Col xs={12} sm={12} md={6}>
               <Card bordered={false} style={{ background: "#fafafa" }}>
                 <div style={{ textAlign: "center" }}>
                   <Title level={2} style={{ margin: 0, color: "#8c8c8c" }}>
@@ -625,9 +643,16 @@ ${JSON.stringify(result.responseBody, null, 2)}`}
       {/* Database Configuration Reference */}
       <Card title="Test Data Configuration" style={{ marginTop: 24 }}>
         <Row gutter={16}>
-          <Col span={12}>
+          <Col xs={24} sm={24} md={12}>
             <Card type="inner" title="Tenants" size="small">
-              <pre style={{ background: "#f5f5f5", padding: 12, fontSize: 12 }}>
+              <pre
+                style={{
+                  background: "#f5f5f5",
+                  padding: 12,
+                  fontSize: 12,
+                  overflow: "auto",
+                }}
+              >
                 {`┌────────────────┬────────────────────┐
 │ tenant_id      │ has_customizations │
 ├────────────────┼────────────────────┤
@@ -637,16 +662,23 @@ ${JSON.stringify(result.responseBody, null, 2)}`}
               </pre>
             </Card>
           </Col>
-          <Col span={12}>
+          <Col xs={24} sm={24} md={12}>
             <Card type="inner" title="Customizations" size="small">
-              <pre style={{ background: "#f5f5f5", padding: 12, fontSize: 12 }}>
-                {`┌───────────────┬──────────────────┬─────────┐
-│ tenant_id     │ customization_id │ enabled │
-├───────────────┼──────────────────┼─────────┤
-│ custom-tenant │ CUST-001         │ true    │
-│ custom-tenant │ CUST-002         │ true    │
-│ custom-tenant │ CUST-003         │ true    │
-└───────────────┴──────────────────┴─────────┘`}
+              <pre
+                style={{
+                  background: "#f5f5f5",
+                  padding: 12,
+                  fontSize: 12,
+                  overflow: "auto",
+                }}
+              >
+                {`┌───────────────┬──────────────────┬──────────┐
+│ tenant_id     │ customization_id │ status   │
+├───────────────┼──────────────────┼──────────┤
+│ custom-tenant │ CUST-001         │ Approved │
+│ custom-tenant │ CUST-002         │ Approved │
+│ custom-tenant │ CUST-003         │ Approved │
+└───────────────┴──────────────────┴──────────┘`}
               </pre>
             </Card>
           </Col>
