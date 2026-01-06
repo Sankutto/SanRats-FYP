@@ -20,11 +20,17 @@ RUN apk --no-cache add ca-certificates
 
 WORKDIR /root/
 
+# Create logs directory for observability
+RUN mkdir -p /root/logs
+
 # Copy binary from builder
 COPY --from=builder /app/middleware .
 COPY --from=builder /app/configs ./configs
 COPY --from=builder /app/docs ./docs
 COPY --from=builder /app/api ./api
+
+# Set environment variable for log level (can be overridden)
+ENV LOG_LEVEL=info
 
 EXPOSE 8080
 

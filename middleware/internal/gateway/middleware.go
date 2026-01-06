@@ -68,16 +68,24 @@ func CORSMiddleware() gin.HandlerFunc {
 
 // TenantContextMiddleware extracts and sets tenant context
 func TenantContextMiddleware() gin.HandlerFunc {
+	rejLogger := NewRejectionLogger(logger.GetLogger())
+	
 	return func(c *gin.Context) {
 		// Extract tenant ID from header, subdomain, or JWT
 		tenantID := extractTenantID(c)
 		
 		// Validate tenant ID format to prevent SQL injection and invalid input
 		if tenantID != "" && !isValidTenantID(tenantID) {
-			logger.Warn("Invalid tenant ID format detected",
-				"tenant_id", tenantID,
-				"client_ip", c.ClientIP(),
-				"path", c.Request.URL.Path,
+			rejLogger.LogValidationRejection(
+				c,
+				"INVALID_TENANT_ID_FORMAT",
+				http.StatusNotFound,
+				"Invalid tenant ID format detected",
+				"tenant_id_format",
+				map[string]interface{}{
+					"tenant_id":          tenantID,
+					"validation_pattern": "alphanumeric, hyphens, underscores only",
+				},
 			)
 			c.JSON(http.StatusNotFound, gin.H{
 				"error": "Tenant not found",
@@ -98,10 +106,16 @@ func TenantContextMiddleware() gin.HandlerFunc {
 		
 		// Validate customization ID format
 		if customizationID != "" && !isValidTenantID(customizationID) {
-			logger.Warn("Invalid customization ID format detected",
-				"customization_id", customizationID,
-				"client_ip", c.ClientIP(),
-				"path", c.Request.URL.Path,
+			rejLogger.LogValidationRejection(
+				c,
+				"INVALID_CUSTOMIZATION_ID_FORMAT",
+				http.StatusUnauthorized,
+				"Invalid customization ID format detected",
+				"customization_id_format",
+				map[string]interface{}{
+					"customization_id":   customizationID,
+					"validation_pattern": "alphanumeric, hyphens, underscores only",
+				},
 			)
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Invalid customization ID format",

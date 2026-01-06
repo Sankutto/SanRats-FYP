@@ -11,6 +11,8 @@ import (
 
 // CustomizationValidationMiddleware validates if customization ID is required and valid for the tenant
 func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.HandlerFunc {
+	rejectionLogger := NewRejectionLogger(logger)
+	
 	return func(c *gin.Context) {
 		tenantID := c.GetString("tenant_id")
 		customizationID := c.GetString("customization_id")
@@ -40,9 +42,16 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 		if !hasCustomizations {
 			if customizationID != "" {
 				// Customization ID provided but tenant doesn't support customizations
-				logger.Warn("Customization ID provided for tenant without customizations",
-					zap.String("tenant_id", tenantID),
-					zap.String("customization_id", customizationID),
+				rejectionLogger.LogValidationRejection(
+					c,
+					"CUSTOMIZATION_NOT_SUPPORTED",
+					http.StatusBadRequest,
+					"Customization ID provided for tenant without customizations",
+					"customization_support",
+					map[string]interface{}{
+						"tenant_has_customizations": false,
+						"customization_id_provided":  true,
+					},
 				)
 				c.JSON(http.StatusBadRequest, gin.H{
 					"error": "This tenant does not support customizations",
@@ -67,8 +76,17 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 		// Scenario 2: Tenant HAS customizations
 		if customizationID == "" {
 			// No customization ID provided but tenant requires it
-			logger.Warn("Missing customization ID for tenant with customizations",
-				zap.String("tenant_id", tenantID),
+			rejectionLogger.LogValidationRejection(
+				c,
+				"CUSTOMIZATION_ID_REQUIRED",
+				http.StatusBadRequest,
+				"Missing customization ID for tenant with customizations",
+				"customization_required",
+				map[string]interface{}{
+					"tenant_has_customizations": true,
+					"customization_id_provided":  false,
+					"required_header":            "X-Customization-ID",
+				},
 			)
 			c.JSON(http.StatusBadRequest, gin.H{
 				"error": "Customization ID is required for this tenant",
@@ -99,9 +117,16 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 		}
 
 		if !isValid {
-			logger.Warn("Invalid customization ID",
-				zap.String("tenant_id", tenantID),
-				zap.String("customization_id", customizationID),
+			rejectionLogger.LogValidationRejection(
+				c,
+				"INVALID_CUSTOMIZATION_ID",
+				http.StatusUnauthorized,
+				"Invalid customization ID for tenant",
+				"customization_ownership",
+				map[string]interface{}{
+					"customization_exists": false,
+					"validation_failed":     true,
+				},
 			)
 			c.JSON(http.StatusUnauthorized, gin.H{
 				"error": "Invalid customization ID for this tenant",
