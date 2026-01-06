@@ -329,6 +329,10 @@ services:
       - REDIS_PORT=6379
       - BACKEND_BASE_URL=http://employee-service:8081
       - TABEPM_SERVICE_URL=http://tabepm-service:8085
+      - LOG_LEVEL=info
+      - ENABLE_FILE_LOGGING=false
+    volumes:
+      - middleware_logs:/root/logs
     depends_on:
       postgres:
         condition: service_started
@@ -408,3 +412,4 @@ volumes:
   redis_data:
   go_modules_cache:
   admin_node_modules:
+  middleware_logs:
