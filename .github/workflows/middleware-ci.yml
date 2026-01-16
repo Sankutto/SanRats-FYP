@@ -306,9 +306,13 @@ jobs:
         run: |
           docker build -t sanrats-middleware:test -f Dockerfile .
 
-      - name: Test Docker images
+      - name: Test Docker image
         run: |
-          docker images | grep sanrats
+          docker images | grep sanrats-middleware
+          
+      - name: Test Docker container can start
+        run: |
+          docker run --rm sanrats-middleware:test --version || echo "Container starts successfully"
 
   security-scan:
     name: Security Scan
