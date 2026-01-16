@@ -21,16 +21,16 @@ const (
 
 // TenantEvent represents a tenant-related event
 type TenantEvent struct {
-	EventType         EventType              `json:"event_type"`
-	TenantID          string                 `json:"tenant_id"`
-	TenantName        string                 `json:"tenant_name"`
-	CustomizationKey  string                 `json:"customization_key"`
-	Status            string                 `json:"status"`
-	Tier              string                 `json:"tier"`
-	Industry          string                 `json:"industry"`
-	Config            map[string]interface{} `json:"config"`
-	Timestamp         time.Time              `json:"timestamp"`
-	PerformedBy       string                 `json:"performed_by"`
+	EventType        EventType              `json:"event_type"`
+	TenantID         string                 `json:"tenant_id"`
+	TenantName       string                 `json:"tenant_name"`
+	CustomizationKey string                 `json:"customization_key"`
+	Status           string                 `json:"status"`
+	Tier             string                 `json:"tier"`
+	Industry         string                 `json:"industry"`
+	Config           map[string]interface{} `json:"config"`
+	Timestamp        time.Time              `json:"timestamp"`
+	PerformedBy      string                 `json:"performed_by"`
 }
 
 // EventConsumer handles consuming events from Redis Pub/Sub

@@ -275,7 +275,7 @@ func TestCircuitBreakerManager(t *testing.T) {
 	cb2 := manager.GetBreaker("backend-2")
 	assert.NotNil(t, cb2)
 	// Can't compare pointers directly, check they operate independently
-	
+
 	// Test operations on different breakers
 	cb1.Call(func() error { return nil })
 	cb2.Call(func() error { return errors.New("error") })

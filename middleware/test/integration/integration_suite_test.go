@@ -19,13 +19,13 @@ import (
 // IntegrationTestSuite provides a base test suite with PostgreSQL and Redis containers
 type IntegrationTestSuite struct {
 	suite.Suite
-	ctx             context.Context
-	pgContainer     testcontainers.Container
-	redisContainer  testcontainers.Container
-	db              *gorm.DB
-	redisClient     *redis.Client
-	PostgresDSN     string
-	RedisAddr       string
+	ctx            context.Context
+	pgContainer    testcontainers.Container
+	redisContainer testcontainers.Container
+	db             *gorm.DB
+	redisClient    *redis.Client
+	PostgresDSN    string
+	RedisAddr      string
 }
 
 // SetupSuite runs once before all tests
@@ -101,7 +101,7 @@ func (s *IntegrationTestSuite) startPostgresContainer() (testcontainers.Containe
 		WaitingFor: wait.ForAll(
 			wait.ForLog("database system is ready to accept connections").
 				WithOccurrence(2).
-				WithStartupTimeout(60 * time.Second),
+				WithStartupTimeout(60*time.Second),
 			wait.ForListeningPort("5432/tcp"),
 		),
 	}
@@ -199,28 +199,28 @@ func (s *IntegrationTestSuite) SeedTestData() {
 	// Create test backends
 	backends := []*models.Backend{
 		{
-			ID:                     "backend-v1",
-			Name:                   "user-service-v1",
-			URL:                    "http://user-service-v1:8080",
-			HealthCheckURL:         "/health",
-			IsHealthy:              true,
-			Weight:                 100,
-			ServiceVersion:         "v1.0.0",
-			APIVersion:             "v1",
-			CompatibleAPIVersions:  models.StringArray{"v1"},
-			SupportedFeatures:      models.StringArray{"basic-auth"},
+			ID:                    "backend-v1",
+			Name:                  "user-service-v1",
+			URL:                   "http://user-service-v1:8080",
+			HealthCheckURL:        "/health",
+			IsHealthy:             true,
+			Weight:                100,
+			ServiceVersion:        "v1.0.0",
+			APIVersion:            "v1",
+			CompatibleAPIVersions: models.StringArray{"v1"},
+			SupportedFeatures:     models.StringArray{"basic-auth"},
 		},
 		{
-			ID:                     "backend-v2",
-			Name:                   "user-service-v2",
-			URL:                    "http://user-service-v2:8080",
-			HealthCheckURL:         "/health",
-			IsHealthy:              true,
-			Weight:                 100,
-			ServiceVersion:         "v2.0.0",
-			APIVersion:             "v2",
-			CompatibleAPIVersions:  models.StringArray{"v2", "v1"},
-			SupportedFeatures:      models.StringArray{"basic-auth", "oauth2"},
+			ID:                    "backend-v2",
+			Name:                  "user-service-v2",
+			URL:                   "http://user-service-v2:8080",
+			HealthCheckURL:        "/health",
+			IsHealthy:             true,
+			Weight:                100,
+			ServiceVersion:        "v2.0.0",
+			APIVersion:            "v2",
+			CompatibleAPIVersions: models.StringArray{"v2", "v1"},
+			SupportedFeatures:     models.StringArray{"basic-auth", "oauth2"},
 		},
 	}
 	s.db.Create(&backends)

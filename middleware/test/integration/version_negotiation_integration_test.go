@@ -15,10 +15,10 @@ import (
 // VersionNegotiationIntegrationTest is the integration test suite for version negotiation
 type VersionNegotiationIntegrationTest struct {
 	IntegrationTestSuite
-	versionResolver  *resolution.VersionResolver
-	backendSelector  *resolution.BackendSelector
-	router           *gin.Engine
-	tenant           *models.Tenant
+	versionResolver *resolution.VersionResolver
+	backendSelector *resolution.BackendSelector
+	router          *gin.Engine
+	tenant          *models.Tenant
 }
 
 // SetupTest runs before each test

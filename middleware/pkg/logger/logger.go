@@ -103,27 +103,27 @@ func InitLoggerWithOptions(enableFileLogging bool) error {
 }
 
 func Info(msg string, fields ...interface{}) {
-    log.Sugar().Infow(msg, fields...)
+	log.Sugar().Infow(msg, fields...)
 }
 
 func Error(msg string, fields ...interface{}) {
-    log.Sugar().Errorw(msg, fields...)
+	log.Sugar().Errorw(msg, fields...)
 }
 
 func Fatal(msg string, fields ...interface{}) {
-    log.Sugar().Fatalw(msg, fields...)
+	log.Sugar().Fatalw(msg, fields...)
 }
 
 func Debug(msg string, fields ...interface{}) {
-    log.Sugar().Debugw(msg, fields...)
+	log.Sugar().Debugw(msg, fields...)
 }
 
 func Warn(msg string, fields ...interface{}) {
-    log.Sugar().Warnw(msg, fields...)
+	log.Sugar().Warnw(msg, fields...)
 }
 
 func Sync() {
-    _ = log.Sync()
+	_ = log.Sync()
 }
 
 // GetLogger returns the global logger instance

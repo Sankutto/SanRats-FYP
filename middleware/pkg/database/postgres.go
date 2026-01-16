@@ -12,52 +12,52 @@ import (
 )
 
 func NewPostgresConnection(cfg config.DatabaseConfig) (*gorm.DB, error) {
-    dsn := fmt.Sprintf(
-        "host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-        cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.DBName, cfg.SSLMode,
-    )
+	dsn := fmt.Sprintf(
+		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
+		cfg.Host, cfg.Port, cfg.User, cfg.Password, cfg.DBName, cfg.SSLMode,
+	)
 
-    db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
-        Logger: logger.Default.LogMode(logger.Info),
-        NowFunc: func() time.Time {
-            return time.Now().UTC()
-        },
-    })
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+		Logger: logger.Default.LogMode(logger.Info),
+		NowFunc: func() time.Time {
+			return time.Now().UTC()
+		},
+	})
 
-    if err != nil {
-        return nil, fmt.Errorf("failed to connect to database: %w", err)
-    }
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to database: %w", err)
+	}
 
-    sqlDB, err := db.DB()
-    if err != nil {
-        return nil, fmt.Errorf("failed to get database instance: %w", err)
-    }
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get database instance: %w", err)
+	}
 
-    // Connection pool settings
-    sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
-    sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
-    sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime * time.Second)
+	// Connection pool settings
+	sqlDB.SetMaxOpenConns(cfg.MaxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.MaxIdleConns)
+	sqlDB.SetConnMaxLifetime(cfg.ConnMaxLifetime * time.Second)
 
-    // Test connection
-    if err := sqlDB.Ping(); err != nil {
-        return nil, fmt.Errorf("failed to ping database: %w", err)
-    }
+	// Test connection
+	if err := sqlDB.Ping(); err != nil {
+		return nil, fmt.Errorf("failed to ping database: %w", err)
+	}
 
-    return db, nil
+	return db, nil
 }
 
 func RunMigrations(db *gorm.DB) error {
-    // Check if migrations have been run by checking for tenant_configs table
-    var exists bool
-    err := db.Raw("SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'tenant_configs')").Scan(&exists).Error
-    if err != nil {
-        return fmt.Errorf("failed to check if migrations exist: %w", err)
-    }
+	// Check if migrations have been run by checking for tenant_configs table
+	var exists bool
+	err := db.Raw("SELECT EXISTS (SELECT FROM information_schema.tables WHERE table_name = 'tenant_configs')").Scan(&exists).Error
+	if err != nil {
+		return fmt.Errorf("failed to check if migrations exist: %w", err)
+	}
 
-    // If tables don't exist, run the initial schema migration
-    if !exists {
-        fmt.Println("Running initial database schema migration...")
-        migrationSQL := `
+	// If tables don't exist, run the initial schema migration
+	if !exists {
+		fmt.Println("Running initial database schema migration...")
+		migrationSQL := `
 -- ============================================================================
 -- Initial Schema Migration
 -- Creates all core tables with correct schema matching Go models
@@ -293,13 +293,13 @@ ON CONFLICT (name) DO NOTHING;
 
 COMMIT;
 `
-        if err := db.Exec(migrationSQL).Error; err != nil {
-            return fmt.Errorf("failed to run initial schema migration: %w", err)
-        }
-        fmt.Println("✓ Initial schema migration completed successfully")
-    } else {
-        fmt.Println("Database tables already exist, skipping migration")
-    }
+		if err := db.Exec(migrationSQL).Error; err != nil {
+			return fmt.Errorf("failed to run initial schema migration: %w", err)
+		}
+		fmt.Println("✓ Initial schema migration completed successfully")
+	} else {
+		fmt.Println("Database tables already exist, skipping migration")
+	}
 
-    return nil
+	return nil
 }

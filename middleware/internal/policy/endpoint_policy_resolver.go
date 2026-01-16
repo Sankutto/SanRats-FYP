@@ -28,7 +28,7 @@ func NewEndpointPolicyResolver(db *gorm.DB, logger *zap.Logger) *EndpointPolicyR
 // ResolveEndpointPolicies finds all policies that apply to a given endpoint
 func (r *EndpointPolicyResolver) ResolveEndpointPolicies(ctx context.Context, endpoint string, method string, customizationID *string) ([]models.EndpointPolicyInfo, bool, error) {
 	var policies []models.EndpointPolicyInfo
-	
+
 	query := `
 		SELECT 
 			epm.policy_template_id,
@@ -51,12 +51,12 @@ func (r *EndpointPolicyResolver) ResolveEndpointPolicies(ctx context.Context, en
 			epm.priority DESC,
 			epm.is_required DESC
 	`
-	
+
 	customizationIDValue := ""
 	if customizationID != nil {
 		customizationIDValue = *customizationID
 	}
-	
+
 	err := r.db.WithContext(ctx).Raw(query, endpoint, method, customizationIDValue).Scan(&policies).Error
 	if err != nil {
 		r.logger.Error("Failed to resolve endpoint policies",
@@ -65,23 +65,23 @@ func (r *EndpointPolicyResolver) ResolveEndpointPolicies(ctx context.Context, en
 			zap.String("method", method))
 		return nil, false, err
 	}
-	
+
 	// Check if this is a common API endpoint (allows access without policy)
 	isCommonAPI := r.IsCommonAPIEndpoint(ctx, endpoint, method)
-	
+
 	r.logger.Debug("Resolved endpoint policies",
 		zap.String("endpoint", endpoint),
 		zap.String("method", method),
 		zap.Int("policy_count", len(policies)),
 		zap.Bool("is_common_api", isCommonAPI))
-	
+
 	return policies, isCommonAPI, nil
 }
 
 // IsCommonAPIEndpoint checks if an endpoint is marked as common API (allow without policy)
 func (r *EndpointPolicyResolver) IsCommonAPIEndpoint(ctx context.Context, endpoint string, method string) bool {
 	var allowWithoutPolicy bool
-	
+
 	err := r.db.WithContext(ctx).
 		Model(&models.EndpointPolicyMapping{}).
 		Select("allow_without_policy").
@@ -89,11 +89,11 @@ func (r *EndpointPolicyResolver) IsCommonAPIEndpoint(ctx context.Context, endpoi
 			endpoint, method).
 		Limit(1).
 		Scan(&allowWithoutPolicy).Error
-	
+
 	if err != nil {
 		return false
 	}
-	
+
 	return allowWithoutPolicy
 }
 
@@ -103,14 +103,14 @@ func (r *EndpointPolicyResolver) GetRequiredPoliciesForEndpoint(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	
+
 	var required []models.EndpointPolicyInfo
 	for _, p := range allPolicies {
 		if p.IsRequired {
 			required = append(required, p)
 		}
 	}
-	
+
 	return required, nil
 }
 
@@ -121,18 +121,18 @@ func (r *EndpointPolicyResolver) MatchEndpoint(pattern string, path string) bool
 	if pattern == path {
 		return true
 	}
-	
+
 	// Wildcard match
 	if strings.HasSuffix(pattern, "*") {
 		prefix := strings.TrimSuffix(pattern, "*")
 		return strings.HasPrefix(path, prefix)
 	}
-	
+
 	// Path parameter match (e.g., /api/v1/users/:id)
 	if strings.Contains(pattern, ":") {
 		return r.matchPathParameters(pattern, path)
 	}
-	
+
 	return false
 }
 
@@ -140,11 +140,11 @@ func (r *EndpointPolicyResolver) MatchEndpoint(pattern string, path string) bool
 func (r *EndpointPolicyResolver) matchPathParameters(pattern string, path string) bool {
 	patternParts := strings.Split(pattern, "/")
 	pathParts := strings.Split(path, "/")
-	
+
 	if len(patternParts) != len(pathParts) {
 		return false
 	}
-	
+
 	for i, part := range patternParts {
 		if strings.HasPrefix(part, ":") {
 			// This is a parameter, matches any value
@@ -154,7 +154,7 @@ func (r *EndpointPolicyResolver) matchPathParameters(pattern string, path string
 			return false
 		}
 	}
-	
+
 	return true
 }
 
@@ -165,7 +165,7 @@ func (r *EndpointPolicyResolver) ValidateEndpointAccess(ctx context.Context, ten
 	if err != nil {
 		return false, "", err
 	}
-	
+
 	// If no required policies, check if it's a common API
 	if len(requiredPolicies) == 0 {
 		isCommonAPI := r.IsCommonAPIEndpoint(ctx, endpoint, method)
@@ -174,45 +174,45 @@ func (r *EndpointPolicyResolver) ValidateEndpointAccess(ctx context.Context, ten
 		}
 		return true, "no_policy_required", nil
 	}
-	
+
 	// Check if tenant has active bindings for all required policies
 	for _, policy := range requiredPolicies {
 		var count int64
 		query := r.db.WithContext(ctx).
 			Model(&models.TenantPolicyBinding{}).
 			Where("tenant_id = ? AND policy_template_id = ? AND is_active = true", tenantID, policy.PolicyTemplateID)
-		
+
 		// Filter by customization if specified
 		if customizationID != nil && policy.AppliesToScope == "CUSTOMIZATION" {
 			query = query.Where("customization_id = ?", *customizationID)
 		}
-		
+
 		err := query.Count(&count).Error
 		if err != nil {
 			return false, "", err
 		}
-		
+
 		if count == 0 {
 			return false, fmt.Sprintf("missing_policy: %s", policy.PolicyName), nil
 		}
 	}
-	
+
 	return true, "all_policies_bound", nil
 }
 
 // GetEndpointCoverage returns coverage information for all endpoints
 func (r *EndpointPolicyResolver) GetEndpointCoverage(ctx context.Context) ([]models.EndpointPolicyCoverage, error) {
 	var coverage []models.EndpointPolicyCoverage
-	
+
 	err := r.db.WithContext(ctx).
 		Table("endpoint_policy_coverage").
 		Order("endpoint_pattern, priority DESC").
 		Find(&coverage).Error
-	
+
 	if err != nil {
 		r.logger.Error("Failed to get endpoint coverage", zap.Error(err))
 		return nil, err
 	}
-	
+
 	return coverage, nil
 }

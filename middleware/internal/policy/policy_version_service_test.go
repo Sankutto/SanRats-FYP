@@ -213,8 +213,8 @@ func TestPolicyVersionService_EnableShadowMode(t *testing.T) {
 		result, err := service.EnableShadowMode("policy-1", true)
 		assert.NoError(t, err)
 		assert.True(t, result.IsShadow)
-		assert.Equal(t, int64(0), result.EvaluationCount)     // Reset
-		assert.Equal(t, 0.0, result.DecisionDivergence)       // Reset
+		assert.Equal(t, int64(0), result.EvaluationCount) // Reset
+		assert.Equal(t, 0.0, result.DecisionDivergence)   // Reset
 	})
 
 	t.Run("Disable shadow mode", func(t *testing.T) {

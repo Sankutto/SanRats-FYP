@@ -10,26 +10,26 @@ import (
 // CustomizationRoute represents a reusable route definition for a customization
 // Routes defined here are automatically available to all tenants with this customization
 type CustomizationRoute struct {
-	ID             uuid.UUID `json:"id" gorm:"type:uuid;primaryKey"`
+	ID              uuid.UUID `json:"id" gorm:"type:uuid;primaryKey"`
 	CustomizationID string    `json:"customization_id" gorm:"type:varchar(255);not null;index"`
-	
+
 	// Route definition
 	RoutePath   string `json:"route_path" gorm:"type:varchar(500);not null"`
 	RouteMethod string `json:"route_method" gorm:"type:varchar(10);not null;check:route_method IN ('GET','POST','PUT','PATCH','DELETE','*')"`
-	
+
 	// Metadata
 	Description            string `json:"description" gorm:"type:text"`
 	IsRequired             bool   `json:"is_required" gorm:"default:true"`
 	RequiresAuthentication bool   `json:"requires_authentication" gorm:"default:true"`
-	
+
 	// Backend routing
 	BackendService string `json:"backend_service" gorm:"type:varchar(255)"`
 	BackendPath    string `json:"backend_path" gorm:"type:varchar(500)"`
 	TimeoutMs      int    `json:"timeout_ms" gorm:"default:5000"`
-	
+
 	// Status
 	IsActive bool `json:"is_active" gorm:"default:true;index"`
-	
+
 	// Audit fields
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`

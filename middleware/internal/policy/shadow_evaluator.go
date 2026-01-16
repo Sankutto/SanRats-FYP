@@ -108,7 +108,7 @@ func (se *ShadowEvaluator) EvaluateWithShadow(ctx context.Context, decisionPath 
 
 	// Evaluate shadow policies in parallel
 	shadowChan := make(chan *ShadowPolicyResult, len(shadowPolicies))
-	
+
 	for _, policy := range shadowPolicies {
 		if !policy.IsShadow {
 			continue

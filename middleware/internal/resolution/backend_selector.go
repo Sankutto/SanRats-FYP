@@ -63,7 +63,7 @@ func (s *BackendSelector) SelectBackend(ctx context.Context, criteria SelectionC
 			zap.String("route_id", criteria.RouteID),
 			zap.String("requested_version", criteria.RequestedVersion),
 			zap.Int("total_backends", len(backends)))
-		
+
 		return nil, fmt.Errorf("no backends compatible with version %s", criteria.RequestedVersion)
 	}
 
@@ -125,7 +125,7 @@ func (s *BackendSelector) selectWithLoadBalancing(backends []models.Backend) mod
 	for _, backend := range backends {
 		// Calculate load: active_connections / weight
 		load := float64(backend.ActiveConnections) / float64(backend.Weight)
-		
+
 		if load < minLoad {
 			minLoad = load
 			selected = backend

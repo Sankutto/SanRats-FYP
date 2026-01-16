@@ -84,7 +84,7 @@ func TestProxyBasicFlowWithMockBackend(t *testing.T) {
 	resp, err := http.Get(backend.URL)
 	assert.NoError(t, err)
 	assert.Equal(t, 200, resp.StatusCode)
-	
+
 	var result map[string]string
 	json.NewDecoder(resp.Body).Decode(&result)
 	assert.Equal(t, "success", result["status"])
@@ -177,7 +177,7 @@ func TestLoadBalancerWeighted(t *testing.T) {
 	assert.True(t, results["backend-1"] > 400, "backend-1 should have ~500 selections, got %d", results["backend-1"])
 	assert.True(t, results["backend-2"] > 200, "backend-2 should have ~300 selections, got %d", results["backend-2"])
 	assert.True(t, results["backend-3"] > 100, "backend-3 should have ~200 selections, got %d", results["backend-3"])
-	
+
 	// Verify ordering: backend-1 > backend-2 > backend-3
 	assert.True(t, results["backend-1"] > results["backend-2"])
 	assert.True(t, results["backend-2"] > results["backend-3"])
@@ -186,14 +186,14 @@ func TestLoadBalancerWeighted(t *testing.T) {
 // TestLoadBalancerHealthyBackends tests filtering of unhealthy backends
 func TestLoadBalancerHealthyBackends(t *testing.T) {
 	backends := []models.Backend{
-		{ID: "backend-1", URL: "http://backend1:8081", IsActive: true, IsHealthy: false},  // Unhealthy
-		{ID: "backend-2", URL: "http://backend2:8082", IsActive: false, IsHealthy: true},  // Inactive
-		{ID: "backend-3", URL: "http://backend3:8083", IsActive: true, IsHealthy: true},   // Healthy
-		{ID: "backend-4", URL: "http://backend4:8084", IsActive: true, IsHealthy: true},   // Healthy
+		{ID: "backend-1", URL: "http://backend1:8081", IsActive: true, IsHealthy: false}, // Unhealthy
+		{ID: "backend-2", URL: "http://backend2:8082", IsActive: false, IsHealthy: true}, // Inactive
+		{ID: "backend-3", URL: "http://backend3:8083", IsActive: true, IsHealthy: true},  // Healthy
+		{ID: "backend-4", URL: "http://backend4:8084", IsActive: true, IsHealthy: true},  // Healthy
 	}
 
 	healthy := getHealthyBackends(backends)
-	
+
 	// Should only return 2 healthy backends
 	assert.Equal(t, 2, len(healthy))
 	assert.Equal(t, "backend-3", healthy[0].ID)
@@ -230,7 +230,11 @@ func TestProxyWithTenantContext(t *testing.T) {
 		}
 		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
 		copyHeaders(req.Header, c.Request.Header)
-		resp, _ := defaultClient.Do(req)
+		resp, err := defaultClient.Do(req)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
 		defer resp.Body.Close()
 		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
 	}
@@ -262,7 +266,7 @@ func TestProxyWithTenantContext(t *testing.T) {
 			router.ServeHTTP(w, req)
 
 			assert.Equal(t, tt.wantStatus, w.Code)
-			
+
 			var resp map[string]string
 			json.NewDecoder(w.Body).Decode(&resp)
 			assert.Equal(t, tt.tenantID, resp["tenant_id"])
@@ -274,10 +278,10 @@ func TestProxyWithTenantContext(t *testing.T) {
 func TestProxyMethodsAndHeaders(t *testing.T) {
 	backend := createMockBackend(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]interface{}{
-			"method":         r.Method,
-			"custom_header":  r.Header.Get("X-Custom-Header"),
-			"content_type":   r.Header.Get("Content-Type"),
-			"authorization":  r.Header.Get("Authorization"),
+			"method":        r.Method,
+			"custom_header": r.Header.Get("X-Custom-Header"),
+			"content_type":  r.Header.Get("Content-Type"),
+			"authorization": r.Header.Get("Authorization"),
 		})
 	})
 	defer backend.Close()
@@ -299,11 +303,15 @@ func TestProxyMethodsAndHeaders(t *testing.T) {
 		}
 		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
 		copyHeaders(req.Header, c.Request.Header)
-		resp, _ := defaultClient.Do(req)
+		resp, err := defaultClient.Do(req)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
 		defer resp.Body.Close()
 		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
 	}
-	
+
 	router.GET("/api/users", handler)
 	router.POST("/api/users", handler)
 	router.PUT("/api/users", handler)
@@ -356,7 +364,7 @@ func TestProxyMethodsAndHeaders(t *testing.T) {
 			router.ServeHTTP(w, req)
 
 			assert.Equal(t, tt.wantStatus, w.Code)
-			
+
 			var resp map[string]interface{}
 			json.NewDecoder(w.Body).Decode(&resp)
 			assert.Equal(t, tt.method, resp["method"])
@@ -427,7 +435,11 @@ func TestProxyErrorHandling(t *testing.T) {
 				}
 				req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
 				copyHeaders(req.Header, c.Request.Header)
-				resp, _ := defaultClient.Do(req)
+				resp, err := defaultClient.Do(req)
+				if err != nil {
+					c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+					return
+				}
 				defer resp.Body.Close()
 				c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
 			}
@@ -472,7 +484,11 @@ func TestProxyRequestIDPropagation(t *testing.T) {
 		}
 		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
 		copyHeaders(req.Header, c.Request.Header)
-		resp, _ := defaultClient.Do(req)
+		resp, err := defaultClient.Do(req)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
 		defer resp.Body.Close()
 		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
 	}
@@ -506,10 +522,10 @@ func TestProxyRequestIDPropagation(t *testing.T) {
 			router.ServeHTTP(w, req)
 
 			assert.Equal(t, http.StatusOK, w.Code)
-			
+
 			requestID := w.Header().Get("X-Request-ID")
 			assert.NotEmpty(t, requestID)
-			
+
 			if !tt.expectGenerated {
 				assert.Equal(t, tt.providedRequestID, requestID)
 			}
@@ -533,12 +549,12 @@ func TestProxyMiddlewareChain(t *testing.T) {
 	})
 
 	router := gin.New()
-	
+
 	// Apply middleware chain
 	router.Use(RequestIDMiddleware())
 	router.Use(TenantContextMiddleware())
 	router.Use(SecurityHeadersMiddleware())
-	
+
 	handler := func(c *gin.Context) {
 		proxyConfig := &ProxyConfig{
 			Client:                defaultClient,
@@ -551,7 +567,11 @@ func TestProxyMiddlewareChain(t *testing.T) {
 		}
 		req, _ := http.NewRequest(c.Request.Method, backend.URL+c.Request.URL.Path, c.Request.Body)
 		copyHeaders(req.Header, c.Request.Header)
-		resp, _ := defaultClient.Do(req)
+		resp, err := defaultClient.Do(req)
+		if err != nil {
+			c.JSON(http.StatusBadGateway, gin.H{"error": err.Error()})
+			return
+		}
 		defer resp.Body.Close()
 		c.DataFromReader(resp.StatusCode, resp.ContentLength, resp.Header.Get("Content-Type"), resp.Body, nil)
 	}
@@ -564,14 +584,14 @@ func TestProxyMiddlewareChain(t *testing.T) {
 	router.ServeHTTP(w, req)
 
 	assert.Equal(t, http.StatusOK, w.Code)
-	
+
 	// Verify security headers were set
 	assert.NotEmpty(t, w.Header().Get("X-Content-Type-Options"))
 	assert.NotEmpty(t, w.Header().Get("X-Frame-Options"))
-	
+
 	// Verify request ID was set in response header
 	assert.NotEmpty(t, w.Header().Get("X-Request-ID"))
-	
+
 	var resp map[string]interface{}
 	json.NewDecoder(w.Body).Decode(&resp)
 	assert.Equal(t, "tenant-test", resp["tenant_id"])
@@ -609,7 +629,7 @@ func BenchmarkProxyWithMiddleware(b *testing.B) {
 	router.Use(RequestIDMiddleware())
 	router.Use(TenantContextMiddleware())
 	router.Use(SecurityHeadersMiddleware())
-	
+
 	cfg := &config.Config{}
 	router.GET("/api/*path", ProxyHandler(cfg, nil, nil))
 
@@ -669,8 +689,8 @@ func TestBuildTargetURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			reqURL, _ := http.NewRequest("GET", tt.path+"?"+tt.query, nil)
-			result, err := buildTargetURL(tt.backendURL, reqURL.URL, tt.stripPrefix)
-			
+			result, err := buildTargetURL(tt.backendURL, tt.path, reqURL.URL, tt.stripPrefix)
+
 			assert.NoError(t, err)
 			assert.Equal(t, tt.expected, result)
 		})
@@ -683,7 +703,7 @@ func TestCopyHeaders(t *testing.T) {
 	src.Set("Content-Type", "application/json")
 	src.Set("Authorization", "Bearer token")
 	src.Set("X-Custom-Header", "custom-value")
-	src.Set("Connection", "keep-alive") // Should be filtered
+	src.Set("Connection", "keep-alive")     // Should be filtered
 	src.Set("Transfer-Encoding", "chunked") // Should be filtered
 
 	dst := http.Header{}
@@ -698,4 +718,3 @@ func TestCopyHeaders(t *testing.T) {
 	assert.Empty(t, dst.Get("Connection"))
 	assert.Empty(t, dst.Get("Transfer-Encoding"))
 }
-

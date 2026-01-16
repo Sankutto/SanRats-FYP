@@ -14,9 +14,9 @@ import (
 
 // RuleEngine evaluates breaking change rules using OPA
 type RuleEngine struct {
-	db       *gorm.DB
-	opa      *opa.PolicyEngine
-	logger   *zap.Logger
+	db     *gorm.DB
+	opa    *opa.PolicyEngine
+	logger *zap.Logger
 }
 
 // NewRuleEngine creates a new rule engine
@@ -30,14 +30,14 @@ func NewRuleEngine(db *gorm.DB, opaEngine *opa.PolicyEngine, logger *zap.Logger)
 
 // EvaluationContext contains context for rule evaluation
 type EvaluationContext struct {
-	ServiceName      string
-	OldVersion       string
-	NewVersion       string
-	TenantID         *string
-	CustomizationID  *string
-	SchemaChange     registry.SchemaChange
-	OldSchema        map[string]interface{}
-	NewSchema        map[string]interface{}
+	ServiceName     string
+	OldVersion      string
+	NewVersion      string
+	TenantID        *string
+	CustomizationID *string
+	SchemaChange    registry.SchemaChange
+	OldSchema       map[string]interface{}
+	NewSchema       map[string]interface{}
 }
 
 // EvaluationResult contains the result of rule evaluation
@@ -63,11 +63,11 @@ func (e *RuleEngine) EvaluateChange(ctx context.Context, evalCtx *EvaluationCont
 		zap.Int("rule_count", len(rules)))
 
 	result := &EvaluationResult{
-		IsBreaking:      false,
+		IsBreaking:       false,
 		RequiresApproval: false,
-		Severity:        models.RuleSeverityLow,
-		Violations:      make([]models.RuleViolation, 0),
-		Recommendations: make([]string, 0),
+		Severity:         models.RuleSeverityLow,
+		Violations:       make([]models.RuleViolation, 0),
+		Recommendations:  make([]string, 0),
 	}
 
 	// Evaluate each rule
@@ -123,16 +123,16 @@ func (e *RuleEngine) evaluateRule(ctx context.Context, rule *models.BreakingChan
 			zap.String("rule_id", fmt.Sprint(rule.ID)),
 		)
 	}
-	
+
 	// Convert map to PolicyInput
 	policyInput := &opa.PolicyInput{
-		TenantID:   evalCtx.ServiceName,
-		Path:       evalCtx.SchemaChange.Path,
-		Method:     "SCHEMA_CHANGE",
-		Action:     evalCtx.SchemaChange.Category,
-		Metadata:   opaInput,
+		TenantID: evalCtx.ServiceName,
+		Path:     evalCtx.SchemaChange.Path,
+		Method:   "SCHEMA_CHANGE",
+		Action:   evalCtx.SchemaChange.Category,
+		Metadata: opaInput,
 	}
-	
+
 	// Use default breaking change policy
 	policyResult, err = e.opa.Evaluate(ctx, "schema/breaking_change/result", policyInput)
 
@@ -150,17 +150,17 @@ func (e *RuleEngine) evaluateRule(ctx context.Context, rule *models.BreakingChan
 
 	// Create violation record
 	violation := &models.RuleViolation{
-		RuleID:          rule.ID,
-		ServiceName:     evalCtx.ServiceName,
-		OldVersion:      evalCtx.OldVersion,
-		NewVersion:      evalCtx.NewVersion,
-		ViolationType:   evalCtx.SchemaChange.Category,
-		Path:            evalCtx.SchemaChange.Path,
-		Severity:        rule.Severity,
-		Message:         policyResult.Reason,
-		PolicyDecision:  isBreaking,
-		PolicyOutput:    map[string]interface{}{"metadata": policyResult.Metadata},
-		IsResolved:      false,
+		RuleID:         rule.ID,
+		ServiceName:    evalCtx.ServiceName,
+		OldVersion:     evalCtx.OldVersion,
+		NewVersion:     evalCtx.NewVersion,
+		ViolationType:  evalCtx.SchemaChange.Category,
+		Path:           evalCtx.SchemaChange.Path,
+		Severity:       rule.Severity,
+		Message:        policyResult.Reason,
+		PolicyDecision: isBreaking,
+		PolicyOutput:   map[string]interface{}{"metadata": policyResult.Metadata},
+		IsResolved:     false,
 	}
 
 	return violation, nil

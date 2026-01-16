@@ -1,0 +1,381 @@
+name: Middleware CI Pipeline
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+    paths:
+      - 'middleware/**'
+      - '.github/workflows/middleware-ci.yml'
+  pull_request:
+    branches:
+      - main
+      - develop
+    paths:
+      - 'middleware/**'
+      - '.github/workflows/middleware-ci.yml'
+  workflow_dispatch:
+
+env:
+  GO_VERSION: '1.24.6'
+  
+jobs:
+  lint:
+    name: Lint & Format Check
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./middleware
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: middleware/go.sum
+
+      - name: Install dependencies
+        run: go mod download
+
+      - name: Verify dependencies
+        run: go mod verify
+
+      - name: Run go fmt
+        run: |
+          if [ -n "$(gofmt -l .)" ]; then
+            echo "Go code is not formatted:"
+            gofmt -d .
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Install golangci-lint
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin v1.61.0
+          
+      - name: Run golangci-lint
+        run: golangci-lint run ./... --timeout=5m
+        continue-on-error: true
+
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./middleware
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: middleware/go.sum
+
+      - name: Install dependencies
+        run: go mod download
+
+      - name: Run unit tests
+        run: go test ./internal/... ./pkg/... -v -short -race -coverprofile=coverage_unit.out
+
+      - name: Upload unit test coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-coverage
+          path: middleware/coverage_unit.out
+          retention-days: 7
+
+  integration-tests:
+    name: Integration Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./middleware
+    
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_DB: testdb
+          POSTGRES_USER: test
+          POSTGRES_PASSWORD: test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+      opa:
+        image: openpolicyagent/opa:0.60.0
+        ports:
+          - 8181:8181
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: middleware/go.sum
+
+      - name: Install dependencies
+        run: go mod download
+
+      - name: Wait for services
+        run: |
+          echo "Waiting for PostgreSQL..."
+          for i in {1..30}; do
+            pg_isready -h localhost -p 5432 -U test && break
+            echo "Waiting for PostgreSQL... ($i/30)"
+            sleep 2
+          done
+          
+          echo "Waiting for Redis..."
+          for i in {1..30}; do
+            redis-cli -h localhost ping && break
+            echo "Waiting for Redis... ($i/30)"
+            sleep 2
+          done
+          
+          echo "Waiting for OPA..."
+          for i in {1..30}; do
+            curl -f http://localhost:8181/health && break
+            echo "Waiting for OPA... ($i/30)"
+            sleep 2
+          done
+          
+          echo "All services are ready!"
+
+      - name: Run integration tests
+        env:
+          DATABASE_URL: "postgresql://test:test@localhost:5432/testdb?sslmode=disable"
+          REDIS_ADDR: "localhost:6379"
+          OPA_URL: "http://localhost:8181"
+          TEST_TIMEOUT: "10m"
+        run: go test ./test/integration/... -v -timeout 10m -coverprofile=coverage_integration.out
+
+      - name: Upload integration test coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-test-coverage
+          path: middleware/coverage_integration.out
+          retention-days: 7
+
+  coverage-report:
+    name: Generate Coverage Report
+    runs-on: ubuntu-latest
+    needs: [unit-tests, integration-tests]
+    defaults:
+      run:
+        working-directory: ./middleware
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Download unit test coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: unit-test-coverage
+          path: middleware
+
+      - name: Download integration test coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: integration-test-coverage
+          path: middleware
+
+      - name: Merge coverage reports
+        run: |
+          go install github.com/wadey/gocovmerge@latest
+          gocovmerge coverage_unit.out coverage_integration.out > coverage_merged.out
+
+      - name: Generate coverage summary
+        run: |
+          go tool cover -func=coverage_merged.out > coverage_summary.txt
+          echo "## Test Coverage Summary" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat coverage_summary.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          
+          TOTAL_COVERAGE=$(go tool cover -func=coverage_merged.out | grep total | awk '{print $3}')
+          echo "### Total Coverage: $TOTAL_COVERAGE" >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload merged coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: merged-coverage-report
+          path: |
+            middleware/coverage_merged.out
+            middleware/coverage_summary.txt
+          retention-days: 30
+
+      - name: Check coverage threshold
+        run: |
+          COVERAGE=$(go tool cover -func=coverage_merged.out | grep total | awk '{print $3}' | sed 's/%//')
+          THRESHOLD=70
+          echo "Current coverage: ${COVERAGE}%"
+          echo "Threshold: ${THRESHOLD}%"
+          
+          if (( $(echo "$COVERAGE < $THRESHOLD" | bc -l) )); then
+            echo "::warning::Coverage ${COVERAGE}% is below threshold ${THRESHOLD}%"
+          else
+            echo "✅ Coverage ${COVERAGE}% meets threshold ${THRESHOLD}%"
+          fi
+
+  build:
+    name: Build Binary
+    runs-on: ubuntu-latest
+    needs: [lint, unit-tests, integration-tests]
+    defaults:
+      run:
+        working-directory: ./middleware
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: middleware/go.sum
+
+      - name: Install dependencies
+        run: go mod download
+
+      - name: Build binary
+        run: |
+          mkdir -p bin
+          go build -v -o bin/middleware ./cmd/server
+          go build -v -o bin/migrate ./cmd/migrate
+
+      - name: Test binary execution
+        run: |
+          ./bin/middleware --version || echo "No version flag, that's okay"
+          file bin/middleware
+          
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: middleware-binaries
+          path: middleware/bin/
+          retention-days: 7
+
+  docker-build:
+    name: Docker Build Test
+    runs-on: ubuntu-latest
+    needs: [lint, unit-tests]
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build middleware Docker image
+        working-directory: ./middleware
+        run: |
+          docker build -t sanrats-middleware:test -f Dockerfile .
+
+      - name: Test Docker images
+        run: |
+          docker images | grep sanrats
+
+  security-scan:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./middleware
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Run Gosec Security Scanner
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@latest
+          gosec -fmt=json -out=gosec-report.json ./... || true
+
+      - name: Upload security scan results
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-scan-results
+          path: middleware/gosec-report.json
+          retention-days: 30
+        continue-on-error: true
+
+  all-checks-passed:
+    name: All Checks Passed
+    runs-on: ubuntu-latest
+    needs: [lint, unit-tests, integration-tests, build, docker-build, coverage-report]
+    if: always()
+    
+    steps:
+      - name: Check all job statuses
+        run: |
+          if [[ "${{ needs.lint.result }}" != "success" ]]; then
+            echo "❌ Lint job failed"
+            exit 1
+          fi
+          
+          if [[ "${{ needs.unit-tests.result }}" != "success" ]]; then
+            echo "❌ Unit tests job failed"
+            exit 1
+          fi
+          
+          if [[ "${{ needs.integration-tests.result }}" != "success" ]]; then
+            echo "❌ Integration tests job failed"
+            exit 1
+          fi
+          
+          if [[ "${{ needs.build.result }}" != "success" ]]; then
+            echo "❌ Build job failed"
+            exit 1
+          fi
+          
+          if [[ "${{ needs.docker-build.result }}" != "success" ]]; then
+            echo "❌ Docker build job failed"
+            exit 1
+          fi
+          
+          if [[ "${{ needs.coverage-report.result }}" != "success" ]]; then
+            echo "❌ Coverage report job failed"
+            exit 1
+          fi
+          
+          echo "✅ All checks passed successfully!"

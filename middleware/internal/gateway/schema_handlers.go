@@ -51,9 +51,9 @@ type RegisterSchemaResponse struct {
 
 // ListSchemasResponse represents the response for listing schemas
 type ListSchemasResponse struct {
-	ServiceName string                   `json:"service_name"`
-	Total       int64                    `json:"total"`
-	Versions    []SchemaVersionSummary   `json:"versions"`
+	ServiceName string                 `json:"service_name"`
+	Total       int64                  `json:"total"`
+	Versions    []SchemaVersionSummary `json:"versions"`
 }
 
 // SchemaVersionSummary represents a summary of a schema version
@@ -148,7 +148,7 @@ func (h *SchemaHandler) GetSchema(c *gin.Context) {
 // ListSchemaVersions handles GET /internal/schemas/:service
 func (h *SchemaHandler) ListSchemaVersions(c *gin.Context) {
 	serviceName := c.Param("service")
-	
+
 	// Parse query parameters
 	activeOnly := c.DefaultQuery("active_only", "false") == "true"
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "10"))

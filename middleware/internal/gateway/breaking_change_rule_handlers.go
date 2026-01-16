@@ -31,18 +31,18 @@ func NewBreakingChangeRuleHandler(db *gorm.DB, ruleEngine *policy.RuleEngine, lo
 
 // CreateRuleRequest represents the request to create a breaking change rule
 type CreateRuleRequest struct {
-	TenantID       *string                `json:"tenant_id"`       // NULL for global rules
+	TenantID       *string                `json:"tenant_id"` // NULL for global rules
 	RuleName       string                 `json:"rule_name" binding:"required"`
 	RuleType       models.RuleType        `json:"rule_type" binding:"required"`
 	Description    string                 `json:"description"`
 	Severity       models.RuleSeverity    `json:"severity" binding:"required"`
-	PolicyContent  string                 `json:"policy_content"`  // Optional custom OPA policy
+	PolicyContent  string                 `json:"policy_content"` // Optional custom OPA policy
 	PolicyQuery    string                 `json:"policy_query"`
 	RuleConfig     map[string]interface{} `json:"rule_config"`
 	ServicePattern string                 `json:"service_pattern"` // e.g., "user-*"
 	PathPattern    string                 `json:"path_pattern"`    // e.g., "/api/v1/*"
 	Priority       int                    `json:"priority"`
-	EnforcedFrom   *time.Time             `json:"enforced_from"`   // Schedule enforcement
+	EnforcedFrom   *time.Time             `json:"enforced_from"` // Schedule enforcement
 }
 
 // CreateRule handles POST /admin/breaking-change-rules

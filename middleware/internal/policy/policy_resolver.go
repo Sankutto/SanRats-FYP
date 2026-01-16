@@ -38,13 +38,13 @@ type ResolutionContext struct {
 
 // ResolvedPolicy represents a resolved policy with its context
 type ResolvedPolicy struct {
-	PolicyID         string
-	PolicyName       string
-	PolicyVersion    string
-	ResolutionType   string // "DEFAULT", "CUSTOMIZATION", "MIXED"
-	Priority         int
-	BindingID        string
-	RegoContent      string
+	PolicyID       string
+	PolicyName     string
+	PolicyVersion  string
+	ResolutionType string // "DEFAULT", "CUSTOMIZATION", "MIXED"
+	Priority       int
+	BindingID      string
+	RegoContent    string
 }
 
 // PolicyResolutionResult contains all resolved policies and metadata
@@ -82,12 +82,12 @@ func (pr *PolicyResolver) ResolvePolicies(ctx context.Context, resCtx *Resolutio
 			  AND (applies_to_scope = 'ALL' OR 
 			       (applies_to_scope = 'CUSTOMIZATION' AND customization_id = $3))
 		`
-		
+
 		customizationIDValue := ""
 		if resCtx.CustomizationID != nil {
 			customizationIDValue = *resCtx.CustomizationID
 		}
-		
+
 		if err := pr.db.WithContext(ctx).Raw(endpointQuery, resCtx.RequestPath, resCtx.RequestMethod, customizationIDValue).
 			Pluck("policy_template_id", &endpointPolicyIDs).Error; err != nil {
 			pr.logger.Error("Failed to get endpoint policy requirements", zap.Error(err))
@@ -299,14 +299,14 @@ func (pr *PolicyResolver) logResolution(resCtx *ResolutionContext, result *Polic
 
 	// Create log entry
 	log := map[string]interface{}{
-		"tenant_id":          resCtx.TenantID,
-		"customization_id":   resCtx.CustomizationID,
-		"request_path":       resCtx.RequestPath,
-		"request_method":     resCtx.RequestMethod,
+		"tenant_id":           resCtx.TenantID,
+		"customization_id":    resCtx.CustomizationID,
+		"request_path":        resCtx.RequestPath,
+		"request_method":      resCtx.RequestMethod,
 		"resolved_policy_ids": policyIDs,
-		"resolution_type":    result.ResolutionType,
-		"resolution_time_ms": result.ResolutionTime.Milliseconds(),
-		"request_headers":    resCtx.RequestHeaders,
+		"resolution_type":     result.ResolutionType,
+		"resolution_time_ms":  result.ResolutionTime.Milliseconds(),
+		"request_headers":     resCtx.RequestHeaders,
 	}
 
 	// Insert into policy_resolution_logs table

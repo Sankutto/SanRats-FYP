@@ -122,24 +122,24 @@ func TestPolicyConfig_Structure(t *testing.T) {
 func TestPolicyEngine_MethodSignatures(t *testing.T) {
 	// Test that methods have correct signatures (compile-time check)
 	var engine *PolicyEngine
-	
+
 	// These should compile without errors
 	_ = func() (*PolicyResult, error) {
 		return engine.Evaluate(context.Background(), "test/allow", &PolicyInput{})
 	}
-	
+
 	_ = func() (bool, error) {
 		return engine.CheckTenantExtension(context.Background(), "tenant-id", "extension")
 	}
-	
+
 	_ = func() (bool, error) {
 		return engine.CheckRouteAccess(context.Background(), "tenant-id", "/path", "GET")
 	}
-	
+
 	_ = func() ([]string, error) {
 		return engine.GetTenantExtensions(context.Background(), "tenant-id")
 	}
-	
+
 	_ = func() {
 		engine.Close()
 	}
@@ -155,7 +155,7 @@ func TestPolicyEngine_Integration(t *testing.T) {
 		DecisionPath:  "tenant/extension/allow",
 		ConsoleLogger: false,
 	}
-	
+
 	assert.NotEmpty(t, config.BundlePath)
 	assert.NotEmpty(t, config.BundleName)
 	assert.Equal(t, "tenant/extension/allow", config.DecisionPath)

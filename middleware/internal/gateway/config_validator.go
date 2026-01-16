@@ -70,7 +70,7 @@ func (cv *ConfigValidator) ValidateRouteConfig(c *gin.Context, route *models.Rou
 
 		c.JSON(http.StatusServiceUnavailable, errorResp)
 		c.Abort()
-		
+
 		return &ConfigValidationError{
 			Errors: validationErrors,
 		}
@@ -120,7 +120,7 @@ func (cv *ConfigValidator) ValidateBackendConfig(c *gin.Context, backend *models
 
 		c.JSON(http.StatusServiceUnavailable, errorResp)
 		c.Abort()
-		
+
 		return &ConfigValidationError{
 			Errors: validationErrors,
 		}
@@ -153,7 +153,7 @@ func (cv *ConfigValidator) ValidateRequestHeaders(c *gin.Context, requiredHeader
 
 		c.JSON(http.StatusBadRequest, errorResp)
 		c.Abort()
-		
+
 		return &ConfigValidationError{
 			Errors: validationErrors,
 		}
@@ -182,17 +182,17 @@ func (cv *ConfigValidator) ValidateAPIVersion(c *gin.Context, backend *models.Ba
 				"VERSION_NOT_SUPPORTED",
 				"Requested API version is not supported by the backend",
 			).WithRequestID(requestID).WithDetails(map[string]interface{}{
-				"requested_version":    requestedVersion,
-				"supported_versions":   backend.CompatibleAPIVersions,
-				"backend_url":          backend.URL,
+				"requested_version":  requestedVersion,
+				"supported_versions": backend.CompatibleAPIVersions,
+				"backend_url":        backend.URL,
 			})
 
 			c.JSON(http.StatusConflict, errorResp)
 			c.Abort()
-			
+
 			return &VersionValidationError{
-				RequestedVersion:   requestedVersion,
-				SupportedVersions:  backend.CompatibleAPIVersions,
+				RequestedVersion:  requestedVersion,
+				SupportedVersions: backend.CompatibleAPIVersions,
 			}
 		}
 	}
@@ -219,7 +219,7 @@ func (cv *ConfigValidator) ValidateTenantConfig(c *gin.Context, tenantID string)
 
 		c.JSON(http.StatusBadRequest, errorResp)
 		c.Abort()
-		
+
 		return &ConfigValidationError{
 			Errors: []models.ValidationError{
 				{Field: "tenant_id", Message: "Missing tenant ID"},

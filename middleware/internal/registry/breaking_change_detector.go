@@ -84,29 +84,29 @@ func (d *BreakingChangeDetector) DetectChanges(ctx context.Context, oldSpec, new
 	if err != nil {
 		return nil, fmt.Errorf("failed to load old spec: %w", err)
 	}
-	
+
 	newDoc, err := d.specToDoc(newSpec)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load new spec: %w", err)
 	}
-	
+
 	// Get diff configuration
 	diffConfig := diff.NewConfig()
-	
+
 	// Calculate the diff
 	diffResult, err := diff.Get(diffConfig, oldDoc, newDoc)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate diff: %w", err)
 	}
-	
+
 	changes := make([]SchemaChange, 0)
-	
+
 	// Check for structural changes
 	if diffResult.PathsDiff != nil {
 		deletedCount := len(diffResult.PathsDiff.Deleted)
 		addedCount := len(diffResult.PathsDiff.Added)
 		modifiedCount := len(diffResult.PathsDiff.Modified)
-		
+
 		if deletedCount > 0 {
 			changes = append(changes, SchemaChange{
 				Type:     ChangeTypeBreaking,
@@ -116,7 +116,7 @@ func (d *BreakingChangeDetector) DetectChanges(ctx context.Context, oldSpec, new
 				Message:  fmt.Sprintf("%d endpoint(s) removed", deletedCount),
 			})
 		}
-		
+
 		if addedCount > 0 {
 			changes = append(changes, SchemaChange{
 				Type:     ChangeTypeNonBreaking,
@@ -125,7 +125,7 @@ func (d *BreakingChangeDetector) DetectChanges(ctx context.Context, oldSpec, new
 				Message:  fmt.Sprintf("%d endpoint(s) added", addedCount),
 			})
 		}
-		
+
 		if modifiedCount > 0 {
 			changes = append(changes, SchemaChange{
 				Type:     ChangeTypeBreaking,
@@ -136,10 +136,10 @@ func (d *BreakingChangeDetector) DetectChanges(ctx context.Context, oldSpec, new
 			})
 		}
 	}
-	
+
 	d.logger.Info("Schema changes detected",
 		zap.Int("total", len(changes)))
-	
+
 	return changes, nil
 }
 
@@ -160,25 +160,25 @@ func (d *BreakingChangeDetector) CompareVersions(ctx context.Context, serviceNam
 	if err != nil {
 		return nil, fmt.Errorf("failed to get old schema: %w", err)
 	}
-	
+
 	// Get new schema
 	newSchema, err := d.registry.GetSchema(ctx, serviceName, newVersion)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get new schema: %w", err)
 	}
-	
+
 	return d.DetectChanges(ctx, oldSchema.OpenAPISpec, newSchema.OpenAPISpec)
 }
 
 // GenerateRecommendations generates recommendations based on detected changes
 func (d *BreakingChangeDetector) GenerateRecommendations(changes []SchemaChange, currentVersion string) []string {
 	recommendations := make([]string, 0)
-	
+
 	if !d.HasBreakingChanges(changes) {
 		recommendations = append(recommendations, fmt.Sprintf("No breaking changes detected. Safe to deploy as minor version update (e.g., %s)", d.suggestMinorVersion(currentVersion)))
 		return recommendations
 	}
-	
+
 	// Count breaking changes by category
 	categoryCount := make(map[string]int)
 	for _, change := range changes {
@@ -186,18 +186,18 @@ func (d *BreakingChangeDetector) GenerateRecommendations(changes []SchemaChange,
 			categoryCount[change.Category]++
 		}
 	}
-	
+
 	recommendations = append(recommendations, fmt.Sprintf("Breaking changes detected. Increment major version to %s", d.suggestMajorVersion(currentVersion)))
-	
+
 	for category, count := range categoryCount {
 		recommendations = append(recommendations, fmt.Sprintf("- %d %s change(s) detected", count, category))
 	}
-	
+
 	recommendations = append(recommendations, "Consider:")
 	recommendations = append(recommendations, "  - Maintaining backward compatibility by making fields optional")
 	recommendations = append(recommendations, "  - Using API versioning (e.g., /v2/endpoint)")
 	recommendations = append(recommendations, "  - Providing migration guide for consumers")
-	
+
 	return recommendations
 }
 
@@ -207,7 +207,7 @@ func (d *BreakingChangeDetector) specToDoc(spec map[string]interface{}) (*openap
 	if err != nil {
 		return nil, err
 	}
-	
+
 	loader := openapi3.NewLoader()
 	return loader.LoadFromData(specBytes)
 }
@@ -216,20 +216,20 @@ func (d *BreakingChangeDetector) specToDoc(spec map[string]interface{}) (*openap
 func (d *BreakingChangeDetector) categorizeChange(id string) string {
 	// Map oasdiff change IDs to human-readable categories
 	categoryMap := map[string]string{
-		"request-property-removed":         "field_removed",
-		"response-property-removed":        "field_removed",
-		"request-property-type-changed":    "type_changed",
-		"response-property-type-changed":   "type_changed",
-		"api-path-removed":                 "endpoint_removed",
-		"api-operation-removed":            "operation_removed",
-		"request-property-became-required": "field_required",
+		"request-property-removed":          "field_removed",
+		"response-property-removed":         "field_removed",
+		"request-property-type-changed":     "type_changed",
+		"response-property-type-changed":    "type_changed",
+		"api-path-removed":                  "endpoint_removed",
+		"api-operation-removed":             "operation_removed",
+		"request-property-became-required":  "field_required",
 		"response-property-became-optional": "field_optional",
 	}
-	
+
 	if category, exists := categoryMap[id]; exists {
 		return category
 	}
-	
+
 	return id
 }
 
@@ -250,7 +250,7 @@ func (d *BreakingChangeDetector) getSeverity(level int) string {
 // extractNonBreakingChanges extracts non-breaking changes from diff result
 func (d *BreakingChangeDetector) extractNonBreakingChanges(diffResult *diff.Diff) []SchemaChange {
 	changes := make([]SchemaChange, 0)
-	
+
 	// Check for added endpoints
 	if diffResult.PathsDiff != nil && diffResult.PathsDiff.Added != nil {
 		for range diffResult.PathsDiff.Added {
@@ -262,7 +262,7 @@ func (d *BreakingChangeDetector) extractNonBreakingChanges(diffResult *diff.Diff
 			})
 		}
 	}
-	
+
 	return changes
 }
 

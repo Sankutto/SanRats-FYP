@@ -50,11 +50,11 @@ type CircuitBreaker struct {
 	halfOpenRequests int
 
 	// Metrics
-	totalRequests    int64
-	totalSuccesses   int64
-	totalFailures    int64
-	totalRejections  int64
-	lastAttemptTime  time.Time
+	totalRequests   int64
+	totalSuccesses  int64
+	totalFailures   int64
+	totalRejections int64
+	lastAttemptTime time.Time
 }
 
 // CircuitBreakerConfig holds configuration for circuit breaker

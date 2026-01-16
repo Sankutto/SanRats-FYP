@@ -91,7 +91,7 @@ func TestBackendSelector_SelectBackend(t *testing.T) {
 	for _, b := range backends {
 		db.Create(&b)
 	}
-	
+
 	// SQLite workaround: Explicitly set IsActive=false for backend-4
 	db.Exec("UPDATE backends SET is_active = ? WHERE id = ?", false, "backend-4")
 

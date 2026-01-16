@@ -61,9 +61,9 @@ func (h *TenantObservabilityHandler) GetTenantOverview(c *gin.Context) {
 
 	// Customization usage
 	var customizationStats []struct {
-		CustomizationID string `json:"customization_id"`
-		RequestCount    int64  `json:"request_count"`
-		ErrorCount      int64  `json:"error_count"`
+		CustomizationID string    `json:"customization_id"`
+		RequestCount    int64     `json:"request_count"`
+		ErrorCount      int64     `json:"error_count"`
 		LastUsed        time.Time `json:"last_used"`
 	}
 
@@ -85,10 +85,10 @@ func (h *TenantObservabilityHandler) GetTenantOverview(c *gin.Context) {
 
 	// Policy enforcement stats
 	var policyStats struct {
-		TotalEvaluations   int64 `json:"total_evaluations"`
-		AllowedRequests    int64 `json:"allowed_requests"`
-		DeniedRequests     int64 `json:"denied_requests"`
-		PolicyViolations   int64 `json:"policy_violations"`
+		TotalEvaluations int64 `json:"total_evaluations"`
+		AllowedRequests  int64 `json:"allowed_requests"`
+		DeniedRequests   int64 `json:"denied_requests"`
+		PolicyViolations int64 `json:"policy_violations"`
 	}
 
 	h.db.Table("policy_resolution_logs").
@@ -276,11 +276,11 @@ func (h *TenantObservabilityHandler) GetTenantMiddlewareFlow(c *gin.Context) {
 
 	// Get all middleware execution logs for this request
 	var logs []struct {
-		Timestamp       time.Time              `json:"timestamp"`
-		Stage           string                 `json:"stage"`
-		Details         map[string]interface{} `json:"details"`
-		DurationMs      float64                `json:"duration_ms"`
-		Status          string                 `json:"status"`
+		Timestamp  time.Time              `json:"timestamp"`
+		Stage      string                 `json:"stage"`
+		Details    map[string]interface{} `json:"details"`
+		DurationMs float64                `json:"duration_ms"`
+		Status     string                 `json:"status"`
 	}
 
 	h.db.Table("metrics_logs").
@@ -361,12 +361,12 @@ func (h *TenantObservabilityHandler) GetTenantsList(c *gin.Context) {
 	hours := c.DefaultQuery("hours", "24")
 
 	var tenants []struct {
-		TenantID             string    `json:"tenant_id"`
-		TenantName           string    `json:"tenant_name"`
-		RequestCount         int64     `json:"request_count"`
-		CustomizationCount   int64     `json:"customization_count"`
-		ErrorCount           int64     `json:"error_count"`
-		LastActivity         *time.Time `json:"last_activity"`
+		TenantID           string     `json:"tenant_id"`
+		TenantName         string     `json:"tenant_name"`
+		RequestCount       int64      `json:"request_count"`
+		CustomizationCount int64      `json:"customization_count"`
+		ErrorCount         int64      `json:"error_count"`
+		LastActivity       *time.Time `json:"last_activity"`
 	}
 
 	// Calculate cutoff time in Go

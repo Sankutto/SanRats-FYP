@@ -315,8 +315,8 @@ func TestCircuitBreakerWithMultipleBackends(t *testing.T) {
 // TestCircuitBreakerHalfOpenAllowed tests that half-open circuits are allowed for testing
 func TestCircuitBreakerHalfOpenAllowed(t *testing.T) {
 	manager := NewCircuitBreakerManager(CircuitBreakerConfig{
-		MaxFailures:  2,
-		Timeout:      time.Millisecond * 100,
+		MaxFailures:     2,
+		Timeout:         time.Millisecond * 100,
 		HalfOpenMaxReqs: 2,
 	})
 

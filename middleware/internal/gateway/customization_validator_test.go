@@ -260,12 +260,12 @@ func TestCustomizationValidator_Integration(t *testing.T) {
 	db.Create(binding)
 
 	tests := []struct {
-		name                       string
-		tenantID                   string
-		routeRequirements          []string
-		allowWithoutCustomization  bool
-		expectValidationError      bool
-		expectedStatus             int
+		name                      string
+		tenantID                  string
+		routeRequirements         []string
+		allowWithoutCustomization bool
+		expectValidationError     bool
+		expectedStatus            int
 	}{
 		{
 			name:                      "Tenant with required customization - should pass",
