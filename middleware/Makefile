@@ -37,6 +37,13 @@ test-unit:
 	@echo "Running unit tests..."
 	go test ./internal/... ./pkg/... -v -short
 
+test-unit-db: docker-up
+	@echo "Running all unit tests with database..."
+	@sleep 2
+	DATABASE_URL="postgresql://test:test@localhost:5432/testdb?sslmode=disable" \
+	go test ./internal/... ./pkg/... -v
+	@$(MAKE) docker-down
+
 test-integration:
 	@echo "Running integration tests (requires Docker)..."
 	go test ./test/integration/... -v -timeout 5m
@@ -44,6 +51,15 @@ test-integration:
 test-all:
 	@echo "Running all tests with coverage..."
 	go test ./... -v -cover -timeout 10m
+
+test-all-db: docker-up
+	@echo "Running all tests with database and coverage..."
+	@sleep 2
+	DATABASE_URL="postgresql://test:test@localhost:5432/testdb?sslmode=disable" \
+	REDIS_ADDR="localhost:6379" \
+	OPA_URL="http://localhost:8181" \
+	go test ./... -v -cover -timeout 10m
+	@$(MAKE) docker-down
 
 # Coverage targets
 coverage:

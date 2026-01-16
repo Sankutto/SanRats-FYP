@@ -61,7 +61,7 @@ func setupEndpointPolicyTestDB(t *testing.T) *gorm.DB {
 
 	// Create a unique schema for PostgreSQL or use main for SQLite
 	testSchema := fmt.Sprintf("test_%s", strings.ReplaceAll(uuid.New().String(), "-", "_"))
-	
+
 	if dbURL != "" {
 		// Create schema for PostgreSQL
 		db.Exec(fmt.Sprintf("CREATE SCHEMA IF NOT EXISTS %s", testSchema))
