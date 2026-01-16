@@ -126,16 +126,9 @@ jobs:
           - 6379:6379
 
       opa:
-        image: openpolicyagent/opa:latest
-        options: >-
-          --health-cmd "wget --no-verbose --tries=1 --spider http://localhost:8181/health || exit 1"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+        image: openpolicyagent/opa:0.60.0
         ports:
           - 8181:8181
-        env:
-          OPA_LOG_LEVEL: info
     
     steps:
       - name: Checkout code
@@ -166,7 +159,14 @@ jobs:
             sleep 2
           done
           
-          echo "Services are ready!"
+          echo "Waiting for OPA..."
+          for i in {1..30}; do
+            curl -f http://localhost:8181/health && break
+            echo "Waiting for OPA... ($i/30)"
+            sleep 2
+          done
+          
+          echo "All services are ready!"
 
       - name: Run integration tests
         env:
@@ -275,7 +275,6 @@ jobs:
         run: |
           mkdir -p bin
           go build -v -o bin/middleware ./cmd/server
-          go build -v -o bin/mock-backend ./cmd/mock-backend
           go build -v -o bin/migrate ./cmd/migrate
 
       - name: Test binary execution
@@ -306,11 +305,6 @@ jobs:
         working-directory: ./middleware
         run: |
           docker build -t sanrats-middleware:test -f Dockerfile .
-          
-      - name: Build mock-backend Docker image
-        working-directory: ./middleware
-        run: |
-          docker build -t sanrats-mock-backend:test -f Dockerfile.mock-backend .
 
       - name: Test Docker images
         run: |

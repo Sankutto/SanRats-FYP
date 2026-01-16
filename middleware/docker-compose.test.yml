@@ -39,14 +39,6 @@ services:
     volumes:
       - ./policies:/policies
 
-  mock-backend:
-    build:
-      context: .
-      dockerfile: Dockerfile.mock-backend
-    container_name: sanrats-mock-backend-test
-    ports:
-      - "8081:8081"
-
   middleware:
     build:
       context: .
@@ -58,8 +50,6 @@ services:
       redis:
         condition: service_healthy
       opa:
-        condition: service_started
-      mock-backend:
         condition: service_started
     ports:
       - "8080:8080"

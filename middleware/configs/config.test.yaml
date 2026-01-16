@@ -25,11 +25,6 @@ redis:
   min_idle_conns: 2
   cache_ttl: 300
 
-backend:
-  base_url: http://mock-backend:8081
-  timeout: 10
-  max_retries: 3
-
 auth:
   jwt_secret: test-secret-key-for-testing
   jwt_expiry: 3600
