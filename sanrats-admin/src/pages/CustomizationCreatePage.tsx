@@ -208,11 +208,11 @@ const CustomizationCreatePage: React.FC = () => {
                 <Select
                   placeholder="Select tenant"
                   showSearch
-                  filterOption={(input, option) =>
-                    (option?.children as string)
-                      .toLowerCase()
-                      .includes(input.toLowerCase())
-                  }
+                  filterOption={(input, option) => {
+                    const label = option?.label || option?.children;
+                    const searchText = String(label || "").toLowerCase();
+                    return searchText.includes(input.toLowerCase());
+                  }}
                 >
                   {tenants.map((tenant) => (
                     <Option key={tenant.tenant_id} value={tenant.tenant_id}>
