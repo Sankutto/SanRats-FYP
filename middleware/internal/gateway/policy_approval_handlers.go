@@ -99,7 +99,7 @@ func (h *PolicyApprovalHandler) ApprovePolicy(c *gin.Context) {
 		})
 		return
 	}
-	
+
 	// Default to test user if no email set
 	if approverEmail == "" {
 		approverEmail = "test-admin@sanrats.com"
@@ -175,7 +175,7 @@ func (h *PolicyApprovalHandler) RejectPolicy(c *gin.Context) {
 		})
 		return
 	}
-	
+
 	// Default to test user if no email set
 	if rejecterEmail == "" {
 		rejecterEmail = "test-admin@sanrats.com"

@@ -8,31 +8,31 @@ import (
 
 // Backend represents a backend server in the pool (old model for compatibility)
 type Backend struct {
-	ID       string    `json:"id" gorm:"primaryKey"`
-	Name     string    `json:"name" gorm:"not null"`
-	URL      string    `json:"url" gorm:"not null"` // e.g., http://localhost:8081
-	Weight   int       `json:"weight" gorm:"default:1"`
-	IsActive bool      `json:"is_active" gorm:"default:true"`
-	
+	ID       string `json:"id" gorm:"primaryKey"`
+	Name     string `json:"name" gorm:"not null"`
+	URL      string `json:"url" gorm:"not null"` // e.g., http://localhost:8081
+	Weight   int    `json:"weight" gorm:"default:1"`
+	IsActive bool   `json:"is_active" gorm:"default:true"`
+
 	// Health check fields
 	IsHealthy          bool      `json:"is_healthy" gorm:"default:true"`
 	LastHealthCheck    time.Time `json:"last_health_check"`
 	HealthCheckURL     string    `json:"health_check_url"`     // e.g., /health
 	HealthCheckTimeout int       `json:"health_check_timeout"` // seconds
-	
+
 	// Connection tracking
-	ActiveConnections int       `json:"active_connections" gorm:"default:0"`
-	TotalRequests     int64     `json:"total_requests" gorm:"default:0"`
-	FailedRequests    int64     `json:"failed_requests" gorm:"default:0"`
-	
+	ActiveConnections int   `json:"active_connections" gorm:"default:0"`
+	TotalRequests     int64 `json:"total_requests" gorm:"default:0"`
+	FailedRequests    int64 `json:"failed_requests" gorm:"default:0"`
+
 	// Version-aware fields
-	ServiceVersion         string        `json:"service_version" gorm:"index"`
-	APIVersion             string        `json:"api_version" gorm:"index"`
-	SchemaID               string        `json:"schema_id" gorm:"index"`
-	CompatibleAPIVersions  StringArray   `json:"compatible_api_versions" gorm:"type:text[]"`
-	SupportedFeatures      StringArray   `json:"supported_features" gorm:"type:text[]"`
-	BreakingChanges        StringArray   `json:"breaking_changes" gorm:"type:text[]"`
-	
+	ServiceVersion        string      `json:"service_version" gorm:"index"`
+	APIVersion            string      `json:"api_version" gorm:"index"`
+	SchemaID              string      `json:"schema_id" gorm:"index"`
+	CompatibleAPIVersions StringArray `json:"compatible_api_versions" gorm:"type:text[]"`
+	SupportedFeatures     StringArray `json:"supported_features" gorm:"type:text[]"`
+	BreakingChanges       StringArray `json:"breaking_changes" gorm:"type:text[]"`
+
 	// Metadata
 	RouteID   string    `json:"route_id" gorm:"index"`
 	CreatedAt time.Time `json:"created_at"`
@@ -56,11 +56,11 @@ func (s *StringArray) Scan(value interface{}) error {
 		*s = []string{}
 		return nil
 	}
-	
+
 	bytes, ok := value.([]byte)
 	if !ok {
 		return nil
 	}
-	
+
 	return json.Unmarshal(bytes, s)
 }

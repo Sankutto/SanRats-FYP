@@ -10,35 +10,35 @@ import (
 
 // PolicyVersion represents a versioned OPA policy
 type PolicyVersion struct {
-	ID                  string     `json:"id" gorm:"primaryKey"`
-	Name                string     `json:"name" gorm:"not null;index:idx_policy_version_name"`          // e.g., "tenant_route"
-	Version             string     `json:"version" gorm:"not null;index:idx_policy_version_name"`       // e.g., "v3.0.0"
-	RegoContent         string     `json:"rego_content" gorm:"type:text;not null"`                      // Full Rego policy code
-	Author              string     `json:"author" gorm:"not null"`                                      // User/system that created
-	Changelog           string     `json:"changelog" gorm:"type:text"`                                  // Description of changes
-	
+	ID          string `json:"id" gorm:"primaryKey"`
+	Name        string `json:"name" gorm:"not null;index:idx_policy_version_name"`    // e.g., "tenant_route"
+	Version     string `json:"version" gorm:"not null;index:idx_policy_version_name"` // e.g., "v3.0.0"
+	RegoContent string `json:"rego_content" gorm:"type:text;not null"`                // Full Rego policy code
+	Author      string `json:"author" gorm:"not null"`                                // User/system that created
+	Changelog   string `json:"changelog" gorm:"type:text"`                            // Description of changes
+
 	// Approval workflow
-	ApprovalStatus      string     `json:"approval_status" gorm:"type:varchar(20);default:'draft';index"` // draft, pending, approved, rejected
-	ApprovedBy          *string    `json:"approved_by" gorm:"type:varchar(255)"`                       // Email of approver
-	ApprovedAt          *time.Time `json:"approved_at"`                                                // When approved
-	RejectedBy          *string    `json:"rejected_by" gorm:"type:varchar(255)"`                       // Email of rejecter
-	RejectedAt          *time.Time `json:"rejected_at"`                                                // When rejected
-	RejectionReason     string     `json:"rejection_reason" gorm:"type:text"`                          // Why rejected
-	
+	ApprovalStatus  string     `json:"approval_status" gorm:"type:varchar(20);default:'draft';index"` // draft, pending, approved, rejected
+	ApprovedBy      *string    `json:"approved_by" gorm:"type:varchar(255)"`                          // Email of approver
+	ApprovedAt      *time.Time `json:"approved_at"`                                                   // When approved
+	RejectedBy      *string    `json:"rejected_by" gorm:"type:varchar(255)"`                          // Email of rejecter
+	RejectedAt      *time.Time `json:"rejected_at"`                                                   // When rejected
+	RejectionReason string     `json:"rejection_reason" gorm:"type:text"`                             // Why rejected
+
 	// Deployment
-	IsActive            bool       `json:"is_active" gorm:"default:false;index"`                        // Only one active per name
-	IsShadow            bool       `json:"is_shadow" gorm:"default:false"`                              // Shadow mode testing
-	RolloutPercentage   int        `json:"rollout_percentage" gorm:"default:0"`                         // Staged rollout: 0, 10, 50, 100
-	
+	IsActive          bool `json:"is_active" gorm:"default:false;index"` // Only one active per name
+	IsShadow          bool `json:"is_shadow" gorm:"default:false"`       // Shadow mode testing
+	RolloutPercentage int  `json:"rollout_percentage" gorm:"default:0"`  // Staged rollout: 0, 10, 50, 100
+
 	// Metrics
-	EvaluationCount     int64      `json:"evaluation_count" gorm:"default:0"`                           // Number of evaluations
-	DecisionDivergence  float64    `json:"decision_divergence" gorm:"default:0"`                        // % divergence from active policy
-	
+	EvaluationCount    int64   `json:"evaluation_count" gorm:"default:0"`    // Number of evaluations
+	DecisionDivergence float64 `json:"decision_divergence" gorm:"default:0"` // % divergence from active policy
+
 	// Timestamps
-	CreatedAt           time.Time  `json:"created_at"`
-	ActivatedAt         *time.Time `json:"activated_at"`                                                // When it became active
-	DeactivatedAt       *time.Time `json:"deactivated_at"`                                              // When it was deactivated
-	UpdatedAt           time.Time  `json:"updated_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	ActivatedAt   *time.Time `json:"activated_at"`   // When it became active
+	DeactivatedAt *time.Time `json:"deactivated_at"` // When it was deactivated
+	UpdatedAt     time.Time  `json:"updated_at"`
 }
 
 // TableName overrides the table name

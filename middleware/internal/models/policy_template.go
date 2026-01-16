@@ -27,12 +27,12 @@ func (j *JSONB) Scan(value interface{}) error {
 		*j = make(map[string]interface{})
 		return nil
 	}
-	
+
 	bytes, ok := value.([]byte)
 	if !ok {
 		return nil
 	}
-	
+
 	return json.Unmarshal(bytes, j)
 }
 
@@ -53,12 +53,12 @@ func (j *JSONArray) Scan(value interface{}) error {
 		*j = []interface{}{}
 		return nil
 	}
-	
+
 	bytes, ok := value.([]byte)
 	if !ok {
 		return nil
 	}
-	
+
 	return json.Unmarshal(bytes, j)
 }
 
@@ -141,19 +141,19 @@ func (pt *PolicyTemplate) ValidateParameters(params map[string]interface{}) erro
 type GenerationStatus string
 
 const (
-	GenerationStatusPending          GenerationStatus = "PENDING"
-	GenerationStatusGenerated        GenerationStatus = "GENERATED"
-	GenerationStatusFailed           GenerationStatus = "FAILED"
+	GenerationStatusPending           GenerationStatus = "PENDING"
+	GenerationStatusGenerated         GenerationStatus = "GENERATED"
+	GenerationStatusFailed            GenerationStatus = "FAILED"
 	GenerationStatusNeedsRegeneration GenerationStatus = "NEEDS_REGENERATION"
 )
 
 // TenantPolicyBinding links a tenant to a policy template with custom parameters
 type TenantPolicyBinding struct {
-	ID                string `json:"id" gorm:"primaryKey;type:uuid"`
-	TenantID          string `json:"tenant_id" gorm:"not null"`
-	PolicyTemplateID  string `json:"policy_template_id" gorm:"column:template_id;type:uuid;not null"`
-	PolicyTemplate    PolicyTemplate `json:"policy_template,omitempty" gorm:"foreignKey:PolicyTemplateID"`
-	
+	ID               string         `json:"id" gorm:"primaryKey;type:uuid"`
+	TenantID         string         `json:"tenant_id" gorm:"not null"`
+	PolicyTemplateID string         `json:"policy_template_id" gorm:"column:template_id;type:uuid;not null"`
+	PolicyTemplate   PolicyTemplate `json:"policy_template,omitempty" gorm:"foreignKey:PolicyTemplateID"`
+
 	// Database columns that exist
 	EndpointPattern   string     `json:"endpoint_pattern" gorm:"type:varchar(500);not null"`
 	Method            string     `json:"method" gorm:"type:varchar(10);not null"`
@@ -203,8 +203,8 @@ func (tpb *TenantPolicyBinding) NeedsRegeneration() bool {
 
 // PolicyGenerationLog tracks policy generation history
 type PolicyGenerationLog struct {
-	ID        string `json:"id" gorm:"primaryKey;type:uuid"`
-	BindingID string `json:"binding_id" gorm:"type:uuid;not null"`
+	ID        string              `json:"id" gorm:"primaryKey;type:uuid"`
+	BindingID string              `json:"binding_id" gorm:"type:uuid;not null"`
 	Binding   TenantPolicyBinding `json:"binding,omitempty" gorm:"foreignKey:BindingID"`
 
 	// Generation context
@@ -256,9 +256,9 @@ type EndpointVersionRequirement struct {
 	FeatureType FeatureType `json:"feature_type" gorm:"not null"`
 
 	// Version requirements
-	MinimumAPIVersion  string      `json:"minimum_api_version" gorm:"not null"`
-	MaximumAPIVersion  *string     `json:"maximum_api_version"`
-	SupportedVersions  StringArray `json:"supported_versions" gorm:"type:text[]"`
+	MinimumAPIVersion string      `json:"minimum_api_version" gorm:"not null"`
+	MaximumAPIVersion *string     `json:"maximum_api_version"`
+	SupportedVersions StringArray `json:"supported_versions" gorm:"type:text[]"`
 
 	// Route restrictions
 	AppliesToRoutes StringArray `json:"applies_to_routes" gorm:"type:text[]"`
@@ -350,19 +350,19 @@ func matchesPattern(path, pattern string) bool {
 
 // ActiveTenantPolicy represents the view data for active tenant policies
 type ActiveTenantPolicy struct {
-	BindingID          string                 `json:"binding_id"`
-	TenantID           string                 `json:"tenant_id"`
-	BindingName        string                 `json:"binding_name"`
-	TemplateName       string                 `json:"template_name"`
-	Category           PolicyTemplateCategory `json:"category"`
-	TemplateVersion    string                 `json:"template_version"`
-	Parameters         map[string]interface{} `json:"parameters"`
-	Priority           int                    `json:"priority"`
-	GenerationStatus   GenerationStatus       `json:"generation_status"`
-	LastGeneratedAt    *time.Time             `json:"last_generated_at"`
-	PolicyVersionID    *string                `json:"policy_version_id"`
-	PolicyVersion      *string                `json:"policy_version"`
-	PolicyIsActive     *bool                  `json:"policy_is_active"`
+	BindingID        string                 `json:"binding_id"`
+	TenantID         string                 `json:"tenant_id"`
+	BindingName      string                 `json:"binding_name"`
+	TemplateName     string                 `json:"template_name"`
+	Category         PolicyTemplateCategory `json:"category"`
+	TemplateVersion  string                 `json:"template_version"`
+	Parameters       map[string]interface{} `json:"parameters"`
+	Priority         int                    `json:"priority"`
+	GenerationStatus GenerationStatus       `json:"generation_status"`
+	LastGeneratedAt  *time.Time             `json:"last_generated_at"`
+	PolicyVersionID  *string                `json:"policy_version_id"`
+	PolicyVersion    *string                `json:"policy_version"`
+	PolicyIsActive   *bool                  `json:"policy_is_active"`
 }
 
 // PolicyTemplateUsage represents template usage statistics

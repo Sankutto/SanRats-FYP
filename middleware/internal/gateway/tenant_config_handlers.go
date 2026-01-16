@@ -37,7 +37,7 @@ func stringArrayToJSONArray(arr []string) models.JSONArray {
 	return result
 }
 
-// Helper: Convert string (JSON) to JSONB  
+// Helper: Convert string (JSON) to JSONB
 func stringToJSONB(s string) models.JSONB {
 	if s == "" || s == "{}" {
 		return models.JSONB{}
@@ -53,22 +53,22 @@ func stringToJSONB(s string) models.JSONB {
 // CreateTenantConfig creates a new tenant configuration
 func (h *TenantConfigHandler) CreateTenantConfig(c *gin.Context) {
 	var req struct {
-		TenantID              string   `json:"tenant_id" binding:"required"`
-		TenantName            string   `json:"tenant_name" binding:"required"`
-		Tier                  string   `json:"tier" binding:"required"`
-		AllowedRoutes         []string `json:"allowed_routes"`
-		BlockedRoutes         []string `json:"blocked_routes"`
-		RoutePatterns         []string `json:"route_patterns"`
-		EnabledExtensions     []string `json:"enabled_extensions"`
-		CustomizationConfig   string   `json:"customization_config"`
-		RateLimitPerMinute    int      `json:"rate_limit_per_minute"`
-		RateLimitPerHour      int      `json:"rate_limit_per_hour"`
-		BurstLimit            int      `json:"burst_limit"`
-		CircuitBreakerEnabled bool     `json:"circuit_breaker_enabled"`
-		CircuitBreakerThreshold int    `json:"circuit_breaker_threshold"`
-		CircuitBreakerTimeout int      `json:"circuit_breaker_timeout"`
-		CacheEnabled          bool     `json:"cache_enabled"`
-		CacheTTL              int      `json:"cache_ttl"`
+		TenantID                string   `json:"tenant_id" binding:"required"`
+		TenantName              string   `json:"tenant_name" binding:"required"`
+		Tier                    string   `json:"tier" binding:"required"`
+		AllowedRoutes           []string `json:"allowed_routes"`
+		BlockedRoutes           []string `json:"blocked_routes"`
+		RoutePatterns           []string `json:"route_patterns"`
+		EnabledExtensions       []string `json:"enabled_extensions"`
+		CustomizationConfig     string   `json:"customization_config"`
+		RateLimitPerMinute      int      `json:"rate_limit_per_minute"`
+		RateLimitPerHour        int      `json:"rate_limit_per_hour"`
+		BurstLimit              int      `json:"burst_limit"`
+		CircuitBreakerEnabled   bool     `json:"circuit_breaker_enabled"`
+		CircuitBreakerThreshold int      `json:"circuit_breaker_threshold"`
+		CircuitBreakerTimeout   int      `json:"circuit_breaker_timeout"`
+		CacheEnabled            bool     `json:"cache_enabled"`
+		CacheTTL                int      `json:"cache_ttl"`
 	}
 
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -103,10 +103,10 @@ func (h *TenantConfigHandler) CreateTenantConfig(c *gin.Context) {
 		EnabledExtensions:   stringArrayToJSONArray(req.EnabledExtensions),
 		CustomizationConfig: stringToJSONB(req.CustomizationConfig),
 		// Note: Rate limiting and circuit breaker fields not in DB schema
-		CreatedBy:           userEmail,
-		UpdatedBy:           userEmail,
-		CreatedAt:           time.Now(),
-		UpdatedAt:           time.Now(),
+		CreatedBy: userEmail,
+		UpdatedBy: userEmail,
+		CreatedAt: time.Now(),
+		UpdatedAt: time.Now(),
 	}
 
 	if err := h.db.Create(&config).Error; err != nil {

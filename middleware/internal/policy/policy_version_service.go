@@ -16,10 +16,10 @@ import (
 
 // PolicyVersionService manages policy versions and lifecycle
 type PolicyVersionService struct {
-	db           *gorm.DB
-	logger       *zap.Logger
-	policyDir    string
-	opaEngine    *opa.PolicyEngine
+	db        *gorm.DB
+	logger    *zap.Logger
+	policyDir string
+	opaEngine *opa.PolicyEngine
 }
 
 // NewPolicyVersionService creates a new policy version service
@@ -62,15 +62,15 @@ func (s *PolicyVersionService) CreatePolicyVersion(name, version, regoContent, a
 
 	// Create new policy version
 	policy := &models.PolicyVersion{
-		ID:           uuid.New().String(),
-		Name:         name,
-		Version:      version,
-		RegoContent:  regoContent,
-		Author:       author,
-		Changelog:    changelog,
-		IsActive:     false,
-		IsShadow:     false,
-		CreatedAt:    time.Now(),
+		ID:          uuid.New().String(),
+		Name:        name,
+		Version:     version,
+		RegoContent: regoContent,
+		Author:      author,
+		Changelog:   changelog,
+		IsActive:    false,
+		IsShadow:    false,
+		CreatedAt:   time.Now(),
 	}
 
 	if err := s.db.Create(policy).Error; err != nil {
@@ -123,11 +123,11 @@ func (s *PolicyVersionService) ListPolicyVersions(name string, activeOnly bool) 
 func (s *PolicyVersionService) GetActivePolicy(name string) (*models.PolicyVersion, error) {
 	var policy models.PolicyVersion
 	err := s.db.Where("name = ? AND is_active = ?", name, true).First(&policy).Error
-	
+
 	if err == gorm.ErrRecordNotFound {
 		return nil, fmt.Errorf("no active policy found for %s", name)
 	}
-	
+
 	if err != nil {
 		return nil, fmt.Errorf("failed to get active policy: %w", err)
 	}
@@ -161,7 +161,7 @@ func (s *PolicyVersionService) ActivatePolicy(id string) (*models.PolicyVersion,
 	if err := tx.Model(&models.PolicyVersion{}).
 		Where("name = ? AND is_active = ?", policy.Name, true).
 		Updates(map[string]interface{}{
-			"is_active":     false,
+			"is_active":      false,
 			"deactivated_at": time.Now(),
 		}).Error; err != nil {
 		tx.Rollback()

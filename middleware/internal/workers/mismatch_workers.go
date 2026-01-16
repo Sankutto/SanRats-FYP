@@ -237,7 +237,7 @@ func (ma *MismatchAggregator) flushBatch(ctx context.Context, batch map[string]*
 			zap.Int("records", len(batch)),
 			zap.Duration("duration", duration),
 		)
-		
+
 		// Record processing duration metric
 		observability.RecordMismatchProcessingDuration(duration.Seconds())
 	}

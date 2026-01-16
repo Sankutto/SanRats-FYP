@@ -50,99 +50,99 @@ import (
 // @tag.description Health check endpoints
 
 func main() {
-    // Initialize logger
-    if err := logger.InitLogger(); err != nil {
-        log.Fatalf("Failed to initialize logger: %v", err)
-    }
-    defer logger.Sync()
+	// Initialize logger
+	if err := logger.InitLogger(); err != nil {
+		log.Fatalf("Failed to initialize logger: %v", err)
+	}
+	defer logger.Sync()
 
-    // Load configuration
-    cfg, err := config.LoadConfig()
-    if err != nil {
-        logger.Fatal("Failed to load configuration", "error", err)
-    }
+	// Load configuration
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		logger.Fatal("Failed to load configuration", "error", err)
+	}
 
-    // Initialize database
-    db, err := database.NewPostgresConnection(cfg.Database)
-    if err != nil {
-        logger.Fatal("Failed to connect to database", "error", err)
-    }
-    logger.Info("Database connection established")
+	// Initialize database
+	db, err := database.NewPostgresConnection(cfg.Database)
+	if err != nil {
+		logger.Fatal("Failed to connect to database", "error", err)
+	}
+	logger.Info("Database connection established")
 
-    // Run migrations
-    if err := database.RunMigrations(db); err != nil {
-        logger.Fatal("Failed to run migrations", "error", err)
-    }
+	// Run migrations
+	if err := database.RunMigrations(db); err != nil {
+		logger.Fatal("Failed to run migrations", "error", err)
+	}
 
-    // Initialize Redis cache
-    redisClient, err := cache.NewRedisClient(cfg.Redis)
-    if err != nil {
-        logger.Fatal("Failed to connect to Redis", "error", err)
-    }
-    defer redisClient.Close()
-    logger.Info("Redis connection established")
+	// Initialize Redis cache
+	redisClient, err := cache.NewRedisClient(cfg.Redis)
+	if err != nil {
+		logger.Fatal("Failed to connect to Redis", "error", err)
+	}
+	defer redisClient.Close()
+	logger.Info("Redis connection established")
 
-    // Initialize observability (metrics, tracing)
-    if err := observability.InitMetrics(); err != nil {
-        logger.Fatal("Failed to initialize metrics", "error", err)
-    }
+	// Initialize observability (metrics, tracing)
+	if err := observability.InitMetrics(); err != nil {
+		logger.Fatal("Failed to initialize metrics", "error", err)
+	}
 
-    // Initialize event consumer
-    eventConsumer := events.NewEventConsumer(redisClient.GetClient(), logger.GetLogger())
-    tenantHandler := events.NewTenantEventHandler(db)
-    
-    // Register event handlers
-    eventConsumer.RegisterHandler(events.EventTypeTenantCreated, tenantHandler.HandleTenantCreated)
-    eventConsumer.RegisterHandler(events.EventTypeTenantUpdated, tenantHandler.HandleTenantUpdated)
-    eventConsumer.RegisterHandler(events.EventTypeTenantDeleted, tenantHandler.HandleTenantDeleted)
-    
-    // Start event consumer in background
-    eventCtx, eventCancel := context.WithCancel(context.Background())
-    defer eventCancel()
-    go func() {
-        channel := "sanrats:tenant:events"
-        logger.Info("Starting event consumer", "channel", channel)
-        if err := eventConsumer.Start(eventCtx, channel); err != nil && err != context.Canceled {
-            logger.Error("Event consumer stopped with error", "error", err)
-        }
-    }()
+	// Initialize event consumer
+	eventConsumer := events.NewEventConsumer(redisClient.GetClient(), logger.GetLogger())
+	tenantHandler := events.NewTenantEventHandler(db)
 
-    // Initialize router with all middleware components
-    router := gateway.SetupRouter(cfg, db, redisClient)
+	// Register event handlers
+	eventConsumer.RegisterHandler(events.EventTypeTenantCreated, tenantHandler.HandleTenantCreated)
+	eventConsumer.RegisterHandler(events.EventTypeTenantUpdated, tenantHandler.HandleTenantUpdated)
+	eventConsumer.RegisterHandler(events.EventTypeTenantDeleted, tenantHandler.HandleTenantDeleted)
 
-    // Create HTTP server
-    srv := &http.Server{
-        Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
-        Handler:      router,
-        ReadTimeout:  time.Duration(cfg.Server.ReadTimeout) * time.Second,
-        WriteTimeout: time.Duration(cfg.Server.WriteTimeout) * time.Second,
-        IdleTimeout:  time.Duration(cfg.Server.IdleTimeout) * time.Second,
-    }
+	// Start event consumer in background
+	eventCtx, eventCancel := context.WithCancel(context.Background())
+	defer eventCancel()
+	go func() {
+		channel := "sanrats:tenant:events"
+		logger.Info("Starting event consumer", "channel", channel)
+		if err := eventConsumer.Start(eventCtx, channel); err != nil && err != context.Canceled {
+			logger.Error("Event consumer stopped with error", "error", err)
+		}
+	}()
 
-    // Start server in goroutine
-    go func() {
-        logger.Info("Starting Middleware CCP server", "port", cfg.Server.Port)
-        if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-            logger.Fatal("Failed to start server", "error", err)
-        }
-    }()
+	// Initialize router with all middleware components
+	router := gateway.SetupRouter(cfg, db, redisClient)
 
-    // Graceful shutdown
-    quit := make(chan os.Signal, 1)
-    signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
-    <-quit
+	// Create HTTP server
+	srv := &http.Server{
+		Addr:         fmt.Sprintf(":%d", cfg.Server.Port),
+		Handler:      router,
+		ReadTimeout:  time.Duration(cfg.Server.ReadTimeout) * time.Second,
+		WriteTimeout: time.Duration(cfg.Server.WriteTimeout) * time.Second,
+		IdleTimeout:  time.Duration(cfg.Server.IdleTimeout) * time.Second,
+	}
 
-    logger.Info("Shutting down server...")
+	// Start server in goroutine
+	go func() {
+		logger.Info("Starting Middleware CCP server", "port", cfg.Server.Port)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Fatal("Failed to start server", "error", err)
+		}
+	}()
 
-    // Cancel event consumer
-    eventCancel()
+	// Graceful shutdown
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
 
-    ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-    defer cancel()
+	logger.Info("Shutting down server...")
 
-    if err := srv.Shutdown(ctx); err != nil {
-        logger.Fatal("Server forced to shutdown", "error", err)
-    }
+	// Cancel event consumer
+	eventCancel()
 
-    logger.Info("Server exited successfully")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(ctx); err != nil {
+		logger.Fatal("Server forced to shutdown", "error", err)
+	}
+
+	logger.Info("Server exited successfully")
 }

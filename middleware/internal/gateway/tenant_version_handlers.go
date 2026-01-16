@@ -60,9 +60,9 @@ type MigrateTenantResponse struct {
 
 // VersionUsageStats represents version usage statistics
 type VersionUsageStats struct {
-	TotalTenants          int64                    `json:"total_tenants"`
-	Versions              []VersionUsage           `json:"versions"`
-	DeprecationCandidates []DeprecationCandidate   `json:"deprecation_candidates"`
+	TotalTenants          int64                  `json:"total_tenants"`
+	Versions              []VersionUsage         `json:"versions"`
+	DeprecationCandidates []DeprecationCandidate `json:"deprecation_candidates"`
 }
 
 // VersionUsage represents usage statistics for a specific version
@@ -248,12 +248,12 @@ func (h *TenantVersionHandler) MigrateTenantVersion(c *gin.Context) {
 
 	if !hasCompatible && !req.Force {
 		c.JSON(http.StatusConflict, gin.H{
-			"error":             "incompatible_version",
-			"message":           "No backends support the target version",
-			"required_features": config.EnabledFeatures,
+			"error":              "incompatible_version",
+			"message":            "No backends support the target version",
+			"required_features":  config.EnabledFeatures,
 			"available_backends": []string{},
-			"request_id":        c.GetString("request_id"),
-			"timestamp":         time.Now(),
+			"request_id":         c.GetString("request_id"),
+			"timestamp":          time.Now(),
 		})
 		return
 	}

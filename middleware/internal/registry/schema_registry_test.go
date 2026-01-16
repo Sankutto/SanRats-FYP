@@ -53,7 +53,7 @@ func TestSchemaRegistry_RegisterSchema(t *testing.T) {
 		logger := zap.NewNop()
 		registry := NewSchemaRegistry(db, nil, logger)
 		ctx := context.Background()
-		
+
 		schema := &models.SchemaVersion{
 			ServiceName:  "user-service",
 			Version:      "1.0.0",
@@ -79,7 +79,7 @@ func TestSchemaRegistry_RegisterSchema(t *testing.T) {
 		logger := zap.NewNop()
 		registry := NewSchemaRegistry(db, nil, logger)
 		ctx := context.Background()
-		
+
 		schema1 := &models.SchemaVersion{
 			ServiceName:  "user-service",
 			Version:      "1.0.1",
@@ -116,7 +116,7 @@ func TestSchemaRegistry_RegisterSchema(t *testing.T) {
 		logger := zap.NewNop()
 		registry := NewSchemaRegistry(db, nil, logger)
 		ctx := context.Background()
-		
+
 		// First schema
 		schema := &models.SchemaVersion{
 			ServiceName:  "payment-service",
@@ -132,9 +132,9 @@ func TestSchemaRegistry_RegisterSchema(t *testing.T) {
 
 		// Try to register again with same service@version but different spec
 		schema2 := &models.SchemaVersion{
-			ServiceName:  "payment-service",
-			Version:      "1.0.0",
-			APIVersion:   "v1",
+			ServiceName: "payment-service",
+			Version:     "1.0.0",
+			APIVersion:  "v1",
 			OpenAPISpec: models.JSONMap{
 				"openapi": "3.0.0",
 				"info": map[string]interface{}{
@@ -266,7 +266,7 @@ func TestSchemaRegistry_ListSchemaVersions(t *testing.T) {
 	for _, s := range schemas {
 		db.Create(&s)
 	}
-	
+
 	// Manually set the third schema to inactive to test filtering
 	db.Model(&models.SchemaVersion{}).Where("version = ?", "3.0.0").Update("is_active", false)
 
@@ -413,7 +413,7 @@ func TestSchemaRegistry_GetBackendsUsingSchema(t *testing.T) {
 	for _, b := range backends {
 		db.Create(&b)
 	}
-	
+
 	// Manually set the third backend to inactive
 	db.Model(&models.Backend{}).Where("name = ?", "backend-3").Update("is_active", false)
 

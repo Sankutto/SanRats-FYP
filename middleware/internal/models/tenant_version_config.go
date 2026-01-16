@@ -22,14 +22,14 @@ const (
 type TenantVersionConfig struct {
 	ID                   string          `json:"id" gorm:"primaryKey"`
 	TenantID             string          `json:"tenant_id" gorm:"not null;uniqueIndex;index:idx_tenant_version_config_tenant_id"`
-	PreferredAPIVersion  string          `json:"preferred_api_version" gorm:"not null"`    // e.g., "v2"
-	FallbackAPIVersion   string          `json:"fallback_api_version"`                     // e.g., "v1"
-	PinnedBackendVersion string          `json:"pinned_backend_version"`                   // Optional: pin to specific backend version
-	EnabledFeatures      StringArray     `json:"enabled_features" gorm:"type:text[]"`      // e.g., ["pagination", "filtering"]
-	RolloutPercentage    int             `json:"rollout_percentage" gorm:"default:100"`    // 0-100, for gradual rollouts
+	PreferredAPIVersion  string          `json:"preferred_api_version" gorm:"not null"` // e.g., "v2"
+	FallbackAPIVersion   string          `json:"fallback_api_version"`                  // e.g., "v1"
+	PinnedBackendVersion string          `json:"pinned_backend_version"`                // Optional: pin to specific backend version
+	EnabledFeatures      StringArray     `json:"enabled_features" gorm:"type:text[]"`   // e.g., ["pagination", "filtering"]
+	RolloutPercentage    int             `json:"rollout_percentage" gorm:"default:100"` // 0-100, for gradual rollouts
 	MigrationStatus      MigrationStatus `json:"migration_status" gorm:"default:'NOT_STARTED'"`
 	MigratedAt           *time.Time      `json:"migrated_at"`
-	MigrationNotes       string          `json:"migration_notes" gorm:"type:text"`         // Admin notes about migration
+	MigrationNotes       string          `json:"migration_notes" gorm:"type:text"` // Admin notes about migration
 	CreatedAt            time.Time       `json:"created_at"`
 	UpdatedAt            time.Time       `json:"updated_at"`
 }

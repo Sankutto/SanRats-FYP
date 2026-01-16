@@ -69,11 +69,11 @@ func CORSMiddleware() gin.HandlerFunc {
 // TenantContextMiddleware extracts and sets tenant context
 func TenantContextMiddleware() gin.HandlerFunc {
 	rejLogger := NewRejectionLogger(logger.GetLogger())
-	
+
 	return func(c *gin.Context) {
 		// Extract tenant ID from header, subdomain, or JWT
 		tenantID := extractTenantID(c)
-		
+
 		// Validate tenant ID format to prevent SQL injection and invalid input
 		if tenantID != "" && !isValidTenantID(tenantID) {
 			rejLogger.LogValidationRejection(
@@ -88,14 +88,14 @@ func TenantContextMiddleware() gin.HandlerFunc {
 				},
 			)
 			c.JSON(http.StatusNotFound, gin.H{
-				"error": "Tenant not found",
-				"code":  "ROUTE_NOT_FOUND",
+				"error":   "Tenant not found",
+				"code":    "ROUTE_NOT_FOUND",
 				"message": "No route found for the specified tenant",
 			})
 			c.Abort()
 			return
 		}
-		
+
 		if tenantID == "" {
 			// Generate a default tenant ID if not found
 			tenantID = uuid.New().String()
@@ -103,7 +103,7 @@ func TenantContextMiddleware() gin.HandlerFunc {
 
 		// Extract customization ID from header (NEW)
 		customizationID := c.GetHeader("X-Customization-ID")
-		
+
 		// Validate customization ID format
 		if customizationID != "" && !isValidTenantID(customizationID) {
 			rejLogger.LogValidationRejection(
@@ -129,7 +129,7 @@ func TenantContextMiddleware() gin.HandlerFunc {
 		if customizationID != "" {
 			c.Set("customization_id", customizationID)
 		}
-		
+
 		c.Next()
 	}
 }
@@ -208,7 +208,7 @@ func isValidTenantID(tenantID string) bool {
 	if len(tenantID) == 0 || len(tenantID) > 255 {
 		return false
 	}
-	
+
 	// Check for valid characters only (alphanumeric, hyphens, underscores)
 	return tenantIDRegex.MatchString(tenantID)
 }

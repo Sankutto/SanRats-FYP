@@ -20,7 +20,7 @@ func init() {
 // TestRequestIDMiddleware tests the Request ID middleware
 func TestRequestIDMiddleware(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	
+
 	t.Run("Generates new request ID when not provided", func(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)

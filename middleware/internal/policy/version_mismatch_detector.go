@@ -272,7 +272,7 @@ func (vmd *VersionMismatchDetector) bindingCacheKey(tenantID, customizationID st
 func (vmd *VersionMismatchDetector) calculateSeverity(expectedVersion, requestedVersion string) string {
 	// Simple heuristic - can be enhanced with schema analysis
 	// Major version change = CRITICAL
-	// Minor version change = HIGH  
+	// Minor version change = HIGH
 	// Patch version change = MEDIUM
 
 	if len(expectedVersion) >= 2 && len(requestedVersion) >= 2 {
@@ -291,9 +291,9 @@ func (vmd *VersionMismatchDetector) calculateSeverity(expectedVersion, requested
 // GetMismatchStats returns statistics about version mismatches for a tenant
 func (vmd *VersionMismatchDetector) GetMismatchStats(ctx context.Context, tenantID string) (map[string]interface{}, error) {
 	var stats struct {
-		TotalMismatches    int64
-		UnresolvedCount    int64
-		CriticalCount      int64
+		TotalMismatches      int64
+		UnresolvedCount      int64
+		CriticalCount        int64
 		UniqueCustomizations int64
 	}
 

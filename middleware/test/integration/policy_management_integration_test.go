@@ -20,10 +20,10 @@ import (
 // PolicyManagementIntegrationTest tests policy versioning end-to-end
 type PolicyManagementIntegrationTest struct {
 	IntegrationTestSuite
-	router         *gin.Engine
-	policyService  *policy.PolicyVersionService
-	opaEngine      *opa.PolicyEngine
-	policyDir      string
+	router        *gin.Engine
+	policyService *policy.PolicyVersionService
+	opaEngine     *opa.PolicyEngine
+	policyDir     string
 }
 
 // SetupTest sets up test environment
@@ -144,33 +144,33 @@ func (s *PolicyManagementIntegrationTest) TestPolicyListing() {
 	// Seed policies
 	policies := []*models.PolicyVersion{
 		{
-			ID:          uuid.New().String(),
-			Name:        "auth_policy",
-			Version:     "v1",
-			Author:      "test",
-			Changelog:   "Authentication policy",
+			ID:        uuid.New().String(),
+			Name:      "auth_policy",
+			Version:   "v1",
+			Author:    "test",
+			Changelog: "Authentication policy",
 			RegoContent: `package auth_policy
 default allow = false
 allow { input.authenticated == true }`,
 			IsActive: true,
 		},
 		{
-			ID:          uuid.New().String(),
-			Name:        "auth_policy",
-			Version:     "v2",
-			Author:      "test",
-			Changelog:   "Updated authentication policy",
+			ID:        uuid.New().String(),
+			Name:      "auth_policy",
+			Version:   "v2",
+			Author:    "test",
+			Changelog: "Updated authentication policy",
 			RegoContent: `package auth_policy
 default allow = false
 allow { input.authenticated == true; input.tenant.active == true }`,
 			IsActive: false,
 		},
 		{
-			ID:          uuid.New().String(),
-			Name:        "rate_limit_policy",
-			Version:     "v1",
-			Author:      "test",
-			Changelog:   "Rate limiting policy",
+			ID:        uuid.New().String(),
+			Name:      "rate_limit_policy",
+			Version:   "v1",
+			Author:    "test",
+			Changelog: "Rate limiting policy",
 			RegoContent: `package rate_limit
 default allow = true`,
 			IsActive: true,
@@ -227,11 +227,11 @@ default allow = true`,
 func (s *PolicyManagementIntegrationTest) TestPolicyActivation() {
 	// Create test policy
 	policyV1 := &models.PolicyVersion{
-		ID:          uuid.New().String(),
-		Name:        "tenant_access",
-		Version:     "v1",
-		Author:      "test",
-		Changelog:   "Tenant access control",
+		ID:        uuid.New().String(),
+		Name:      "tenant_access",
+		Version:   "v1",
+		Author:    "test",
+		Changelog: "Tenant access control",
 		RegoContent: `package tenant_access
 
 default allow = false
@@ -262,11 +262,11 @@ allow {
 
 	// Create another version
 	policyV2 := &models.PolicyVersion{
-		ID:          uuid.New().String(),
-		Name:        "tenant_access",
-		Version:     "v2",
-		Author:      "test",
-		Changelog:   "Updated tenant access control",
+		ID:        uuid.New().String(),
+		Name:      "tenant_access",
+		Version:   "v2",
+		Author:    "test",
+		Changelog: "Updated tenant access control",
 		RegoContent: `package tenant_access
 
 default allow = false
@@ -303,11 +303,11 @@ allow {
 func (s *PolicyManagementIntegrationTest) TestShadowMode() {
 	// Create active and shadow policies
 	activePolicy := &models.PolicyVersion{
-		ID:          uuid.New().String(),
-		Name:        "authorization",
-		Version:     "v1",
-		Author:      "test",
-		Changelog:   "Active authorization policy",
+		ID:        uuid.New().String(),
+		Name:      "authorization",
+		Version:   "v1",
+		Author:    "test",
+		Changelog: "Active authorization policy",
 		RegoContent: `package authorization
 default allow = true`,
 		IsActive: true,
@@ -315,16 +315,16 @@ default allow = true`,
 	s.GetDB().Create(activePolicy)
 
 	shadowPolicy := &models.PolicyVersion{
-		ID:          uuid.New().String(),
-		Name:        "authorization",
-		Version:     "v2",
-		Author:      "test",
-		Changelog:   "Shadow authorization policy",
+		ID:        uuid.New().String(),
+		Name:      "authorization",
+		Version:   "v2",
+		Author:    "test",
+		Changelog: "Shadow authorization policy",
 		RegoContent: `package authorization
 default allow = false
 allow { input.user.role == "admin" }`,
-		IsActive:     false,
-		IsShadow:     false,
+		IsActive: false,
+		IsShadow: false,
 	}
 	s.GetDB().Create(shadowPolicy)
 
@@ -407,10 +407,10 @@ allow {
 func (s *PolicyManagementIntegrationTest) TestDivergenceTracking() {
 	// Create policies
 	activePolicy := &models.PolicyVersion{
-		ID:          uuid.New().String(),
-		Name:        "tracking_test",
-		Version:     "v1",
-		Author:      "test",
+		ID:      uuid.New().String(),
+		Name:    "tracking_test",
+		Version: "v1",
+		Author:  "test",
 		RegoContent: `package tracking_test
 default allow = true`,
 		IsActive: true,
@@ -418,10 +418,10 @@ default allow = true`,
 	s.GetDB().Create(activePolicy)
 
 	shadowPolicy := &models.PolicyVersion{
-		ID:          uuid.New().String(),
-		Name:        "tracking_test",
-		Version:     "v2",
-		Author:      "test",
+		ID:      uuid.New().String(),
+		Name:    "tracking_test",
+		Version: "v2",
+		Author:  "test",
 		RegoContent: `package tracking_test
 default allow = false`,
 		IsActive: false,

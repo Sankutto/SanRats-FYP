@@ -27,15 +27,15 @@ import (
 
 // ProxyConfig holds the proxy configuration and dependencies
 type ProxyConfig struct {
-	Config                  *config.Config
-	DB                      *gorm.DB
-	Redis                   *cache.RedisClient
-	Client                  *http.Client
-	CircuitBreakerManager   *CircuitBreakerManager
-	VersionDetector         *policy.VersionMismatchDetector
-	PolicyValidator         *PolicyValidator
-	ConfigValidator         *ConfigValidator
-	CustomizationValidator  *CustomizationValidator
+	Config                 *config.Config
+	DB                     *gorm.DB
+	Redis                  *cache.RedisClient
+	Client                 *http.Client
+	CircuitBreakerManager  *CircuitBreakerManager
+	VersionDetector        *policy.VersionMismatchDetector
+	PolicyValidator        *PolicyValidator
+	ConfigValidator        *ConfigValidator
+	CustomizationValidator *CustomizationValidator
 }
 
 // RoundRobinCounter holds round-robin state per route
@@ -46,7 +46,7 @@ type RoundRobinCounter struct {
 var (
 	// Global round-robin counters per route
 	roundRobinCounters = make(map[string]*RoundRobinCounter)
-	
+
 	// HTTP client with connection pooling
 	defaultClient = &http.Client{
 		Timeout: 30 * time.Second,
@@ -64,25 +64,25 @@ var (
 func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin.HandlerFunc {
 	// Initialize circuit breaker manager
 	circuitBreakerManager := NewCircuitBreakerManager(CircuitBreakerConfig{
-		MaxFailures:     5,                  // Open circuit after 5 consecutive failures
-		Timeout:         60 * time.Second,   // Stay open for 60 seconds
-		ResetTimeout:    10 * time.Second,   // Reset failure count after 10 seconds of success
-		HalfOpenMaxReqs: 3,                  // Need 3 successful requests to close circuit
+		MaxFailures:     5,                // Open circuit after 5 consecutive failures
+		Timeout:         60 * time.Second, // Stay open for 60 seconds
+		ResetTimeout:    10 * time.Second, // Reset failure count after 10 seconds of success
+		HalfOpenMaxReqs: 3,                // Need 3 successful requests to close circuit
 	})
-	
+
 	// Initialize version mismatch detector
 	var versionDetector *policy.VersionMismatchDetector
 	if redis != nil && redis.GetClient() != nil {
 		versionDetector = policy.NewVersionMismatchDetector(db, redis.GetClient())
 	}
-	
+
 	// Initialize validators
 	l, _ := zap.NewProduction()
 	configValidator := NewConfigValidator(l)
 	customizationValidator := NewCustomizationValidator(db, l)
 	// Note: PolicyValidator requires OPA engine - initialize when available
 	var policyValidator *PolicyValidator
-	
+
 	proxyConfig := &ProxyConfig{
 		Config:                 cfg,
 		DB:                     db,
@@ -97,7 +97,7 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 
 	return func(c *gin.Context) {
 		startTime := time.Now()
-		
+
 		// Extract context information
 		tenantID := c.GetString("tenant_id")
 		requestID := c.GetString("request_id")
@@ -252,55 +252,54 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 		// Execute request through circuit breaker
 		var requestErr error
 		circuitBreaker := proxyConfig.CircuitBreakerManager.GetBreaker(backend.URL)
-		
+
 		err = circuitBreaker.Call(func() error {
 			requestErr = forwardRequest(c, proxyConfig, route, backend, requestID)
-			
+
 			// Consider 5xx errors as failures for circuit breaker
 			if requestErr == nil && c.Writer.Status() >= 500 {
 				return fmt.Errorf("backend returned 5xx status: %d", c.Writer.Status())
 			}
-			
+
 			return requestErr
 		})
-		
-	
-	// Check if circuit breaker rejected the request
-	if err != nil && strings.Contains(err.Error(), "circuit breaker is OPEN") {
-		logger.Warn("Circuit breaker rejected request",
-			"backend", backend.URL,
-			"circuit_state", circuitBreaker.GetState(),
-		)
-		errorResp := models.NewErrorResponse(
-			http.StatusServiceUnavailable,
-			"CIRCUIT_BREAKER_OPEN",
-			"Service temporarily unavailable due to repeated failures",
-		).WithRequestID(requestID).WithDetails(map[string]interface{}{
-			"backend":       backend.URL,
-			"circuit_state": circuitBreaker.GetState().String(),
-			"retry_after":   "60 seconds",
-		})
-		c.JSON(http.StatusServiceUnavailable, errorResp)
-		return
-	}		// Forward request to backend
+
+		// Check if circuit breaker rejected the request
+		if err != nil && strings.Contains(err.Error(), "circuit breaker is OPEN") {
+			logger.Warn("Circuit breaker rejected request",
+				"backend", backend.URL,
+				"circuit_state", circuitBreaker.GetState(),
+			)
+			errorResp := models.NewErrorResponse(
+				http.StatusServiceUnavailable,
+				"CIRCUIT_BREAKER_OPEN",
+				"Service temporarily unavailable due to repeated failures",
+			).WithRequestID(requestID).WithDetails(map[string]interface{}{
+				"backend":       backend.URL,
+				"circuit_state": circuitBreaker.GetState().String(),
+				"retry_after":   "60 seconds",
+			})
+			c.JSON(http.StatusServiceUnavailable, errorResp)
+			return
+		} // Forward request to backend
 		err = requestErr
-		
+
 		// Record metrics
 		duration := time.Since(startTime)
 		status := c.Writer.Status()
-		
+
 		observability.RecordHTTPRequest(method, path, status, duration.Seconds())
-		
+
 		if err != nil {
 			logger.Error("Proxy request failed",
 				"error", err,
 				"backend", backend.URL,
 				"duration_ms", duration.Milliseconds(),
 			)
-			
+
 			// Update backend failure count
 			backend.FailedRequests++
-			
+
 			if c.Writer.Status() == 0 {
 				errorResp := models.NewErrorResponse(
 					http.StatusBadGateway,
@@ -317,7 +316,7 @@ func ProxyHandler(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) gin
 
 		// Update backend success count
 		backend.TotalRequests++
-		
+
 		logger.Info("Proxy request completed",
 			"backend", backend.URL,
 			"status", status,
@@ -340,9 +339,9 @@ func findRoute(db *gorm.DB, path, method, tenantID string) (*models.Route, error
 		CreatedAt   time.Time
 		UpdatedAt   time.Time
 	}
-	
+
 	var result routeResult
-	
+
 	// Try exact match first - PostgreSQL array syntax
 	err := db.Raw(`
 		SELECT id, tenant_id, path_pattern, 
@@ -356,37 +355,37 @@ func findRoute(db *gorm.DB, path, method, tenantID string) (*models.Route, error
 		AND enabled = true
 		LIMIT 1
 	`, path, method, tenantID).Scan(&result).Error
-	
+
 	if err != nil {
-		logger.Warn("Route not found", 
+		logger.Warn("Route not found",
 			"path", path,
-			"method", method, 
+			"method", method,
 			"tenant_id", tenantID,
 			"error", err,
 		)
 		return nil, err
 	}
-	
+
 	// Load backend if needed
 	var backend *models.SimpleBackend
 	if result.BackendID != uuid.Nil {
 		backend = &models.SimpleBackend{}
 		db.Where("id = ? AND enabled = true", result.BackendID).First(backend)
 	}
-	
+
 	// Convert to old Route model for compatibility
 	route := &models.Route{
-		ID:                      result.ID.String(),
-		Path:                    result.PathPattern,
-		BackendPath:             result.BackendPath, // Path on backend service
-		Method:                  method, // Use the requested method
-		TenantID:                result.TenantID,
-		IsActive:                result.Enabled,
-		CreatedAt:               result.CreatedAt,
-		UpdatedAt:               result.UpdatedAt,
+		ID:          result.ID.String(),
+		Path:        result.PathPattern,
+		BackendPath: result.BackendPath, // Path on backend service
+		Method:      method,             // Use the requested method
+		TenantID:    result.TenantID,
+		IsActive:    result.Enabled,
+		CreatedAt:   result.CreatedAt,
+		UpdatedAt:   result.UpdatedAt,
 		// Set reasonable defaults for timeout and retry config
-		RequestTimeout:          30,  // 30 seconds
-		ResponseTimeout:         30,  // 30 seconds
+		RequestTimeout:          30, // 30 seconds
+		ResponseTimeout:         30, // 30 seconds
 		MaxRetries:              3,
 		RetryTimeout:            1,
 		CircuitBreakerEnabled:   true,
@@ -394,7 +393,7 @@ func findRoute(db *gorm.DB, path, method, tenantID string) (*models.Route, error
 		CircuitBreakerTimeout:   60,
 		Strategy:                "round-robin",
 	}
-	
+
 	// Convert backend if present
 	if backend != nil {
 		route.Backends = []models.Backend{{
@@ -405,21 +404,21 @@ func findRoute(db *gorm.DB, path, method, tenantID string) (*models.Route, error
 			IsHealthy: backend.HealthStatus == "healthy", // Map health_status to IsHealthy
 		}}
 	}
-	
+
 	return route, nil
 }
 
 // selectBackend selects a backend using the configured strategy
 func selectBackend(cfg *ProxyConfig, route *models.Route, tenantID string) (*models.Backend, error) {
 	healthyBackends := getHealthyBackends(route.Backends)
-	
+
 	if len(healthyBackends) == 0 {
 		return nil, fmt.Errorf("no healthy backends available")
 	}
-	
+
 	// Filter out backends with open circuits
 	availableBackends := filterBackendsByCircuitState(cfg.CircuitBreakerManager, healthyBackends)
-	
+
 	if len(availableBackends) == 0 {
 		// All circuits are open, log and try anyway (circuit may transition to half-open)
 		logger.Warn("All backend circuits are open, attempting with healthy backends")
@@ -455,7 +454,7 @@ func filterBackendsByCircuitState(manager *CircuitBreakerManager, backends []mod
 	for _, backend := range backends {
 		cb := manager.GetBreaker(backend.URL)
 		state := cb.GetState()
-		
+
 		// Allow backends that are closed or half-open
 		// Half-open backends need to be tested to see if they've recovered
 		if state == StateClosed || state == StateHalfOpen {
@@ -475,10 +474,10 @@ func selectRoundRobin(routeID string, backends []models.Backend) *models.Backend
 	if _, exists := roundRobinCounters[routeID]; !exists {
 		roundRobinCounters[routeID] = &RoundRobinCounter{}
 	}
-	
+
 	counter := roundRobinCounters[routeID]
 	index := atomic.AddUint64(&counter.counter, 1) % uint64(len(backends))
-	
+
 	return &backends[index]
 }
 
@@ -487,17 +486,17 @@ func selectLeastConnections(backends []models.Backend) *models.Backend {
 	if len(backends) == 0 {
 		return nil
 	}
-	
+
 	selected := &backends[0]
 	minConnections := backends[0].ActiveConnections
-	
+
 	for i := 1; i < len(backends); i++ {
 		if backends[i].ActiveConnections < minConnections {
 			selected = &backends[i]
 			minConnections = backends[i].ActiveConnections
 		}
 	}
-	
+
 	return selected
 }
 
@@ -507,22 +506,22 @@ func selectWeighted(backends []models.Backend) *models.Backend {
 	for _, backend := range backends {
 		totalWeight += backend.Weight
 	}
-	
+
 	if totalWeight == 0 {
 		return &backends[0]
 	}
-	
+
 	// Use proper random selection based on weights
 	target := rand.Intn(totalWeight)
 	cumulative := 0
-	
+
 	for i := range backends {
 		cumulative += backends[i].Weight
 		if target < cumulative {
 			return &backends[i]
 		}
 	}
-	
+
 	return &backends[0]
 }
 
@@ -533,7 +532,7 @@ func forwardRequest(c *gin.Context, cfg *ProxyConfig, route *models.Route, backe
 	if targetPath == "" {
 		targetPath = c.Request.URL.Path
 	}
-	
+
 	targetURL, err := buildTargetURL(backend.URL, targetPath, c.Request.URL, false)
 	if err != nil {
 		return fmt.Errorf("failed to build target URL: %w", err)
@@ -560,14 +559,14 @@ func forwardRequest(c *gin.Context, cfg *ProxyConfig, route *models.Route, backe
 
 	// Copy headers
 	copyHeaders(backendReq.Header, c.Request.Header)
-	
+
 	// Add proxy headers
 	backendReq.Header.Set("X-Forwarded-For", c.ClientIP())
 	backendReq.Header.Set("X-Forwarded-Proto", c.Request.URL.Scheme)
 	backendReq.Header.Set("X-Forwarded-Host", c.Request.Host)
 	backendReq.Header.Set("X-Real-IP", c.ClientIP())
 	backendReq.Header.Set("X-Request-ID", requestID)
-	
+
 	// Add tenant header
 	if tenantID := c.GetString("tenant_id"); tenantID != "" {
 		backendReq.Header.Set("X-Tenant-ID", tenantID)

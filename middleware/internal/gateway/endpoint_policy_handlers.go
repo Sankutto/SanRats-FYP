@@ -104,14 +104,14 @@ func (h *EndpointPolicyHandler) GetEndpointPolicyMapping(c *gin.Context) {
 // POST /admin/endpoint-policies
 func (h *EndpointPolicyHandler) CreateEndpointPolicyMapping(c *gin.Context) {
 	var input struct {
-		EndpointPattern   string  `json:"endpoint_pattern" binding:"required"`
-		HTTPMethod        string  `json:"http_method" binding:"required"`
-		PolicyTemplateID  string  `json:"policy_template_id" binding:"required"`
-		AppliesToScope    string  `json:"applies_to_scope" binding:"required,oneof=ALL TENANT CUSTOMIZATION"`
-		CustomizationID   *string `json:"customization_id"`
-		AllowWithoutPolicy bool   `json:"allow_without_policy"`
-		IsRequired        bool    `json:"is_required"`
-		Priority          int     `json:"priority"`
+		EndpointPattern    string  `json:"endpoint_pattern" binding:"required"`
+		HTTPMethod         string  `json:"http_method" binding:"required"`
+		PolicyTemplateID   string  `json:"policy_template_id" binding:"required"`
+		AppliesToScope     string  `json:"applies_to_scope" binding:"required,oneof=ALL TENANT CUSTOMIZATION"`
+		CustomizationID    *string `json:"customization_id"`
+		AllowWithoutPolicy bool    `json:"allow_without_policy"`
+		IsRequired         bool    `json:"is_required"`
+		Priority           int     `json:"priority"`
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -217,15 +217,15 @@ func (h *EndpointPolicyHandler) UpdateEndpointPolicyMapping(c *gin.Context) {
 	}
 
 	var input struct {
-		EndpointPattern   *string `json:"endpoint_pattern"`
-		HTTPMethod        *string `json:"http_method"`
-		PolicyTemplateID  *string `json:"policy_template_id"`
-		AppliesToScope    *string `json:"applies_to_scope"`
-		CustomizationID   *string `json:"customization_id"`
-		AllowWithoutPolicy *bool  `json:"allow_without_policy"`
-		IsRequired        *bool   `json:"is_required"`
-		Priority          *int    `json:"priority"`
-		IsActive          *bool   `json:"is_active"`
+		EndpointPattern    *string `json:"endpoint_pattern"`
+		HTTPMethod         *string `json:"http_method"`
+		PolicyTemplateID   *string `json:"policy_template_id"`
+		AppliesToScope     *string `json:"applies_to_scope"`
+		CustomizationID    *string `json:"customization_id"`
+		AllowWithoutPolicy *bool   `json:"allow_without_policy"`
+		IsRequired         *bool   `json:"is_required"`
+		Priority           *int    `json:"priority"`
+		IsActive           *bool   `json:"is_active"`
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {

@@ -67,7 +67,7 @@ func (pv *PolicyValidator) ValidateRequest(c *gin.Context, tenantID string) erro
 // handlePolicyViolation handles policy violation and returns error response
 func (pv *PolicyValidator) handlePolicyViolation(c *gin.Context, tenantID string, violationType models.PolicyViolationType, policyResult *opa.PolicyResult) error {
 	requestID := c.GetString("request_id")
-	
+
 	// Create violation record
 	violation := &models.PolicyViolation{
 		TenantID:        tenantID,
@@ -89,7 +89,7 @@ func (pv *PolicyValidator) handlePolicyViolation(c *gin.Context, tenantID string
 
 	// Determine HTTP status code based on violation type
 	statusCode := getStatusCodeForViolation(violationType)
-	
+
 	// Create error response
 	errorResp := models.NewErrorResponse(
 		statusCode,
@@ -102,7 +102,7 @@ func (pv *PolicyValidator) handlePolicyViolation(c *gin.Context, tenantID string
 
 	c.JSON(statusCode, errorResp)
 	c.Abort()
-	
+
 	return &PolicyViolationError{
 		Type:    violationType,
 		Message: policyResult.Reason,
@@ -112,7 +112,7 @@ func (pv *PolicyValidator) handlePolicyViolation(c *gin.Context, tenantID string
 // handlePolicyError handles policy evaluation errors
 func (pv *PolicyValidator) handlePolicyError(c *gin.Context, tenantID, code, message string) error {
 	requestID := c.GetString("request_id")
-	
+
 	errorResp := models.NewErrorResponse(
 		http.StatusInternalServerError,
 		code,
@@ -121,7 +121,7 @@ func (pv *PolicyValidator) handlePolicyError(c *gin.Context, tenantID, code, mes
 
 	c.JSON(http.StatusInternalServerError, errorResp)
 	c.Abort()
-	
+
 	return &PolicyViolationError{
 		Type:    models.ViolationTypeCustom,
 		Message: message,

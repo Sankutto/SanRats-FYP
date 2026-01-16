@@ -15,7 +15,7 @@ import (
 func RequestTrackingMiddlewareSimplified(db *gorm.DB, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
-		
+
 		// Generate request ID if not exists
 		requestID := c.GetString("request_id")
 		if requestID == "" {

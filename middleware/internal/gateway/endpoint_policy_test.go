@@ -24,7 +24,7 @@ import (
 
 func setupEndpointPolicyTestDB(t *testing.T) *gorm.DB {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{
-		Logger: logger.Default.LogMode(logger.Silent),
+		Logger:                                   logger.Default.LogMode(logger.Silent),
 		DisableForeignKeyConstraintWhenMigrating: true,
 	})
 	require.NoError(t, err)
@@ -215,43 +215,43 @@ func TestEndpointPolicyHandler_ResolveEndpointPolicies(t *testing.T) {
 	}
 
 	tests := []struct {
-		name               string
-		endpoint           string
-		method             string
-		customizationID    string
-		expectedPolicyCount int
+		name                 string
+		endpoint             string
+		method               string
+		customizationID      string
+		expectedPolicyCount  int
 		expectedAllowWithout bool
 	}{
 		{
-			name:               "Resolve analytics endpoint with customization",
-			endpoint:           "/api/v1/analytics/reports",
-			method:             "GET",
-			customizationID:    "analytics-v2",
-			expectedPolicyCount: 1,
+			name:                 "Resolve analytics endpoint with customization",
+			endpoint:             "/api/v1/analytics/reports",
+			method:               "GET",
+			customizationID:      "analytics-v2",
+			expectedPolicyCount:  1,
 			expectedAllowWithout: false,
 		},
 		{
-			name:               "Resolve health endpoint (common API)",
-			endpoint:           "/api/v1/health",
-			method:             "GET",
-			customizationID:    "",
-			expectedPolicyCount: 1,
+			name:                 "Resolve health endpoint (common API)",
+			endpoint:             "/api/v1/health",
+			method:               "GET",
+			customizationID:      "",
+			expectedPolicyCount:  1,
 			expectedAllowWithout: true,
 		},
 		{
-			name:               "Resolve users endpoint with wildcard method",
-			endpoint:           "/api/v1/users",
-			method:             "GET",
-			customizationID:    "",
-			expectedPolicyCount: 1,
+			name:                 "Resolve users endpoint with wildcard method",
+			endpoint:             "/api/v1/users",
+			method:               "GET",
+			customizationID:      "",
+			expectedPolicyCount:  1,
 			expectedAllowWithout: false,
 		},
 		{
-			name:               "Resolve non-existent endpoint",
-			endpoint:           "/api/v1/nonexistent",
-			method:             "GET",
-			customizationID:    "",
-			expectedPolicyCount: 0,
+			name:                 "Resolve non-existent endpoint",
+			endpoint:             "/api/v1/nonexistent",
+			method:               "GET",
+			customizationID:      "",
+			expectedPolicyCount:  0,
 			expectedAllowWithout: false,
 		},
 	}
@@ -280,7 +280,7 @@ func TestEndpointPolicyHandler_ResolveEndpointPolicies(t *testing.T) {
 
 			assert.Equal(t, tt.endpoint, response["endpoint"])
 			assert.Equal(t, tt.method, response["method"])
-			
+
 			policies := response["policies"].([]interface{})
 			assert.Equal(t, tt.expectedPolicyCount, len(policies))
 			assert.Equal(t, tt.expectedAllowWithout, response["allow_without_policy"])
@@ -296,10 +296,10 @@ func TestEndpointPolicyResolver_Integration(t *testing.T) {
 	// Setup test data
 	policyTemplateID := uuid.New().String()
 	policyTemplate := models.PolicyTemplate{
-		ID:          policyTemplateID,
-		Name:        "Test Policy",
-		Category:    "ACCESS_CONTROL",
-		IsActive:    true,
+		ID:       policyTemplateID,
+		Name:     "Test Policy",
+		Category: "ACCESS_CONTROL",
+		IsActive: true,
 	}
 	require.NoError(t, db.Create(&policyTemplate).Error)
 
@@ -379,10 +379,10 @@ func TestPolicyResolver_EndpointBasedFiltering(t *testing.T) {
 
 	// Setup test tenant
 	tenant := models.Tenant{
-		ID:   uuid.New(),
-		Name: "Test Tenant",
+		ID:        uuid.New(),
+		Name:      "Test Tenant",
 		Subdomain: "testorg",
-		Status: "ACTIVE",
+		Status:    "ACTIVE",
 	}
 	require.NoError(t, db.Create(&tenant).Error)
 
@@ -436,21 +436,21 @@ func TestPolicyResolver_EndpointBasedFiltering(t *testing.T) {
 	require.NoError(t, db.Create(&endpointMapping).Error)
 
 	tests := []struct {
-		name                  string
-		endpoint              string
-		method                string
+		name                   string
+		endpoint               string
+		method                 string
 		expectPoliciesFiltered bool
 	}{
 		{
-			name:                  "Endpoint with policy requirement",
-			endpoint:              "/api/v1/analytics/reports",
-			method:                "GET",
+			name:                   "Endpoint with policy requirement",
+			endpoint:               "/api/v1/analytics/reports",
+			method:                 "GET",
 			expectPoliciesFiltered: true,
 		},
 		{
-			name:                  "Endpoint without policy requirement",
-			endpoint:              "/api/v1/health",
-			method:                "GET",
+			name:                   "Endpoint without policy requirement",
+			endpoint:               "/api/v1/health",
+			method:                 "GET",
 			expectPoliciesFiltered: false,
 		},
 	}
@@ -482,10 +482,10 @@ func TestDefaultPolicyEnforcement_CommonAPI(t *testing.T) {
 	// Setup policy template
 	policyTemplateID := uuid.New().String()
 	policyTemplate := models.PolicyTemplate{
-		ID:          policyTemplateID,
-		Name:        "Health Check Policy",
-		Category:    "ACCESS_CONTROL",
-		IsActive:    true,
+		ID:       policyTemplateID,
+		Name:     "Health Check Policy",
+		Category: "ACCESS_CONTROL",
+		IsActive: true,
 	}
 	require.NoError(t, db.Create(&policyTemplate).Error)
 
@@ -506,10 +506,10 @@ func TestDefaultPolicyEnforcement_CommonAPI(t *testing.T) {
 	require.NoError(t, db.Create(&commonAPIMapping).Error)
 
 	tests := []struct {
-		name              string
-		endpoint          string
-		method            string
-		expectCommonAPI   bool
+		name            string
+		endpoint        string
+		method          string
+		expectCommonAPI bool
 	}{
 		{
 			name:            "Health endpoint is common API",
@@ -546,10 +546,10 @@ func TestEndpointPolicyMapping_CRUD(t *testing.T) {
 	// Create policy template
 	policyTemplateID := uuid.New().String()
 	policyTemplate := models.PolicyTemplate{
-		ID:          policyTemplateID,
-		Name:        "Test Policy",
-		Category:    "ACCESS_CONTROL",
-		IsActive:    true,
+		ID:       policyTemplateID,
+		Name:     "Test Policy",
+		Category: "ACCESS_CONTROL",
+		IsActive: true,
 	}
 	require.NoError(t, db.Create(&policyTemplate).Error)
 

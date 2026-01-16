@@ -131,7 +131,7 @@ func (hr *HotReloader) handleFileModified(filepath string) {
 	hr.logger.Info("Reloading modified policy file", zap.String("file", filepath))
 
 	if err := hr.reloadPolicy(filepath); err != nil {
-		hr.logger.Error("Failed to reload modified policy", 
+		hr.logger.Error("Failed to reload modified policy",
 			zap.String("file", filepath),
 			zap.Error(err),
 		)
@@ -153,14 +153,14 @@ func (hr *HotReloader) handleFileCreated(filepath string) {
 // handleFileRemoved handles file removal events
 func (hr *HotReloader) handleFileRemoved(filepath string) {
 	hr.logger.Warn("Policy file removed", zap.String("file", filepath))
-	
+
 	// Extract policy name
 	policyName := hr.extractPolicyName(filepath)
-	
+
 	hr.logger.Info("Policy removed from filesystem",
 		zap.String("policy", policyName),
 	)
-	
+
 	// In production, you might want to deactivate the policy in the database
 	// For now, we just log it
 }
@@ -168,7 +168,7 @@ func (hr *HotReloader) handleFileRemoved(filepath string) {
 // handleFileRenamed handles file rename events
 func (hr *HotReloader) handleFileRenamed(filepath string) {
 	hr.logger.Info("Policy file renamed", zap.String("file", filepath))
-	
+
 	// Treat rename as removal - the new file will trigger a Create event
 	hr.handleFileRemoved(filepath)
 }

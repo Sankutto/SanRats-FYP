@@ -56,11 +56,11 @@ func (pg *PolicyGenerator) GenerateFromBinding(bindingID string, triggeredBy str
 
 	// Create policy version
 	policy := &models.PolicyVersion{
-		ID:      uuid.New().String(),
-		Name:    policyName,
-		Version: policyVersion,
+		ID:          uuid.New().String(),
+		Name:        policyName,
+		Version:     policyVersion,
 		RegoContent: regoContent,
-		Author:  triggeredBy,
+		Author:      triggeredBy,
 		Changelog: fmt.Sprintf("Auto-generated from template '%s' for tenant '%s'",
 			binding.PolicyTemplate.Name, binding.TenantID),
 		ApprovalStatus:    "draft",

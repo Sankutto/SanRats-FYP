@@ -106,11 +106,11 @@ func (r *VersionResolver) extractVersionFromURL(path string) string {
 	// Pattern: /v{number} or /v{number}.{number} or /v{number}.{number}.{number}
 	versionPattern := regexp.MustCompile(`/v(\d+(?:\.\d+)?(?:\.\d+)?)(?:/|$)`)
 	matches := versionPattern.FindStringSubmatch(path)
-	
+
 	if len(matches) > 1 {
 		return "v" + matches[1]
 	}
-	
+
 	return ""
 }
 
@@ -120,15 +120,15 @@ func (r *VersionResolver) NormalizeVersion(version string) string {
 	if version == "" {
 		return ""
 	}
-	
+
 	// Remove 'v' prefix if present
 	version = strings.TrimPrefix(version, "v")
-	
+
 	// Handle edge case where input was just "v"
 	if version == "" {
 		return ""
 	}
-	
+
 	// For versions like "2" -> "v2", "2.0" -> "v2.0", "2.0.0" -> "v2.0.0"
 	return "v" + version
 }
@@ -157,13 +157,13 @@ func (r *VersionResolver) GetFallbackVersion(ctx context.Context, tenantID strin
 // IsVersionCompatible checks if a version is compatible with a list of supported versions
 func (r *VersionResolver) IsVersionCompatible(requestedVersion string, supportedVersions []string) bool {
 	requestedVersion = r.NormalizeVersion(requestedVersion)
-	
+
 	for _, supported := range supportedVersions {
 		supported = r.NormalizeVersion(supported)
 		if requestedVersion == supported {
 			return true
 		}
 	}
-	
+
 	return false
 }

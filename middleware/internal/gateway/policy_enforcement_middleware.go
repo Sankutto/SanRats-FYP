@@ -35,7 +35,7 @@ func PolicyEnforcementMiddleware(policyResolver *policy.PolicyResolver, db *gorm
 			if c.GetString("customization_id") == "" {
 				c.Set("customization_id", customizationIDHeader)
 			}
-			
+
 			logger.Debug("Using customization from header",
 				zap.String("tenant_id", tenantID.(string)),
 				zap.String("customization_id", customizationIDHeader))
@@ -50,27 +50,27 @@ func PolicyEnforcementMiddleware(policyResolver *policy.PolicyResolver, db *gorm
 			RequestHeaders:  extractHeaders(c),
 		}
 
-	// Check if this is a common API endpoint that allows access without policy
-	var allowWithoutPolicy bool
-	err := db.Model(&models.EndpointPolicyMapping{}).
-		Select("COALESCE(MAX(allow_without_policy), false)").
-		Where("(endpoint_pattern = ? OR endpoint_pattern = '*') AND (http_method = ? OR http_method = '*') AND is_active = true",
-			c.Request.URL.Path, c.Request.Method).
-		Scan(&allowWithoutPolicy).Error
+		// Check if this is a common API endpoint that allows access without policy
+		var allowWithoutPolicy bool
+		err := db.Model(&models.EndpointPolicyMapping{}).
+			Select("COALESCE(MAX(allow_without_policy), false)").
+			Where("(endpoint_pattern = ? OR endpoint_pattern = '*') AND (http_method = ? OR http_method = '*') AND is_active = true",
+				c.Request.URL.Path, c.Request.Method).
+			Scan(&allowWithoutPolicy).Error
 
-	if err == nil && allowWithoutPolicy {
-		// This is a common API endpoint - allow without policy evaluation
-		logger.Info("Common API endpoint - allowing access without policy evaluation",
-			zap.String("tenant_id", tenantID.(string)),
-			zap.String("path", c.Request.URL.Path),
-			zap.String("method", c.Request.Method))
+		if err == nil && allowWithoutPolicy {
+			// This is a common API endpoint - allow without policy evaluation
+			logger.Info("Common API endpoint - allowing access without policy evaluation",
+				zap.String("tenant_id", tenantID.(string)),
+				zap.String("path", c.Request.URL.Path),
+				zap.String("method", c.Request.Method))
 
-		c.Set("policy_result", "common_api")
-		c.Set("policy_allowed", true)
-		c.Set("is_common_api", true)
-		c.Next()
-		return
-	}
+			c.Set("policy_result", "common_api")
+			c.Set("policy_allowed", true)
+			c.Set("is_common_api", true)
+			c.Next()
+			return
+		}
 
 		// Resolve applicable policies
 		result, err := policyResolver.ResolvePolicies(c.Request.Context(), resCtx)
@@ -80,7 +80,7 @@ func PolicyEnforcementMiddleware(policyResolver *policy.PolicyResolver, db *gorm
 				zap.String("tenant_id", resCtx.TenantID),
 				zap.Any("customization_id", customizationID),
 				zap.String("path", c.Request.URL.Path))
-			
+
 			// Apply default policy: allow but track as uncontrolled access
 			c.Set("policy_result", "no_policies")
 			c.Set("policy_allowed", true)
@@ -122,55 +122,55 @@ func PolicyEnforcementMiddleware(policyResolver *policy.PolicyResolver, db *gorm
 			return
 		}
 
-	// Enforce decision
-	if !allowed {
-		logger.Warn("Request denied by policy",
+		// Enforce decision
+		if !allowed {
+			logger.Warn("Request denied by policy",
+				zap.String("tenant_id", resCtx.TenantID),
+				zap.Any("customization_id", customizationID),
+				zap.String("path", c.Request.URL.Path),
+				zap.String("reason", reason))
+
+			// Set policy denial metadata for tracking
+			duration := time.Since(startTime)
+			c.Set("policy_result", "deny")
+			c.Set("policy_allowed", false)
+			c.Set("policy_evaluation_time", duration)
+			c.Set("policies_evaluated", len(result.Policies))
+
+			c.JSON(http.StatusForbidden, gin.H{
+				"error":            "access_denied",
+				"message":          "Request denied by policy",
+				"reason":           reason,
+				"resolution_type":  result.ResolutionType,
+				"tenant_id":        resCtx.TenantID,
+				"customization_id": customizationID,
+			})
+			c.Abort()
+			return
+		} // Log successful evaluation
+		duration := time.Since(startTime)
+		logger.Info("Request allowed by policy",
 			zap.String("tenant_id", resCtx.TenantID),
 			zap.Any("customization_id", customizationID),
 			zap.String("path", c.Request.URL.Path),
-			zap.String("reason", reason))
+			zap.String("resolution_type", result.ResolutionType),
+			zap.Duration("policy_eval_duration", duration))
 
-		// Set policy denial metadata for tracking
-		duration := time.Since(startTime)
-		c.Set("policy_result", "deny")
-		c.Set("policy_allowed", false)
+		// Set policy evaluation metadata for observability
+		c.Set("policy_result", "allow")
+		c.Set("policy_allowed", true)
 		c.Set("policy_evaluation_time", duration)
 		c.Set("policies_evaluated", len(result.Policies))
+		c.Set("policy_resolution_type", result.ResolutionType)
 
-		c.JSON(http.StatusForbidden, gin.H{
-			"error":            "access_denied",
-			"message":          "Request denied by policy",
-			"reason":           reason,
-			"resolution_type":  result.ResolutionType,
-			"tenant_id":        resCtx.TenantID,
-			"customization_id": customizationID,
-		})
-		c.Abort()
-		return
-	}	// Log successful evaluation
-	duration := time.Since(startTime)
-	logger.Info("Request allowed by policy",
-		zap.String("tenant_id", resCtx.TenantID),
-		zap.Any("customization_id", customizationID),
-		zap.String("path", c.Request.URL.Path),
-		zap.String("resolution_type", result.ResolutionType),
-		zap.Duration("policy_eval_duration", duration))
-
-	// Set policy evaluation metadata for observability
-	c.Set("policy_result", "allow")
-	c.Set("policy_allowed", true)
-	c.Set("policy_evaluation_time", duration)
-	c.Set("policies_evaluated", len(result.Policies))
-	c.Set("policy_resolution_type", result.ResolutionType)
-
-	c.Next()
+		c.Next()
 	}
 }
 
 // extractHeaders extracts relevant headers for policy evaluation
 func extractHeaders(c *gin.Context) map[string]string {
 	headers := make(map[string]string)
-	
+
 	// Extract relevant headers
 	relevantHeaders := []string{
 		"Authorization",

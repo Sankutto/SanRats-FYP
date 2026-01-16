@@ -47,15 +47,15 @@ type CreatePolicyResponse struct {
 
 // PolicySummary represents a summary of a policy version
 type PolicySummary struct {
-	ID                  string     `json:"id"`
-	Name                string     `json:"name"`
-	Version             string     `json:"version"`
-	IsActive            bool       `json:"is_active"`
-	IsShadow            bool       `json:"is_shadow"`
-	EvaluationCount     int64      `json:"evaluation_count"`
-	DecisionDivergence  float64    `json:"decision_divergence"`
-	CreatedAt           time.Time  `json:"created_at"`
-	ActivatedAt         *time.Time `json:"activated_at,omitempty"`
+	ID                 string     `json:"id"`
+	Name               string     `json:"name"`
+	Version            string     `json:"version"`
+	IsActive           bool       `json:"is_active"`
+	IsShadow           bool       `json:"is_shadow"`
+	EvaluationCount    int64      `json:"evaluation_count"`
+	DecisionDivergence float64    `json:"decision_divergence"`
+	CreatedAt          time.Time  `json:"created_at"`
+	ActivatedAt        *time.Time `json:"activated_at,omitempty"`
 }
 
 // ListPoliciesResponse represents the response for listing policies
@@ -105,17 +105,17 @@ func (h *PolicyHandler) CreatePolicy(c *gin.Context) {
 	policy, err := h.service.CreatePolicyVersion(req.Name, req.Version, req.RegoContent, req.Author, req.Changelog)
 	if err != nil {
 		h.logger.Error("Failed to create policy", zap.Error(err))
-		
+
 		status := http.StatusInternalServerError
 		errorCode := "internal_error"
-		
+
 		// Check for specific error types
 		if err.Error() == "invalid rego content: empty rego content" ||
 			err.Error() == "invalid rego content: rego content must contain package declaration" {
 			status = http.StatusBadRequest
 			errorCode = "invalid_policy"
 		}
-		
+
 		c.JSON(status, gin.H{
 			"error":      errorCode,
 			"message":    err.Error(),
@@ -185,15 +185,15 @@ func (h *PolicyHandler) ActivatePolicy(c *gin.Context) {
 	policy, err := h.service.ActivatePolicy(policyID)
 	if err != nil {
 		h.logger.Error("Failed to activate policy", zap.Error(err))
-		
+
 		status := http.StatusInternalServerError
 		errorCode := "internal_error"
-		
+
 		if err.Error() == "policy version not found" {
 			status = http.StatusNotFound
 			errorCode = "policy_not_found"
 		}
-		
+
 		c.JSON(status, gin.H{
 			"error":      errorCode,
 			"message":    err.Error(),
@@ -220,15 +220,15 @@ func (h *PolicyHandler) DeactivatePolicy(c *gin.Context) {
 	policy, err := h.service.DeactivatePolicy(policyID)
 	if err != nil {
 		h.logger.Error("Failed to deactivate policy", zap.Error(err))
-		
+
 		status := http.StatusInternalServerError
 		errorCode := "internal_error"
-		
+
 		if err.Error() == "policy version not found" {
 			status = http.StatusNotFound
 			errorCode = "policy_not_found"
 		}
-		
+
 		c.JSON(status, gin.H{
 			"error":      errorCode,
 			"message":    err.Error(),
@@ -239,11 +239,11 @@ func (h *PolicyHandler) DeactivatePolicy(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"id":         policy.ID,
-		"name":       policy.Name,
-		"version":    policy.Version,
-		"is_active":  policy.IsActive,
-		"message":    "Policy deactivated successfully",
+		"id":        policy.ID,
+		"name":      policy.Name,
+		"version":   policy.Version,
+		"is_active": policy.IsActive,
+		"message":   "Policy deactivated successfully",
 	})
 }
 
@@ -266,15 +266,15 @@ func (h *PolicyHandler) EnableShadowMode(c *gin.Context) {
 	policy, err := h.service.EnableShadowMode(policyID, req.Enable)
 	if err != nil {
 		h.logger.Error("Failed to toggle shadow mode", zap.Error(err))
-		
+
 		status := http.StatusInternalServerError
 		errorCode := "internal_error"
-		
+
 		if err.Error() == "policy version not found" {
 			status = http.StatusNotFound
 			errorCode = "policy_not_found"
 		}
-		
+
 		c.JSON(status, gin.H{
 			"error":      errorCode,
 			"message":    err.Error(),
@@ -301,10 +301,10 @@ func (h *PolicyHandler) GetDivergenceStats(c *gin.Context) {
 	stats, err := h.evaluator.GetDivergenceSummary(policyID)
 	if err != nil {
 		h.logger.Error("Failed to get divergence stats", zap.Error(err))
-		
+
 		status := http.StatusInternalServerError
 		errorCode := "internal_error"
-		
+
 		if err.Error() == "policy version not found" {
 			status = http.StatusNotFound
 			errorCode = "policy_not_found"
@@ -312,7 +312,7 @@ func (h *PolicyHandler) GetDivergenceStats(c *gin.Context) {
 			status = http.StatusBadRequest
 			errorCode = "invalid_request"
 		}
-		
+
 		c.JSON(status, gin.H{
 			"error":      errorCode,
 			"message":    err.Error(),
@@ -364,9 +364,9 @@ func (h *PolicyHandler) ComparePolicyVersions(c *gin.Context) {
 
 	// Simple diff - in production, use a proper diff library
 	diff := map[string]interface{}{
-		"added_rules":    []string{},
-		"removed_rules":  []string{},
-		"modified_rules": []string{},
+		"added_rules":     []string{},
+		"removed_rules":   []string{},
+		"modified_rules":  []string{},
 		"impact_estimate": "LOW",
 	}
 

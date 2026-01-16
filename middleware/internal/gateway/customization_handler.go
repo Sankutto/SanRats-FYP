@@ -35,24 +35,24 @@ func NewCustomizationHandler(db *gorm.DB, log *zap.Logger) *CustomizationHandler
 // @Router /admin/api/v1/customizations [get]
 func (h *CustomizationHandler) ListCustomizations(c *gin.Context) {
 	var customizations []models.Customization
-	
+
 	query := h.db.Order("created_at DESC")
-	
+
 	// Apply filters
 	if tenantID := c.Query("tenant_id"); tenantID != "" {
 		query = query.Where("tenant_id = ?", tenantID)
 	}
-	
+
 	if status := c.Query("status"); status != "" {
 		query = query.Where("status = ?", status)
 	}
-	
+
 	if err := query.Find(&customizations).Error; err != nil {
 		h.log.Error("Failed to list customizations", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to list customizations"})
 		return
 	}
-	
+
 	c.JSON(http.StatusOK, customizations)
 }
 
@@ -69,7 +69,7 @@ func (h *CustomizationHandler) ListCustomizations(c *gin.Context) {
 // @Router /admin/api/v1/customizations/{customization_id} [get]
 func (h *CustomizationHandler) GetCustomization(c *gin.Context) {
 	customizationID := c.Param("customization_id")
-	
+
 	var customization models.Customization
 	if err := h.db.Where("customization_id = ?", customizationID).First(&customization).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -80,7 +80,7 @@ func (h *CustomizationHandler) GetCustomization(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get customization"})
 		return
 	}
-	
+
 	c.JSON(http.StatusOK, customization)
 }
 
@@ -97,29 +97,29 @@ func (h *CustomizationHandler) GetCustomization(c *gin.Context) {
 // @Router /admin/api/v1/customizations [post]
 func (h *CustomizationHandler) CreateCustomization(c *gin.Context) {
 	var req models.CreateCustomizationRequest
-	
+
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	
+
 	// Check if customization_id already exists
 	var existing models.Customization
 	if err := h.db.Where("customization_id = ?", req.CustomizationID).First(&existing).Error; err == nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Customization ID already exists"})
 		return
 	}
-	
+
 	// Set default status if not provided
 	if req.Status == "" {
 		req.Status = "Pending"
 	}
-	
+
 	// Set default version if not provided
 	if req.Version == "" {
 		req.Version = "1.0.0"
 	}
-	
+
 	customization := models.Customization{
 		CustomizationID: req.CustomizationID,
 		TenantID:        req.TenantID,
@@ -130,17 +130,17 @@ func (h *CustomizationHandler) CreateCustomization(c *gin.Context) {
 		Config:          req.Config,
 		Version:         req.Version,
 	}
-	
+
 	if err := h.db.Create(&customization).Error; err != nil {
 		h.log.Error("Failed to create customization", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to create customization"})
 		return
 	}
-	
+
 	h.log.Info("Customization created",
 		zap.String("customization_id", customization.CustomizationID),
 		zap.String("tenant_id", customization.TenantID))
-	
+
 	c.JSON(http.StatusCreated, customization)
 }
 
@@ -159,13 +159,13 @@ func (h *CustomizationHandler) CreateCustomization(c *gin.Context) {
 // @Router /admin/api/v1/customizations/{customization_id} [patch]
 func (h *CustomizationHandler) UpdateCustomization(c *gin.Context) {
 	customizationID := c.Param("customization_id")
-	
+
 	var req models.UpdateCustomizationRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
-	
+
 	var customization models.Customization
 	if err := h.db.Where("customization_id = ?", customizationID).First(&customization).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -176,10 +176,10 @@ func (h *CustomizationHandler) UpdateCustomization(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to find customization"})
 		return
 	}
-	
+
 	// Update fields if provided
 	updates := make(map[string]interface{})
-	
+
 	if req.Name != "" {
 		updates["name"] = req.Name
 	}
@@ -191,7 +191,7 @@ func (h *CustomizationHandler) UpdateCustomization(c *gin.Context) {
 	}
 	if req.Status != "" {
 		updates["status"] = req.Status
-		
+
 		// Set approval timestamp if status changed to Approved
 		if req.Status == "Approved" && customization.Status != "Approved" {
 			now := time.Now()
@@ -206,7 +206,7 @@ func (h *CustomizationHandler) UpdateCustomization(c *gin.Context) {
 	if req.Version != "" {
 		updates["version"] = req.Version
 	}
-	
+
 	if len(updates) > 0 {
 		if err := h.db.Model(&customization).Updates(updates).Error; err != nil {
 			h.log.Error("Failed to update customization", zap.Error(err))
@@ -214,17 +214,17 @@ func (h *CustomizationHandler) UpdateCustomization(c *gin.Context) {
 			return
 		}
 	}
-	
+
 	// Reload customization to get updated values
 	if err := h.db.Where("customization_id = ?", customizationID).First(&customization).Error; err != nil {
 		h.log.Error("Failed to reload customization", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to reload customization"})
 		return
 	}
-	
+
 	h.log.Info("Customization updated",
 		zap.String("customization_id", customization.CustomizationID))
-	
+
 	c.JSON(http.StatusOK, customization)
 }
 
@@ -241,7 +241,7 @@ func (h *CustomizationHandler) UpdateCustomization(c *gin.Context) {
 // @Router /admin/api/v1/customizations/{customization_id} [delete]
 func (h *CustomizationHandler) DeleteCustomization(c *gin.Context) {
 	customizationID := c.Param("customization_id")
-	
+
 	var customization models.Customization
 	if err := h.db.Where("customization_id = ?", customizationID).First(&customization).Error; err != nil {
 		if err == gorm.ErrRecordNotFound {
@@ -252,16 +252,16 @@ func (h *CustomizationHandler) DeleteCustomization(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to find customization"})
 		return
 	}
-	
+
 	if err := h.db.Delete(&customization).Error; err != nil {
 		h.log.Error("Failed to delete customization", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete customization"})
 		return
 	}
-	
+
 	h.log.Info("Customization deleted",
 		zap.String("customization_id", customizationID))
-	
+
 	c.Status(http.StatusNoContent)
 }
 
@@ -277,13 +277,13 @@ func (h *CustomizationHandler) DeleteCustomization(c *gin.Context) {
 // @Router /admin/api/v1/customizations/tenant/{tenant_id} [get]
 func (h *CustomizationHandler) GetTenantCustomizations(c *gin.Context) {
 	tenantID := c.Param("tenant_id")
-	
+
 	var customizations []models.Customization
 	if err := h.db.Where("tenant_id = ?", tenantID).Order("created_at DESC").Find(&customizations).Error; err != nil {
 		h.log.Error("Failed to get tenant customizations", zap.Error(err))
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to get tenant customizations"})
 		return
 	}
-	
+
 	c.JSON(http.StatusOK, customizations)
 }

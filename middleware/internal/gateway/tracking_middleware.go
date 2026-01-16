@@ -16,7 +16,7 @@ import (
 func RequestTrackingMiddleware(db *gorm.DB, logger *zap.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
-		
+
 		// Generate request ID if not exists
 		requestID := c.GetString("request_id")
 		if requestID == "" {
@@ -44,13 +44,13 @@ func RequestTrackingMiddleware(db *gorm.DB, logger *zap.Logger) gin.HandlerFunc 
 
 		// Build additional data
 		additionalData := map[string]interface{}{
-			"method":         c.Request.Method,
-			"user_agent":     c.Request.UserAgent(),
-			"client_ip":      c.ClientIP(),
-			"status_code":    c.Writer.Status(),
-			"request_size":   c.Request.ContentLength,
-			"response_size":  c.Writer.Size(),
-			"stage":          "request_complete",
+			"method":        c.Request.Method,
+			"user_agent":    c.Request.UserAgent(),
+			"client_ip":     c.ClientIP(),
+			"status_code":   c.Writer.Status(),
+			"request_size":  c.Request.ContentLength,
+			"response_size": c.Writer.Size(),
+			"stage":         "request_complete",
 		}
 
 		// Add policy result if available

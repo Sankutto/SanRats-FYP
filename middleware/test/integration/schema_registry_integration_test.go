@@ -37,7 +37,7 @@ func (s *SchemaRegistryIntegrationTest) SetupTest() {
 	var redisCache *cache.RedisCache
 	// Note: In real tests with Docker, you'd create a proper RedisClient
 	// For now, passing nil will skip caching in tests
-	
+
 	s.schemaRegistry = registry.NewSchemaRegistry(s.GetDB(), redisCache, logger)
 	s.schemaValidator = registry.NewSchemaValidator(s.schemaRegistry, logger)
 
@@ -315,7 +315,7 @@ func (s *SchemaRegistryIntegrationTest) TestSchemaValidation() {
 							"content": map[string]interface{}{
 								"application/json": map[string]interface{}{
 									"schema": map[string]interface{}{
-										"type": "object",
+										"type":     "object",
 										"required": []string{"email", "name"},
 										"properties": map[string]interface{}{
 											"email": map[string]interface{}{
@@ -344,9 +344,9 @@ func (s *SchemaRegistryIntegrationTest) TestSchemaValidation() {
 	s.GetDB().Create(schema)
 
 	testCases := []struct {
-		name          string
-		requestBody   map[string]interface{}
-		expectValid   bool
+		name        string
+		requestBody map[string]interface{}
+		expectValid bool
 	}{
 		{
 			name: "Valid request",

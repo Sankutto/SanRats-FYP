@@ -25,7 +25,7 @@ func CustomizationValidationMiddlewareSimplified(db *gorm.DB, logger *zap.Logger
 		// Get tenant configuration
 		var tenant models.SimpleTenant
 		err := db.Where("tenant_id = ? AND status = ?", tenantID, "active").First(&tenant).Error
-		
+
 		if err == gorm.ErrRecordNotFound {
 			logger.Warn("Tenant not found",
 				zap.String("tenant_id", tenantID),
@@ -40,7 +40,7 @@ func CustomizationValidationMiddlewareSimplified(db *gorm.DB, logger *zap.Logger
 			c.Abort()
 			return
 		}
-		
+
 		if err != nil {
 			logger.Error("Failed to fetch tenant",
 				zap.Error(err),
@@ -73,7 +73,7 @@ func CustomizationValidationMiddlewareSimplified(db *gorm.DB, logger *zap.Logger
 				c.Abort()
 				return
 			}
-			
+
 			// No customization needed - proceed
 			logger.Debug("Default tenant request (no customization)",
 				zap.String("tenant_id", tenantID),
@@ -104,9 +104,9 @@ func CustomizationValidationMiddlewareSimplified(db *gorm.DB, logger *zap.Logger
 
 		// Validate customization ID exists for this tenant
 		var customization models.SimpleCustomization
-		err = db.Where("tenant_id = ? AND customization_id = ? AND enabled = ?", 
+		err = db.Where("tenant_id = ? AND customization_id = ? AND enabled = ?",
 			tenantID, customizationID, true).First(&customization).Error
-		
+
 		if err == gorm.ErrRecordNotFound {
 			logger.Warn("Invalid customization ID",
 				zap.String("tenant_id", tenantID),
@@ -123,7 +123,7 @@ func CustomizationValidationMiddlewareSimplified(db *gorm.DB, logger *zap.Logger
 			c.Abort()
 			return
 		}
-		
+
 		if err != nil {
 			logger.Error("Failed to validate customization",
 				zap.Error(err),

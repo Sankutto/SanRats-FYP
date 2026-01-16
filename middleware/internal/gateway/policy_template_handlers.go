@@ -286,8 +286,8 @@ func (h *PolicyTemplateHandler) DeleteTemplate(c *gin.Context) {
 
 	if count > 0 {
 		c.JSON(http.StatusConflict, gin.H{
-			"error":          "has_active_bindings",
-			"message":        "Cannot delete template with active bindings",
+			"error":           "has_active_bindings",
+			"message":         "Cannot delete template with active bindings",
 			"active_bindings": count,
 		})
 		return
@@ -584,9 +584,9 @@ func (h *PolicyTemplateHandler) GenerateTenantPolicies(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":         "Policies generated successfully",
-		"tenant_id":       tenantID,
-		"policies_count":  len(policies),
+		"message":            "Policies generated successfully",
+		"tenant_id":          tenantID,
+		"policies_count":     len(policies),
 		"generated_policies": policies,
 	})
 }
@@ -607,8 +607,8 @@ func (h *PolicyTemplateHandler) RegenerateStale(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"message":     "Stale bindings regenerated",
-		"count":       count,
+		"message":      "Stale bindings regenerated",
+		"count":        count,
 		"triggered_by": userEmail,
 	})
 }

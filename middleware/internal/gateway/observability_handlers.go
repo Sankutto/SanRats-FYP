@@ -102,16 +102,16 @@ func (h *ObservabilityHandler) GetCustomizationPerformance(c *gin.Context) {
 	tenantID := c.Query("tenant_id")
 
 	var results []struct {
-		TenantID            string    `json:"tenant_id"`
-		CustomizationID     string    `json:"customization_id"`
-		CustomizationName   string    `json:"customization_name"`
-		ServiceName         string    `json:"service_name"`
-		ExecutionCount      int64     `json:"execution_count"`
-		AverageLatencyMs    float64   `json:"average_latency_ms"`
-		ErrorCount          int64     `json:"error_count"`
-		ErrorRatePercentage float64   `json:"error_rate_percentage"`
+		TenantID            string     `json:"tenant_id"`
+		CustomizationID     string     `json:"customization_id"`
+		CustomizationName   string     `json:"customization_name"`
+		ServiceName         string     `json:"service_name"`
+		ExecutionCount      int64      `json:"execution_count"`
+		AverageLatencyMs    float64    `json:"average_latency_ms"`
+		ErrorCount          int64      `json:"error_count"`
+		ErrorRatePercentage float64    `json:"error_rate_percentage"`
 		LastExecutedAt      *time.Time `json:"last_executed_at"`
-		IsActive            bool      `json:"is_active"`
+		IsActive            bool       `json:"is_active"`
 	}
 
 	query := h.db.Table("v_customization_performance")

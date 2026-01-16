@@ -13,18 +13,18 @@ import (
 
 // SchemaVersion represents a versioned OpenAPI schema
 type SchemaVersion struct {
-	ID              string          `json:"id" gorm:"primaryKey"`
-	ServiceName     string          `json:"service_name" gorm:"not null;index:idx_schema_service_version"`
-	Version         string          `json:"version" gorm:"not null;index:idx_schema_service_version"`    // e.g., "2.0.0"
-	APIVersion      string          `json:"api_version" gorm:"not null;index"`                           // e.g., "v2"
-	OpenAPISpec     JSONMap         `json:"openapi_spec" gorm:"type:jsonb;not null"`                     // Full OpenAPI 3.x spec
-	SchemaHash      string          `json:"schema_hash" gorm:"not null;index"`                           // SHA-256 hash for deduplication
-	BreakingChanges StringArray     `json:"breaking_changes" gorm:"type:text[]"`                         // Array of breaking change IDs
-	PreviousVersion string          `json:"previous_version"`                                            // Link to previous version
-	RegisteredAt    time.Time       `json:"registered_at" gorm:"not null"`
-	RegisteredBy    string          `json:"registered_by" gorm:"not null"`                               // User/system that registered
-	IsActive        bool            `json:"is_active" gorm:"default:true;index"`
-	UpdatedAt       time.Time       `json:"updated_at"`
+	ID              string      `json:"id" gorm:"primaryKey"`
+	ServiceName     string      `json:"service_name" gorm:"not null;index:idx_schema_service_version"`
+	Version         string      `json:"version" gorm:"not null;index:idx_schema_service_version"` // e.g., "2.0.0"
+	APIVersion      string      `json:"api_version" gorm:"not null;index"`                        // e.g., "v2"
+	OpenAPISpec     JSONMap     `json:"openapi_spec" gorm:"type:jsonb;not null"`                  // Full OpenAPI 3.x spec
+	SchemaHash      string      `json:"schema_hash" gorm:"not null;index"`                        // SHA-256 hash for deduplication
+	BreakingChanges StringArray `json:"breaking_changes" gorm:"type:text[]"`                      // Array of breaking change IDs
+	PreviousVersion string      `json:"previous_version"`                                         // Link to previous version
+	RegisteredAt    time.Time   `json:"registered_at" gorm:"not null"`
+	RegisteredBy    string      `json:"registered_by" gorm:"not null"` // User/system that registered
+	IsActive        bool        `json:"is_active" gorm:"default:true;index"`
+	UpdatedAt       time.Time   `json:"updated_at"`
 }
 
 // JSONMap is a custom type for JSONB fields
@@ -44,7 +44,7 @@ func (j *JSONMap) Scan(value interface{}) error {
 		*j = make(map[string]interface{})
 		return nil
 	}
-	
+
 	var bytes []byte
 	switch v := value.(type) {
 	case []byte:
@@ -55,7 +55,7 @@ func (j *JSONMap) Scan(value interface{}) error {
 	default:
 		return fmt.Errorf("failed to scan JSONMap: expected []byte or string, got %T", value)
 	}
-	
+
 	return json.Unmarshal(bytes, j)
 }
 
@@ -69,7 +69,7 @@ func (s *SchemaVersion) BeforeCreate(tx *gorm.DB) error {
 	if s.ID == "" {
 		s.ID = uuid.New().String()
 	}
-	
+
 	if s.SchemaHash == "" {
 		hash, err := s.CalculateHash()
 		if err != nil {
@@ -77,11 +77,11 @@ func (s *SchemaVersion) BeforeCreate(tx *gorm.DB) error {
 		}
 		s.SchemaHash = hash
 	}
-	
+
 	if s.RegisteredAt.IsZero() {
 		s.RegisteredAt = time.Now()
 	}
-	
+
 	return nil
 }
 
@@ -91,7 +91,7 @@ func (s *SchemaVersion) CalculateHash() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	
+
 	hash := sha256.Sum256(data)
 	return fmt.Sprintf("%x", hash), nil
 }

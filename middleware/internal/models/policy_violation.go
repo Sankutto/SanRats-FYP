@@ -22,22 +22,22 @@ const (
 
 // PolicyViolation represents a policy violation event
 type PolicyViolation struct {
-	ID              uint                `gorm:"primaryKey" json:"id"`
-	TenantID        string              `gorm:"type:varchar(255);not null;index" json:"tenant_id"`
-	RequestID       string              `gorm:"type:varchar(255);index" json:"request_id"`
-	ViolationType   PolicyViolationType `gorm:"type:varchar(50);not null" json:"violation_type"`
-	PolicyName      string              `gorm:"type:varchar(255)" json:"policy_name"`
-	Endpoint        string              `gorm:"type:varchar(500);not null" json:"endpoint"`
-	HTTPMethod      string              `gorm:"type:varchar(10);not null" json:"http_method"`
-	ViolationReason string              `gorm:"type:text;not null" json:"violation_reason"`
+	ID              uint                   `gorm:"primaryKey" json:"id"`
+	TenantID        string                 `gorm:"type:varchar(255);not null;index" json:"tenant_id"`
+	RequestID       string                 `gorm:"type:varchar(255);index" json:"request_id"`
+	ViolationType   PolicyViolationType    `gorm:"type:varchar(50);not null" json:"violation_type"`
+	PolicyName      string                 `gorm:"type:varchar(255)" json:"policy_name"`
+	Endpoint        string                 `gorm:"type:varchar(500);not null" json:"endpoint"`
+	HTTPMethod      string                 `gorm:"type:varchar(10);not null" json:"http_method"`
+	ViolationReason string                 `gorm:"type:text;not null" json:"violation_reason"`
 	PolicyDecision  map[string]interface{} `gorm:"type:jsonb" json:"policy_decision"`
-	ClientIP        string              `gorm:"type:varchar(50)" json:"client_ip"`
-	UserAgent       string              `gorm:"type:varchar(500)" json:"user_agent"`
+	ClientIP        string                 `gorm:"type:varchar(50)" json:"client_ip"`
+	UserAgent       string                 `gorm:"type:varchar(500)" json:"user_agent"`
 	RequestHeaders  map[string]interface{} `gorm:"type:jsonb" json:"request_headers"`
-	HTTPStatusCode  int                 `gorm:"not null" json:"http_status_code"`
-	CreatedAt       time.Time           `json:"created_at"`
-	UpdatedAt       time.Time           `json:"updated_at"`
-	DeletedAt       gorm.DeletedAt      `gorm:"index" json:"-"`
+	HTTPStatusCode  int                    `gorm:"not null" json:"http_status_code"`
+	CreatedAt       time.Time              `json:"created_at"`
+	UpdatedAt       time.Time              `json:"updated_at"`
+	DeletedAt       gorm.DeletedAt         `gorm:"index" json:"-"`
 }
 
 // TableName sets the table name for GORM
@@ -62,13 +62,13 @@ func (v *ValidationError) Error() string {
 
 // ErrorResponse represents a structured error response for the frontend
 type ErrorResponse struct {
-	Error            string            `json:"error"`
-	Message          string            `json:"message"`
-	Code             string            `json:"code"`
-	HTTPStatusCode   int               `json:"status_code"`
-	RequestID        string            `json:"request_id,omitempty"`
-	Timestamp        time.Time         `json:"timestamp"`
-	ValidationErrors []ValidationError `json:"validation_errors,omitempty"`
+	Error            string                 `json:"error"`
+	Message          string                 `json:"message"`
+	Code             string                 `json:"code"`
+	HTTPStatusCode   int                    `json:"status_code"`
+	RequestID        string                 `json:"request_id,omitempty"`
+	Timestamp        time.Time              `json:"timestamp"`
+	ValidationErrors []ValidationError      `json:"validation_errors,omitempty"`
 	Details          map[string]interface{} `json:"details,omitempty"`
 }
 

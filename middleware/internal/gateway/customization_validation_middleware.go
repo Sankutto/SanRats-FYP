@@ -12,7 +12,7 @@ import (
 // CustomizationValidationMiddleware validates if customization ID is required and valid for the tenant
 func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.HandlerFunc {
 	rejectionLogger := NewRejectionLogger(logger)
-	
+
 	return func(c *gin.Context) {
 		tenantID := c.GetString("tenant_id")
 		customizationID := c.GetString("customization_id")
@@ -50,7 +50,7 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 					"customization_support",
 					map[string]interface{}{
 						"tenant_has_customizations": false,
-						"customization_id_provided":  true,
+						"customization_id_provided": true,
 					},
 				)
 				c.JSON(http.StatusBadRequest, gin.H{
@@ -84,8 +84,8 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 				"customization_required",
 				map[string]interface{}{
 					"tenant_has_customizations": true,
-					"customization_id_provided":  false,
-					"required_header":            "X-Customization-ID",
+					"customization_id_provided": false,
+					"required_header":           "X-Customization-ID",
 				},
 			)
 			c.JSON(http.StatusBadRequest, gin.H{
@@ -125,7 +125,7 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 				"customization_ownership",
 				map[string]interface{}{
 					"customization_exists": false,
-					"validation_failed":     true,
+					"validation_failed":    true,
 				},
 			)
 			c.JSON(http.StatusUnauthorized, gin.H{
@@ -155,20 +155,20 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 func checkTenantHasCustomizations(db *gorm.DB, tenantID string) (bool, error) {
 	// First check in tenants table (primary source)
 	var tenant struct {
-		HasCustomizations  bool   `gorm:"column:has_customizations"`
-		EnabledExtensions  string `gorm:"column:enabled_extensions;type:jsonb"`
+		HasCustomizations bool   `gorm:"column:has_customizations"`
+		EnabledExtensions string `gorm:"column:enabled_extensions;type:jsonb"`
 	}
-	
+
 	err := db.Table("tenants").
 		Select("has_customizations, enabled_extensions").
 		Where("tenant_id = ?", tenantID).
 		First(&tenant).Error
-	
+
 	if err == gorm.ErrRecordNotFound {
 		// No tenant found - treat as default tenant without customizations
 		return false, nil
 	}
-	
+
 	if err != nil {
 		return false, err
 	}
@@ -184,7 +184,7 @@ func validateCustomizationID(db *gorm.DB, tenantID, customizationID string) (boo
 	err := db.Table("customizations").
 		Where("tenant_id = ? AND customization_id = ? AND status = ?", tenantID, customizationID, "Approved").
 		Count(&count).Error
-	
+
 	if err != nil {
 		return false, err
 	}

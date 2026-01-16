@@ -36,13 +36,13 @@ type SchemaValidationRequest struct {
 
 // SchemaValidationResponse represents the webhook response
 type SchemaValidationResponse struct {
-	Approved                   bool                        `json:"approved"`
-	DeploymentID               string                      `json:"deployment_id"`
-	Reason                     string                      `json:"reason,omitempty"`
-	Changes                    []registry.SchemaChange     `json:"changes"`
-	CompatibilityMatrixUpdated bool                        `json:"compatibility_matrix_updated,omitempty"`
-	CompatibleAPIVersions      []string                    `json:"compatible_api_versions,omitempty"`
-	Recommendations            []string                    `json:"recommendations,omitempty"`
+	Approved                   bool                    `json:"approved"`
+	DeploymentID               string                  `json:"deployment_id"`
+	Reason                     string                  `json:"reason,omitempty"`
+	Changes                    []registry.SchemaChange `json:"changes"`
+	CompatibilityMatrixUpdated bool                    `json:"compatibility_matrix_updated,omitempty"`
+	CompatibleAPIVersions      []string                `json:"compatible_api_versions,omitempty"`
+	Recommendations            []string                `json:"recommendations,omitempty"`
 }
 
 // ValidateSchema handles POST /webhooks/schema-validation
@@ -66,7 +66,7 @@ func (h *WebhookHandler) ValidateSchema(c *gin.Context) {
 		h.logger.Warn("Previous version not found, treating as initial version",
 			zap.String("service", req.Service),
 			zap.String("version", req.PreviousVersion))
-		
+
 		// If no previous version exists, approve as new service
 		c.JSON(http.StatusOK, SchemaValidationResponse{
 			Approved:                   true,
@@ -94,11 +94,11 @@ func (h *WebhookHandler) ValidateSchema(c *gin.Context) {
 
 	// Check if there are breaking changes
 	hasBreaking := h.detector.HasBreakingChanges(changes)
-	
+
 	if hasBreaking {
 		// Deployment REJECTED due to breaking changes
 		recommendations := h.detector.GenerateRecommendations(changes, req.PreviousVersion)
-		
+
 		c.JSON(http.StatusOK, SchemaValidationResponse{
 			Approved:        false,
 			DeploymentID:    req.DeploymentID,
@@ -106,7 +106,7 @@ func (h *WebhookHandler) ValidateSchema(c *gin.Context) {
 			Changes:         changes,
 			Recommendations: recommendations,
 		})
-		
+
 		h.logger.Warn("Deployment rejected due to breaking changes",
 			zap.String("service", req.Service),
 			zap.String("deployment_id", req.DeploymentID),
@@ -116,7 +116,7 @@ func (h *WebhookHandler) ValidateSchema(c *gin.Context) {
 
 	// Deployment APPROVED - no breaking changes
 	compatibleVersions := extractCompatibleVersions(req.NewVersion)
-	
+
 	c.JSON(http.StatusOK, SchemaValidationResponse{
 		Approved:                   true,
 		DeploymentID:               req.DeploymentID,
@@ -124,7 +124,7 @@ func (h *WebhookHandler) ValidateSchema(c *gin.Context) {
 		CompatibilityMatrixUpdated: true,
 		CompatibleAPIVersions:      compatibleVersions,
 	})
-	
+
 	h.logger.Info("Deployment approved",
 		zap.String("service", req.Service),
 		zap.String("deployment_id", req.DeploymentID),

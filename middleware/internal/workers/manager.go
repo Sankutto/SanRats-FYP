@@ -26,16 +26,16 @@ type WorkerManager struct {
 // NewWorkerManager creates a new worker manager
 func NewWorkerManager(db *gorm.DB, redisClient *redis.Client) (*WorkerManager, error) {
 	l, _ := zap.NewProduction()
-	
+
 	// Create version mismatch detector
 	detector := policy.NewVersionMismatchDetector(db, redisClient)
-	
+
 	// Create workers
 	aggregator := NewMismatchAggregator(db, redisClient)
 	cacheWarmer := NewCacheWarmer(detector, 5*time.Minute)
-	
+
 	ctx, cancel := context.WithCancel(context.Background())
-	
+
 	return &WorkerManager{
 		aggregator:  aggregator,
 		cacheWarmer: cacheWarmer,
@@ -48,7 +48,7 @@ func NewWorkerManager(db *gorm.DB, redisClient *redis.Client) (*WorkerManager, e
 // Start starts all workers
 func (wm *WorkerManager) Start() error {
 	wm.logger.Info("Starting worker manager")
-	
+
 	// Start mismatch aggregator
 	wm.wg.Add(1)
 	go func() {
@@ -57,7 +57,7 @@ func (wm *WorkerManager) Start() error {
 			wm.logger.Error("Aggregator stopped with error", zap.Error(err))
 		}
 	}()
-	
+
 	// Start cache warmer
 	wm.wg.Add(1)
 	go func() {
@@ -66,7 +66,7 @@ func (wm *WorkerManager) Start() error {
 			wm.logger.Error("Cache warmer stopped with error", zap.Error(err))
 		}
 	}()
-	
+
 	wm.logger.Info("All workers started successfully")
 	return nil
 }
@@ -74,19 +74,19 @@ func (wm *WorkerManager) Start() error {
 // Stop gracefully stops all workers
 func (wm *WorkerManager) Stop() error {
 	wm.logger.Info("Stopping worker manager")
-	
+
 	// Signal all workers to stop
 	wm.cancel()
 	wm.aggregator.Stop()
 	wm.cacheWarmer.Stop()
-	
+
 	// Wait for all workers to finish (with timeout)
 	done := make(chan struct{})
 	go func() {
 		wm.wg.Wait()
 		close(done)
 	}()
-	
+
 	select {
 	case <-done:
 		wm.logger.Info("All workers stopped successfully")
@@ -99,8 +99,8 @@ func (wm *WorkerManager) Stop() error {
 // HealthCheck returns the health status of all workers
 func (wm *WorkerManager) HealthCheck() map[string]string {
 	return map[string]string{
-		"aggregator":  "running",
+		"aggregator":   "running",
 		"cache_warmer": "running",
-		"status":      "healthy",
+		"status":       "healthy",
 	}
 }

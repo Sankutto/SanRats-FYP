@@ -40,36 +40,36 @@ func (v *SchemaValidator) ValidateRequest(ctx context.Context, serviceName, vers
 	if err != nil {
 		return fmt.Errorf("failed to get schema: %w", err)
 	}
-	
+
 	// Get or create router for this schema
 	router, err := v.getRouter(schema)
 	if err != nil {
 		return fmt.Errorf("failed to get router: %w", err)
 	}
-	
+
 	// Find the route
 	route, pathParams, err := router.FindRoute(req)
 	if err != nil {
 		return fmt.Errorf("route not found in schema: %w", err)
 	}
-	
+
 	// Validate the request
 	requestValidationInput := &openapi3filter.RequestValidationInput{
 		Request:    req,
 		PathParams: pathParams,
 		Route:      route,
 	}
-	
+
 	if err := openapi3filter.ValidateRequest(ctx, requestValidationInput); err != nil {
 		return fmt.Errorf("request validation failed: %w", err)
 	}
-	
+
 	v.logger.Debug("Request validated successfully",
 		zap.String("service", serviceName),
 		zap.String("version", version),
 		zap.String("path", req.URL.Path),
 		zap.String("method", req.Method))
-	
+
 	return nil
 }
 
@@ -80,28 +80,28 @@ func (v *SchemaValidator) ValidateResponse(ctx context.Context, serviceName, ver
 	if err != nil {
 		return fmt.Errorf("failed to get schema: %w", err)
 	}
-	
+
 	// Get or create router for this schema
 	router, err := v.getRouter(schema)
 	if err != nil {
 		return fmt.Errorf("failed to get router: %w", err)
 	}
-	
+
 	// Find the route
 	route, pathParams, err := router.FindRoute(req)
 	if err != nil {
 		return fmt.Errorf("route not found in schema: %w", err)
 	}
-	
+
 	// Read response body
 	bodyBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return fmt.Errorf("failed to read response body: %w", err)
 	}
-	
+
 	// Restore response body for downstream consumption
 	resp.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
-	
+
 	// Validate the response
 	responseValidationInput := &openapi3filter.ResponseValidationInput{
 		RequestValidationInput: &openapi3filter.RequestValidationInput{
@@ -113,16 +113,16 @@ func (v *SchemaValidator) ValidateResponse(ctx context.Context, serviceName, ver
 		Header: resp.Header,
 		Body:   io.NopCloser(bytes.NewBuffer(bodyBytes)),
 	}
-	
+
 	if err := openapi3filter.ValidateResponse(ctx, responseValidationInput); err != nil {
 		return fmt.Errorf("response validation failed: %w", err)
 	}
-	
+
 	v.logger.Debug("Response validated successfully",
 		zap.String("service", serviceName),
 		zap.String("version", version),
 		zap.Int("status", resp.StatusCode))
-	
+
 	return nil
 }
 
@@ -133,55 +133,55 @@ func (v *SchemaValidator) ValidateOpenAPISpec(ctx context.Context, spec map[stri
 	if err != nil {
 		return fmt.Errorf("failed to marshal spec: %w", err)
 	}
-	
+
 	// Parse as OpenAPI 3.x document
 	loader := openapi3.NewLoader()
 	doc, err := loader.LoadFromData(specBytes)
 	if err != nil {
 		return fmt.Errorf("invalid OpenAPI spec: %w", err)
 	}
-	
+
 	// Validate the document
 	if err := doc.Validate(ctx); err != nil {
 		return fmt.Errorf("OpenAPI validation failed: %w", err)
 	}
-	
+
 	return nil
 }
 
 // getRouter gets or creates a router for a schema
 func (v *SchemaValidator) getRouter(schema *models.SchemaVersion) (routers.Router, error) {
 	key := schema.GetFullVersion()
-	
+
 	// Check cache
 	if router, exists := v.routers[key]; exists {
 		return router, nil
 	}
-	
+
 	// Convert schema to OpenAPI document
 	specBytes, err := json.Marshal(schema.OpenAPISpec)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal OpenAPI spec: %w", err)
 	}
-	
+
 	loader := openapi3.NewLoader()
 	doc, err := loader.LoadFromData(specBytes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load OpenAPI doc: %w", err)
 	}
-	
+
 	// Create router
 	router, err := gorillamux.NewRouter(doc)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create router: %w", err)
 	}
-	
+
 	// Cache the router
 	v.routers[key] = router
-	
+
 	v.logger.Debug("Router created and cached",
 		zap.String("schema", key))
-	
+
 	return router, nil
 }
 
