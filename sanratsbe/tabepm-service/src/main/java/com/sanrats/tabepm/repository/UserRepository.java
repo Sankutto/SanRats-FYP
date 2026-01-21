@@ -10,10 +10,9 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 
 @Repository
-public interface UserRepository extends JpaRepository<User, UUID> {
+public interface UserRepository extends JpaRepository<User, Integer> {
 
     Optional<User> findByUsername(String username);
 
@@ -37,11 +36,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @Modifying
     @Query("UPDATE User u SET u.failedLoginAttempts = 0, u.accountLocked = false, u.lockExpiresAt = null WHERE u.id = :userId")
-    int resetFailedAttempts(@Param("userId") UUID userId);
+    int resetFailedAttempts(@Param("userId") Integer userId);
 
     @Modifying
     @Query("UPDATE User u SET u.lastLogin = :loginTime WHERE u.id = :userId")
-    int updateLastLogin(@Param("userId") UUID userId, @Param("loginTime") LocalDateTime loginTime);
+    int updateLastLogin(@Param("userId") Integer userId, @Param("loginTime") LocalDateTime loginTime);
 
     long countByTenantId(String tenantId);
 
