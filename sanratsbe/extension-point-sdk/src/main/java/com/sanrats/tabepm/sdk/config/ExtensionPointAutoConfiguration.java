@@ -1,6 +1,8 @@
 package com.sanrats.tabepm.sdk.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.sanrats.tabepm.sdk.aspect.ExtensionPointAspect;
 import com.sanrats.tabepm.sdk.cache.BindingCache;
 import com.sanrats.tabepm.sdk.client.TabepmClient;
@@ -40,7 +42,10 @@ public class ExtensionPointAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public ObjectMapper sdkObjectMapper() {
-        return new ObjectMapper();
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.registerModule(new JavaTimeModule());
+        mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+        return mapper;
     }
 
     @Bean

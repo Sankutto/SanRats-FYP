@@ -22,13 +22,16 @@ public class EmployeeDTO {
     private String email;
     private String department;
     private String position;
+
+    @JsonFormat(pattern = "yyyy-MM-dd")
     private LocalDate hireDate;
+
     private String status;
     private Map<String, Object> metadata;
 
-    @JsonFormat(pattern = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime createdAt;
 
-    @JsonFormat(pattern = "yyyy-MM-dd")
+    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime updatedAt;
 }

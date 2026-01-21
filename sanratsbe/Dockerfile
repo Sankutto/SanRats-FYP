@@ -37,6 +37,7 @@ RUN mvn clean package -DskipTests -B
 
 # Runtime stage for TABEPM Service
 FROM eclipse-temurin:23-jre AS tabepm
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/tabepm-service/target/*.jar app.jar
 EXPOSE 8085
@@ -44,6 +45,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 # Runtime stage for Employee Service
 FROM eclipse-temurin:23-jre AS employee
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/employee-service/target/*.jar app.jar
 EXPOSE 8081
@@ -51,6 +53,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 # Runtime stage for Leave Service
 FROM eclipse-temurin:23-jre AS leave
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/leave-service/target/*.jar app.jar
 EXPOSE 8082
@@ -58,6 +61,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 # Runtime stage for Attendance Service
 FROM eclipse-temurin:23-jre AS attendance
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/attendance-service/target/*.jar app.jar
 EXPOSE 8083
@@ -65,6 +69,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 # Runtime stage for Payroll Service
 FROM eclipse-temurin:23-jre AS payroll
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/payroll-service/target/*.jar app.jar
 EXPOSE 8084
@@ -72,6 +77,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 # Runtime stage for TechCorp Customizations
 FROM eclipse-temurin:23-jre AS techcorp
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/techcorp-customizations/target/*.jar app.jar
 EXPOSE 8091
@@ -79,6 +85,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 # Runtime stage for HealthCare Customizations
 FROM eclipse-temurin:23-jre AS healthcare
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/healthcare-customizations/target/*.jar app.jar
 EXPOSE 8092
@@ -86,6 +93,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 # Runtime stage for Manufacturing Customizations
 FROM eclipse-temurin:23-jre AS manufacturing
+RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/manufacturing-customizations/target/*.jar app.jar
 EXPOSE 8093

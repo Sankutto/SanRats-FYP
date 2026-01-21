@@ -131,7 +131,7 @@ public class AuthService {
         String userId = jwtService.extractUserId(refreshToken);
         String username = jwtService.extractUsername(refreshToken);
 
-        User user = userRepository.findById(java.util.UUID.fromString(userId))
+        User user = userRepository.findById(Integer.parseInt(userId))
                 .orElseThrow(() -> new ValidationException("User not found"));
 
         // ============================================
@@ -170,7 +170,7 @@ public class AuthService {
     @Transactional
     public void logout(String userId, LogoutRequest request) {
         log.info("Logout for user: {}", userId);
-        User user = userRepository.findById(java.util.UUID.fromString(userId)).orElse(null);
+        User user = userRepository.findById(Integer.parseInt(userId)).orElse(null);
         if (user != null && user.getTenantId() != null && !user.getTenantId().isEmpty()) {
             Tenant tenant = tenantRepository.findById(user.getTenantId()).orElse(null);
             if (tenant != null) {
@@ -181,7 +181,7 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public CurrentUserResponse getCurrentUser(String userId) {
-        User user = userRepository.findById(java.util.UUID.fromString(userId))
+        User user = userRepository.findById(Integer.parseInt(userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         // ============================================
@@ -210,7 +210,7 @@ public class AuthService {
             throw new ValidationException("New password and confirmation do not match");
         }
 
-        User user = userRepository.findById(java.util.UUID.fromString(userId))
+        User user = userRepository.findById(Integer.parseInt(userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {

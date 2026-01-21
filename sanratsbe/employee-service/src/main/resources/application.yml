@@ -48,6 +48,16 @@ multitenancy:
   default-schema: public
   excluded-paths: /actuator/**,/health,/info
 
+# Actuator configuration for health checks
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
 # Logging configuration
 logging:
   level:
