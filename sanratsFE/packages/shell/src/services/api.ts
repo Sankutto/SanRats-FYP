@@ -7,6 +7,10 @@ import type {
   UpdateEmployeeInput,
   LeaveRequest,
   CreateLeaveRequestInput,
+  LeaveBalance,
+  LeaveApprovalRequest,
+  LeaveApprovalResponse,
+  LeaveEligibilityResponse,
   AttendanceRecord,
   CheckInInput,
   CheckOutInput,
@@ -21,6 +25,7 @@ import {
   MOCK_USERS,
   MOCK_EMPLOYEES,
   MOCK_LEAVE_REQUESTS,
+  MOCK_LEAVE_BALANCES,
   MOCK_ATTENDANCE,
   MOCK_PAYROLL,
   generateMockAuthResponse,
@@ -255,9 +260,10 @@ export const employeeService = {
 };
 
 // ============================================================================
-// Leave Service
+// Leave Service - aligned with backend LeaveController at /api/leaves
 // ============================================================================
 export const leaveService = {
+  // GET /api/leaves - List all leave requests
   getAll: async (): Promise<LeaveRequest[]> => {
     if (USE_MOCK_API) {
       await delay(500);
@@ -265,11 +271,12 @@ export const leaveService = {
       return MOCK_LEAVE_REQUESTS.filter((leave) => leave.tenantId === tenantId);
     }
 
-    const response = await apiClient.get<ApiResponse<LeaveRequest[]>>('/leave');
-    return response.data.data;
+    const response = await apiClient.get<LeaveRequest[]>('/leaves');
+    return response.data;
   },
 
-  getById: async (id: string): Promise<LeaveRequest> => {
+  // GET /api/leaves/{id}
+  getById: async (id: number): Promise<LeaveRequest> => {
     if (USE_MOCK_API) {
       await delay(400);
       const leave = MOCK_LEAVE_REQUESTS.find((l) => l.id === id);
@@ -279,10 +286,22 @@ export const leaveService = {
       return leave;
     }
 
-    const response = await apiClient.get<ApiResponse<LeaveRequest>>(`/leave/${id}`);
-    return response.data.data;
+    const response = await apiClient.get<LeaveRequest>(`/leaves/${id}`);
+    return response.data;
   },
 
+  // GET /api/leaves/employee/{employeeId}
+  getByEmployee: async (employeeId: number): Promise<LeaveRequest[]> => {
+    if (USE_MOCK_API) {
+      await delay(500);
+      return MOCK_LEAVE_REQUESTS.filter((l) => l.employeeId === employeeId);
+    }
+
+    const response = await apiClient.get<LeaveRequest[]>(`/leaves/employee/${employeeId}`);
+    return response.data;
+  },
+
+  // POST /api/leaves - Create a new leave request
   create: async (data: CreateLeaveRequestInput): Promise<LeaveRequest> => {
     if (USE_MOCK_API) {
       await delay(700);
@@ -291,59 +310,230 @@ export const leaveService = {
 
       const startDate = new Date(data.startDate);
       const endDate = new Date(data.endDate);
-      const days = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      const daysCount = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+
+      // Determine approval levels from tenant (tech companies require 2-level)
+      const requiredApprovalLevels = tenantId === 'tenant-a' ? 2 : 1;
 
       const newLeave: LeaveRequest = {
-        id: `leave-${Date.now()}`,
-        employeeId: user?.id || 'emp-1',
+        id: Date.now(),
+        employeeId: data.employeeId,
         employeeName: user ? `${user.firstName} ${user.lastName}` : 'Current User',
-        ...data,
-        days,
-        status: 'pending',
+        leaveType: data.leaveType,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        daysCount,
+        reason: data.reason,
+        status: 'PENDING',
+        currentApprovalLevel: 0,
+        requiredApprovalLevels,
+        metadata: data.metadata,
         createdAt: new Date().toISOString(),
         tenantId,
-        projectApprovalRequired: tenantId === 'tenant-a',
       };
       MOCK_LEAVE_REQUESTS.push(newLeave);
       return newLeave;
     }
 
-    const response = await apiClient.post<ApiResponse<LeaveRequest>>('/leave', data);
-    return response.data.data;
+    const response = await apiClient.post<LeaveRequest>('/leaves', data);
+    return response.data;
   },
 
-  approve: async (id: string): Promise<LeaveRequest> => {
+  // PUT /api/leaves/{id} - Update a pending leave request
+  update: async (id: number, data: Partial<CreateLeaveRequestInput>): Promise<LeaveRequest> => {
     if (USE_MOCK_API) {
       await delay(500);
       const leave = MOCK_LEAVE_REQUESTS.find((l) => l.id === id);
-      if (leave) {
-        leave.status = 'approved';
-        leave.approvedAt = new Date().toISOString();
-        return leave;
-      }
-      throw new Error('Leave request not found');
+      if (!leave) throw new Error('Leave request not found');
+      if (leave.status !== 'PENDING') throw new Error('Can only update PENDING leaves');
+      Object.assign(leave, data);
+      return leave;
     }
 
-    const response = await apiClient.post<ApiResponse<LeaveRequest>>(`/leave/${id}/approve`);
-    return response.data.data;
+    const response = await apiClient.put<LeaveRequest>(`/leaves/${id}`, data);
+    return response.data;
   },
 
-  reject: async (id: string, reason: string): Promise<LeaveRequest> => {
+  // DELETE /api/leaves/{id}
+  delete: async (id: number): Promise<void> => {
     if (USE_MOCK_API) {
       await delay(500);
-      const leave = MOCK_LEAVE_REQUESTS.find((l) => l.id === id);
-      if (leave) {
-        leave.status = 'rejected';
-        leave.rejectionReason = reason;
-        return leave;
-      }
-      throw new Error('Leave request not found');
+      const index = MOCK_LEAVE_REQUESTS.findIndex((l) => l.id === id);
+      if (index !== -1) MOCK_LEAVE_REQUESTS.splice(index, 1);
+      return;
     }
 
-    const response = await apiClient.post<ApiResponse<LeaveRequest>>(`/leave/${id}/reject`, {
-      reason,
-    });
-    return response.data.data;
+    await apiClient.delete(`/leaves/${id}`);
+  },
+
+  // POST /api/leaves/approve - Process approval with full request body
+  processApproval: async (request: LeaveApprovalRequest): Promise<LeaveApprovalResponse> => {
+    if (USE_MOCK_API) {
+      await delay(500);
+      const leave = MOCK_LEAVE_REQUESTS.find((l) => l.id === request.leaveId);
+      if (!leave) throw new Error('Leave request not found');
+
+      if (request.approved) {
+        leave.currentApprovalLevel = (leave.currentApprovalLevel || 0) + 1;
+        const isFinal = leave.currentApprovalLevel >= leave.requiredApprovalLevels;
+        if (isFinal) {
+          leave.status = 'APPROVED';
+          leave.approvedByName = request.approverName;
+          leave.approvedAt = new Date().toISOString();
+        }
+        return {
+          leaveId: leave.id,
+          status: isFinal ? 'APPROVED' : 'PENDING_NEXT_LEVEL',
+          finalApproval: isFinal,
+          currentApprovalLevel: leave.currentApprovalLevel,
+          requiredApprovalLevels: leave.requiredApprovalLevels,
+          approverName: request.approverName,
+          approvedAt: isFinal ? leave.approvedAt : undefined,
+          message: isFinal ? 'Leave approved' : `Approved level ${leave.currentApprovalLevel}/${leave.requiredApprovalLevels}`,
+        };
+      } else {
+        leave.status = 'REJECTED';
+        leave.rejectionReason = request.rejectionReason;
+        return {
+          leaveId: leave.id,
+          status: 'REJECTED',
+          finalApproval: true,
+          currentApprovalLevel: leave.currentApprovalLevel,
+          requiredApprovalLevels: leave.requiredApprovalLevels,
+          rejectionReason: request.rejectionReason,
+          message: 'Leave rejected',
+        };
+      }
+    }
+
+    const response = await apiClient.post<LeaveApprovalResponse>('/leaves/approve', request);
+    return response.data;
+  },
+
+  // POST /api/leaves/{id}/approve - Quick approve with query params
+  approve: async (id: number, approverId?: number, approverName?: string): Promise<LeaveApprovalResponse> => {
+    if (USE_MOCK_API) {
+      return leaveService.processApproval({
+        leaveId: id,
+        approved: true,
+        approverId,
+        approverName,
+      });
+    }
+
+    const params = new URLSearchParams();
+    if (approverId) params.append('approverId', approverId.toString());
+    if (approverName) params.append('approverName', approverName);
+
+    const response = await apiClient.post<LeaveApprovalResponse>(
+      `/leaves/${id}/approve?${params.toString()}`
+    );
+    return response.data;
+  },
+
+  // POST /api/leaves/{id}/reject - Quick reject with query params
+  reject: async (id: number, reason: string, approverId?: number, approverName?: string): Promise<LeaveApprovalResponse> => {
+    if (USE_MOCK_API) {
+      return leaveService.processApproval({
+        leaveId: id,
+        approved: false,
+        approverId,
+        approverName,
+        rejectionReason: reason,
+      });
+    }
+
+    const params = new URLSearchParams({ reason });
+    if (approverId) params.append('approverId', approverId.toString());
+    if (approverName) params.append('approverName', approverName);
+
+    const response = await apiClient.post<LeaveApprovalResponse>(
+      `/leaves/${id}/reject?${params.toString()}`
+    );
+    return response.data;
+  },
+
+  // GET /api/leaves/balance/{employeeId} - Get all balances for an employee
+  getBalances: async (employeeId: number, year?: number): Promise<LeaveBalance[]> => {
+    if (USE_MOCK_API) {
+      await delay(400);
+      const targetYear = year || new Date().getFullYear();
+      return MOCK_LEAVE_BALANCES.filter(
+        (b) => b.employeeId === employeeId && b.year === targetYear
+      );
+    }
+
+    const params = year ? `?year=${year}` : '';
+    const response = await apiClient.get<LeaveBalance[]>(
+      `/leaves/balance/${employeeId}${params}`
+    );
+    return response.data;
+  },
+
+  // GET /api/leaves/balance/{employeeId}/{leaveType}
+  getBalance: async (employeeId: number, leaveType: string, year?: number): Promise<LeaveBalance> => {
+    if (USE_MOCK_API) {
+      await delay(300);
+      const targetYear = year || new Date().getFullYear();
+      const balance = MOCK_LEAVE_BALANCES.find(
+        (b) => b.employeeId === employeeId && b.leaveType === leaveType && b.year === targetYear
+      );
+      if (!balance) throw new Error('Balance not found');
+      return balance;
+    }
+
+    const params = year ? `?year=${year}` : '';
+    const response = await apiClient.get<LeaveBalance>(
+      `/leaves/balance/${employeeId}/${leaveType}${params}`
+    );
+    return response.data;
+  },
+
+  // GET /api/leaves/eligibility/{employeeId}/{leaveType}?days=X
+  checkEligibility: async (employeeId: number, leaveType: string, days: number): Promise<LeaveEligibilityResponse> => {
+    if (USE_MOCK_API) {
+      await delay(400);
+      const balance = MOCK_LEAVE_BALANCES.find(
+        (b) => b.employeeId === employeeId && b.leaveType === leaveType
+      );
+      const available = balance?.availableBalance ?? 0;
+      const eligible = available >= days;
+      const reasons: string[] = [];
+      const warnings: string[] = [];
+      if (!eligible) reasons.push(`Insufficient balance: ${available} days available, ${days} requested`);
+      if (available > 0 && available <= 3) warnings.push('Low leave balance remaining');
+
+      return {
+        eligible,
+        employeeId,
+        leaveType,
+        requestedDays: days,
+        availableBalance: available,
+        entitledDays: balance?.entitledDays ?? 0,
+        usedDays: balance?.usedDays ?? 0,
+        reasons,
+        warnings,
+      };
+    }
+
+    const response = await apiClient.get<LeaveEligibilityResponse>(
+      `/leaves/eligibility/${employeeId}/${leaveType}?days=${days}`
+    );
+    return response.data;
+  },
+
+  // POST /api/leaves/balance/initialize/{employeeId}
+  initializeBalances: async (employeeId: number, year?: number): Promise<{ message: string }> => {
+    if (USE_MOCK_API) {
+      await delay(500);
+      return { message: `Balances initialized for employee ${employeeId}` };
+    }
+
+    const params = year ? `?year=${year}` : '';
+    const response = await apiClient.post<{ message: string }>(
+      `/leaves/balance/initialize/${employeeId}${params}`
+    );
+    return response.data;
   },
 };
 

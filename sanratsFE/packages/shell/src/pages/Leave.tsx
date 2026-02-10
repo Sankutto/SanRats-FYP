@@ -5,13 +5,21 @@ import WidgetSlot from '../components/WidgetSlot';
 import { useTenant } from '../contexts/TenantContext';
 import { useManifest } from '../contexts/ManifestContext';
 import { leaveService } from '../services/api';
-import type { LeaveRequest, CreateLeaveRequestInput, LeaveType } from '@sanrats/types';
+import type {
+  LeaveRequest,
+  CreateLeaveRequestInput,
+  LeaveType,
+  LeaveStatus,
+  LeaveBalance,
+} from '@sanrats/types';
+import { LEAVE_TYPE_LABELS, LEAVE_STATUS_LABELS } from '@sanrats/types';
 import { formatDate, calculateDaysBetween } from '@sanrats/utils';
 
 const Leave: React.FC = () => {
   const { currentTenant } = useTenant();
   const { hasWidgetsInSlot } = useManifest();
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [leaveBalances, setLeaveBalances] = useState<LeaveBalance[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
 
@@ -21,6 +29,7 @@ const Leave: React.FC = () => {
 
   useEffect(() => {
     loadLeaveRequests();
+    loadLeaveBalances();
   }, [currentTenant.id]);
 
   const loadLeaveRequests = async () => {
@@ -32,6 +41,19 @@ const Leave: React.FC = () => {
       console.error('Failed to load leave requests:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const loadLeaveBalances = async () => {
+    try {
+      // Load balances for the current user (employeeId 1 in mock)
+      // In real mode, this would use the authenticated user's employee ID
+      const user = JSON.parse(localStorage.getItem('user') || '{}');
+      const employeeId = Number(user?.id) || 1;
+      const balances = await leaveService.getBalances(employeeId);
+      setLeaveBalances(balances);
+    } catch (error) {
+      console.error('Failed to load leave balances:', error);
     }
   };
 
@@ -62,16 +84,16 @@ const Leave: React.FC = () => {
     setPendingLeaveData(null);
   };
 
-  const getStatusVariant = (status: LeaveRequest['status']) => {
+  const getStatusVariant = (status: LeaveStatus) => {
     switch (status) {
-      case 'approved':
+      case 'APPROVED':
         return 'success';
-      case 'rejected':
+      case 'REJECTED':
         return 'error';
-      case 'pending':
+      case 'PENDING':
         return 'warning';
-      case 'cancelled':
-        return 'gray';
+      case 'PENDING_NEXT_LEVEL':
+        return 'warning';
       default:
         return 'gray';
     }
@@ -79,13 +101,19 @@ const Leave: React.FC = () => {
 
   const getLeaveTypeColor = (type: LeaveType) => {
     const colors: Record<LeaveType, string> = {
-      vacation: 'bg-blue-100 text-blue-800',
-      sick: 'bg-red-100 text-red-800',
-      personal: 'bg-purple-100 text-purple-800',
-      unpaid: 'bg-gray-100 text-gray-800',
-      parental: 'bg-green-100 text-green-800',
+      ANNUAL: 'bg-blue-100 text-blue-800',
+      SICK: 'bg-red-100 text-red-800',
+      PERSONAL: 'bg-purple-100 text-purple-800',
+      MATERNITY: 'bg-green-100 text-green-800',
     };
-    return colors[type];
+    return colors[type] || 'bg-gray-100 text-gray-800';
+  };
+
+  const getBalanceBarColor = (available: number, total: number) => {
+    const ratio = total > 0 ? available / total : 0;
+    if (ratio > 0.5) return 'bg-green-500';
+    if (ratio > 0.2) return 'bg-yellow-500';
+    return 'bg-red-500';
   };
 
   return (
@@ -99,6 +127,37 @@ const Leave: React.FC = () => {
           Request Leave
         </Button>
       </div>
+
+      {/* Leave Balance Summary */}
+      {leaveBalances.length > 0 && (
+        <div className="mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {leaveBalances.map((balance) => (
+            <Card key={balance.id} className="p-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-gray-600">
+                  {LEAVE_TYPE_LABELS[balance.leaveType as LeaveType] || balance.leaveType}
+                </span>
+                <span className="text-xs text-gray-400">{balance.year}</span>
+              </div>
+              <div className="text-2xl font-bold text-gray-900">
+                {balance.availableBalance}
+                <span className="text-sm font-normal text-gray-500"> / {balance.totalEntitlement}</span>
+              </div>
+              <div className="mt-2 w-full bg-gray-200 rounded-full h-2">
+                <div
+                  className={`h-2 rounded-full ${getBalanceBarColor(balance.availableBalance, balance.totalEntitlement)}`}
+                  style={{ width: `${balance.totalEntitlement > 0 ? (balance.availableBalance / balance.totalEntitlement) * 100 : 0}%` }}
+                />
+              </div>
+              <div className="mt-1 flex justify-between text-xs text-gray-500">
+                <span>Used: {balance.usedDays}</span>
+                {balance.pendingDays > 0 && <span>Pending: {balance.pendingDays}</span>}
+                {balance.carriedOverDays > 0 && <span>Carried: {balance.carriedOverDays}</span>}
+              </div>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* SCENARIO 3: Multi-Step Workflow Indicator */}
       {/* RESEARCH-GRADE: Workflow triggered by manifest presence, not hardcoded logic */}
@@ -119,7 +178,9 @@ const Leave: React.FC = () => {
               </div>
               <div className="text-right">
                 <p className="text-xs text-warning-600">Workflow Step</p>
-                <p className="text-2xl font-bold text-warning-900">2/2</p>
+                <p className="text-2xl font-bold text-warning-900">
+                  {pendingLeaveData.currentApprovalLevel + 1}/{pendingLeaveData.requiredApprovalLevels}
+                </p>
               </div>
             </div>
 
@@ -178,7 +239,7 @@ const Leave: React.FC = () => {
                 {leaveRequests.map((leave) => (
                   <tr key={leave.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                      {leave.employeeName}
+                      {leave.employeeName || `Employee #${leave.employeeId}`}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span
@@ -186,7 +247,7 @@ const Leave: React.FC = () => {
                           leave.leaveType
                         )}`}
                       >
-                        {leave.leaveType}
+                        {LEAVE_TYPE_LABELS[leave.leaveType] || leave.leaveType}
                       </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -198,16 +259,23 @@ const Leave: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {leave.days} days
+                      {leave.daysCount} days
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-500 max-w-xs truncate">
                       {leave.reason}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <Badge variant={getStatusVariant(leave.status)}>{leave.status}</Badge>
-                      {leave.projectApprovalRequired && (
+                      <Badge variant={getStatusVariant(leave.status)}>
+                        {LEAVE_STATUS_LABELS[leave.status] || leave.status}
+                      </Badge>
+                      {leave.requiredApprovalLevels > 1 && leave.status === 'PENDING' && (
                         <div className="text-xs text-gray-500 mt-1">
-                          Project approval: {leave.projectApprovalStatus || 'pending'}
+                          Approval: {leave.currentApprovalLevel}/{leave.requiredApprovalLevels}
+                        </div>
+                      )}
+                      {leave.status === 'PENDING_NEXT_LEVEL' && (
+                        <div className="text-xs text-blue-600 mt-1">
+                          Level {leave.currentApprovalLevel}/{leave.requiredApprovalLevels}
                         </div>
                       )}
                     </td>
@@ -237,8 +305,8 @@ interface LeaveRequestModalProps {
 }
 
 const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ isOpen, onClose, onSubmit }) => {
-  const [formData, setFormData] = useState<CreateLeaveRequestInput>({
-    leaveType: 'vacation',
+  const [formData, setFormData] = useState({
+    leaveType: 'ANNUAL' as LeaveType,
     startDate: '',
     endDate: '',
     reason: '',
@@ -255,7 +323,17 @@ const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ isOpen, onClose, 
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit(formData);
+    // Get current user's employee ID
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    const employeeId = Number(user?.id) || 1;
+
+    onSubmit({
+      employeeId,
+      leaveType: formData.leaveType,
+      startDate: formData.startDate,
+      endDate: formData.endDate,
+      reason: formData.reason,
+    });
   };
 
   return (
@@ -269,11 +347,10 @@ const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ isOpen, onClose, 
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
             required
           >
-            <option value="vacation">Vacation</option>
-            <option value="sick">Sick Leave</option>
-            <option value="personal">Personal</option>
-            <option value="unpaid">Unpaid</option>
-            <option value="parental">Parental</option>
+            <option value="ANNUAL">Annual Leave</option>
+            <option value="SICK">Sick Leave</option>
+            <option value="PERSONAL">Personal</option>
+            <option value="MATERNITY">Maternity</option>
           </select>
         </div>
 
