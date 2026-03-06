@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://workflow.com/purchase">
+    
+    <process id="purchaseOrder" name="Purchase Order Approval" isExecutable="true">
+        
+        <startEvent id="start" name="PO Submitted"/>
+        
+        <sequenceFlow sourceRef="start" targetRef="validatePO"/>
+        
+        <!-- Automatic validation -->
+        <serviceTask id="validatePO" name="Validate PO" 
+                     flowable:class="com.workflow.engine.delegate.POValidationDelegate"/>
+        
+        <sequenceFlow sourceRef="validatePO" targetRef="checkAmount"/>
+        
+        <!-- Check amount threshold -->
+        <exclusiveGateway id="checkAmount" name="Amount > $10,000?"/>
+        
+        <!-- High value path -->
+        <sequenceFlow sourceRef="checkAmount" targetRef="cfoApproval">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${amount > 10000}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <!-- Low value path -->
+        <sequenceFlow sourceRef="checkAmount" targetRef="managerApproval">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${amount <= 10000}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <!-- Manager Approval -->
+        <userTask id="managerApproval" name="Manager Approval"
+                  flowable:assignee="${managerId}"/>
+        
+        <sequenceFlow sourceRef="managerApproval" targetRef="processOrder"/>
+        
+        <!-- CFO Approval -->
+        <userTask id="cfoApproval" name="CFO Approval"
+                  flowable:candidateGroups="cfo-group"/>
+        
+        <sequenceFlow sourceRef="cfoApproval" targetRef="processOrder"/>
+        
+        <!-- Process Order -->
+        <serviceTask id="processOrder" name="Create Order"
+                     flowable:delegateExpression="${orderService}"/>
+        
+        <sequenceFlow sourceRef="processOrder" targetRef="end"/>
+        
+        <endEvent id="end" name="Order Processed"/>
+        
+    </process>
+</definitions>

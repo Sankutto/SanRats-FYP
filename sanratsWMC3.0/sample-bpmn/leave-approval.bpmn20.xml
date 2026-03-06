@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://workflow.com/leave">
+    
+    <process id="leaveApproval" name="Leave Approval Process" isExecutable="true">
+        
+        <documentation>
+            Employee leave request approval workflow.
+            Supports: vacation, sick leave, personal leave
+        </documentation>
+        
+        <startEvent id="startEvent" name="Employee Submits Leave Request"/>
+        
+        <sequenceFlow sourceRef="startEvent" targetRef="managerReview"/>
+        
+        <!-- Manager Review Task -->
+        <userTask id="managerReview" name="Manager Review" 
+                  flowable:assignee="${managerId}"
+                  flowable:dueDate="${now().plusDays(2)}">
+            <documentation>
+                Review leave request details:
+                - Employee: ${employeeName}
+                - Leave Type: ${leaveType}
+                - Start Date: ${startDate}
+                - End Date: ${endDate}
+                - Days: ${leaveDays}
+            </documentation>
+        </userTask>
+        
+        <sequenceFlow sourceRef="managerReview" targetRef="managerDecisionGateway"/>
+        
+        <!-- Manager Decision Gateway -->
+        <exclusiveGateway id="managerDecisionGateway" name="Approved by Manager?"/>
+        
+        <!-- Approved Path -->
+        <sequenceFlow id="managerApprovedFlow" sourceRef="managerDecisionGateway" targetRef="checkLeaveDuration">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${managerApproved == true}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <!-- Rejected Path -->
+        <sequenceFlow id="managerRejectedFlow" sourceRef="managerDecisionGateway" targetRef="notifyRejection">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${managerApproved == false}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <!-- Check if HR approval needed (>5 days) -->
+        <exclusiveGateway id="checkLeaveDuration" name="Leave > 5 days?"/>
+        
+        <sequenceFlow sourceRef="checkLeaveDuration" targetRef="hrReview">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${leaveDays > 5}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <sequenceFlow sourceRef="checkLeaveDuration" targetRef="notifyApproval">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${leaveDays <= 5}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <!-- HR Review Task -->
+        <userTask id="hrReview" name="HR Review" 
+                  flowable:candidateGroups="hr-team"
+                  flowable:dueDate="${now().plusDays(3)}">
+            <documentation>
+                HR final approval for extended leave (>5 days)
+            </documentation>
+        </userTask>
+        
+        <sequenceFlow sourceRef="hrReview" targetRef="hrDecisionGateway"/>
+        
+        <!-- HR Decision Gateway -->
+        <exclusiveGateway id="hrDecisionGateway" name="Approved by HR?"/>
+        
+        <sequenceFlow sourceRef="hrDecisionGateway" targetRef="notifyApproval">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${hrApproved == true}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <sequenceFlow sourceRef="hrDecisionGateway" targetRef="notifyRejection">
+            <conditionExpression xsi:type="tFormalExpression">
+                ${hrApproved == false}
+            </conditionExpression>
+        </sequenceFlow>
+        
+        <!-- Service Task: Notify Approval -->
+        <serviceTask id="notifyApproval" name="Send Approval Email"
+                     flowable:delegateExpression="${emailService}"/>
+        
+        <sequenceFlow sourceRef="notifyApproval" targetRef="approvedEnd"/>
+        
+        <!-- Service Task: Notify Rejection -->
+        <serviceTask id="notifyRejection" name="Send Rejection Email"
+                     flowable:delegateExpression="${emailService}"/>
+        
+        <sequenceFlow sourceRef="notifyRejection" targetRef="rejectedEnd"/>
+        
+        <!-- End Events -->
+        <endEvent id="approvedEnd" name="Leave Approved"/>
+        <endEvent id="rejectedEnd" name="Leave Rejected"/>
+        
+    </process>
+</definitions>

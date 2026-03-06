@@ -1,0 +1,559 @@
+import { useState, useEffect } from "react";
+import {
+  Box,
+  Typography,
+  Button,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  Alert,
+  Chip,
+  IconButton,
+  MenuItem,
+  FormControlLabel,
+  Switch,
+  Grid,
+} from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import EditIcon from "@mui/icons-material/Edit";
+import DeleteIcon from "@mui/icons-material/Delete";
+import RefreshIcon from "@mui/icons-material/Refresh";
+import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
+import SidebarLayout from "../components/SidebarLayout";
+import { policyService } from "../services/policyService";
+import { tenantService } from "../services/tenantService";
+
+export default function PolicyManagement() {
+  const [policies, setPolicies] = useState([]);
+  const [services, setServices] = useState([]);
+  const [tenants, setTenants] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [openDialog, setOpenDialog] = useState(false);
+  const [editingPolicy, setEditingPolicy] = useState(null);
+  const [filterTenant, setFilterTenant] = useState("");
+  const [formData, setFormData] = useState({
+    tenantId: "",
+    processKey: "",
+    activityId: "",
+    injectionPoint: "BEFORE",
+    serviceKey: "",
+    serviceName: "",
+    priority: 1,
+    async: false,
+    active: true,
+    condition: "",
+    timeoutMs: 5000,
+    maxRetries: 3,
+  });
+
+  useEffect(() => {
+    loadPolicies();
+    loadServices();
+    loadTenants();
+  }, []);
+
+  useEffect(() => {
+    if (filterTenant) {
+      loadPolicies(filterTenant);
+    } else {
+      loadPolicies();
+    }
+  }, [filterTenant]);
+
+  const loadPolicies = async (tenantId = "") => {
+    setLoading(true);
+    try {
+      const data = await policyService.getPolicies(tenantId);
+      setPolicies(data);
+      setError("");
+    } catch (err) {
+      setError("Failed to load policies");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadServices = async () => {
+    try {
+      const data = await policyService.getServices(true);
+      setServices(data);
+    } catch (err) {
+      console.error("Failed to load services", err);
+    }
+  };
+
+  const loadTenants = async () => {
+    try {
+      const data = await tenantService.listTenants();
+      setTenants(data);
+    } catch (err) {
+      console.error("Failed to load tenants", err);
+    }
+  };
+
+  const handleOpenDialog = (policy = null) => {
+    if (policy) {
+      setEditingPolicy(policy);
+      setFormData({
+        tenantId: policy.tenantId,
+        processKey: policy.processKey,
+        activityId: policy.activityId,
+        injectionPoint: policy.injectionPoint,
+        serviceKey: policy.serviceKey,
+        serviceName: policy.serviceName,
+        priority: policy.priority || 1,
+        async: policy.async || false,
+        active: policy.active !== false,
+        condition: policy.condition || "",
+        timeoutMs: policy.timeoutMs || 5000,
+        maxRetries: policy.maxRetries || 3,
+      });
+    } else {
+      setEditingPolicy(null);
+      setFormData({
+        tenantId: filterTenant || "",
+        processKey: "",
+        activityId: "",
+        injectionPoint: "BEFORE",
+        serviceKey: "",
+        serviceName: "",
+        priority: 1,
+        async: false,
+        active: true,
+        condition: "",
+        timeoutMs: 5000,
+        maxRetries: 3,
+      });
+    }
+    setOpenDialog(true);
+  };
+
+  const handleCloseDialog = () => {
+    setOpenDialog(false);
+    setEditingPolicy(null);
+    setError("");
+  };
+
+  const handleServiceChange = (serviceKey) => {
+    const service = services.find((s) => s.serviceKey === serviceKey);
+    setFormData({
+      ...formData,
+      serviceKey,
+      serviceName: service?.serviceName || "",
+    });
+  };
+
+  const handleSubmit = async () => {
+    try {
+      if (editingPolicy) {
+        await policyService.updatePolicy(editingPolicy.id, formData);
+        setSuccess("Policy updated successfully");
+      } else {
+        await policyService.createPolicy(formData);
+        setSuccess("Policy created successfully");
+      }
+      handleCloseDialog();
+      loadPolicies(filterTenant);
+      setTimeout(() => setSuccess(""), 3000);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to save policy");
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Are you sure you want to delete this policy?")) {
+      return;
+    }
+    try {
+      await policyService.deletePolicy(id);
+      setSuccess("Policy deleted successfully");
+      loadPolicies(filterTenant);
+      setTimeout(() => setSuccess(""), 3000);
+    } catch (err) {
+      setError("Failed to delete policy");
+    }
+  };
+
+  const handleToggleActive = async (policy) => {
+    try {
+      if (policy.active) {
+        await policyService.deactivatePolicy(policy.id);
+        setSuccess("Policy deactivated");
+      } else {
+        await policyService.updatePolicy(policy.id, {
+          ...policy,
+          active: true,
+        });
+        setSuccess("Policy activated");
+      }
+      loadPolicies(filterTenant);
+      setTimeout(() => setSuccess(""), 3000);
+    } catch (err) {
+      setError("Failed to toggle policy status");
+    }
+  };
+
+  const getInjectionPointColor = (point) => {
+    switch (point) {
+      case "BEFORE":
+        return "primary";
+      case "AFTER":
+        return "success";
+      case "ON_ERROR":
+        return "error";
+      default:
+        return "default";
+    }
+  };
+
+  return (
+    <SidebarLayout>
+      <Box sx={{ p: 4 }}>
+        <Box sx={{ display: "flex", justifyContent: "space-between", mb: 3 }}>
+          <Typography variant="h4" component="h1">
+            Policy Management
+          </Typography>
+          <Box sx={{ display: "flex", gap: 1 }}>
+            <TextField
+              select
+              size="small"
+              label="Filter by Tenant"
+              value={filterTenant}
+              onChange={(e) => setFilterTenant(e.target.value)}
+              sx={{ minWidth: 200 }}
+            >
+              <MenuItem value="">All Tenants</MenuItem>
+              {tenants.map((tenant) => (
+                <MenuItem key={tenant.tenantId} value={tenant.tenantId}>
+                  {tenant.name}
+                </MenuItem>
+              ))}
+            </TextField>
+            <IconButton
+              onClick={() => loadPolicies(filterTenant)}
+              disabled={loading}
+            >
+              <RefreshIcon />
+            </IconButton>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={() => handleOpenDialog()}
+            >
+              Add Policy
+            </Button>
+          </Box>
+        </Box>
+
+        {error && (
+          <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>
+            {error}
+          </Alert>
+        )}
+
+        {success && (
+          <Alert
+            severity="success"
+            sx={{ mb: 2 }}
+            onClose={() => setSuccess("")}
+          >
+            {success}
+          </Alert>
+        )}
+
+        <TableContainer component={Paper}>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableCell>Tenant</TableCell>
+                <TableCell>Process Key</TableCell>
+                <TableCell>Activity ID</TableCell>
+                <TableCell>Injection Point</TableCell>
+                <TableCell>Service</TableCell>
+                <TableCell>Priority</TableCell>
+                <TableCell>Status</TableCell>
+                <TableCell>Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {policies.map((policy) => (
+                <TableRow key={policy.id}>
+                  <TableCell>
+                    <Chip
+                      label={policy.tenantId}
+                      size="small"
+                      variant="outlined"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2" fontWeight="bold">
+                      {policy.processKey}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>{policy.activityId}</TableCell>
+                  <TableCell>
+                    <Chip
+                      label={policy.injectionPoint}
+                      size="small"
+                      color={getInjectionPointColor(policy.injectionPoint)}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Typography variant="body2">
+                      {policy.serviceName}
+                    </Typography>
+                    <Typography variant="caption" color="textSecondary">
+                      {policy.serviceKey}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Chip label={policy.priority} size="small" />
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      label={policy.active ? "Active" : "Inactive"}
+                      size="small"
+                      color={policy.active ? "success" : "default"}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleToggleActive(policy)}
+                      color={policy.active ? "default" : "primary"}
+                    >
+                      <PowerSettingsNewIcon />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleOpenDialog(policy)}
+                    >
+                      <EditIcon />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleDelete(policy.id)}
+                      color="error"
+                    >
+                      <DeleteIcon />
+                    </IconButton>
+                  </TableCell>
+                </TableRow>
+              ))}
+              {policies.length === 0 && !loading && (
+                <TableRow>
+                  <TableCell colSpan={8} align="center">
+                    <Typography color="textSecondary">
+                      No policies found. Create your first injection policy!
+                    </Typography>
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </TableContainer>
+
+        {/* Add/Edit Dialog */}
+        <Dialog
+          open={openDialog}
+          onClose={handleCloseDialog}
+          maxWidth="md"
+          fullWidth
+        >
+          <DialogTitle>
+            {editingPolicy ? "Edit Policy" : "Create New Policy"}
+          </DialogTitle>
+          <DialogContent>
+            <Box sx={{ mt: 2 }}>
+              <Grid container spacing={2}>
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Tenant ID"
+                    select
+                    fullWidth
+                    required
+                    value={formData.tenantId}
+                    onChange={(e) =>
+                      setFormData({ ...formData, tenantId: e.target.value })
+                    }
+                  >
+                    {tenants.map((tenant) => (
+                      <MenuItem key={tenant.tenantId} value={tenant.tenantId}>
+                        {tenant.name} ({tenant.tenantId})
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Process Key"
+                    fullWidth
+                    required
+                    value={formData.processKey}
+                    onChange={(e) =>
+                      setFormData({ ...formData, processKey: e.target.value })
+                    }
+                    helperText="e.g., eventDrivenApprovalProcess"
+                  />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Activity ID"
+                    fullWidth
+                    required
+                    value={formData.activityId}
+                    onChange={(e) =>
+                      setFormData({ ...formData, activityId: e.target.value })
+                    }
+                    helperText="BPMN activity ID where service will be injected"
+                  />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Injection Point"
+                    select
+                    fullWidth
+                    required
+                    value={formData.injectionPoint}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        injectionPoint: e.target.value,
+                      })
+                    }
+                  >
+                    <MenuItem value="BEFORE">
+                      BEFORE - Execute before activity
+                    </MenuItem>
+                    <MenuItem value="AFTER">
+                      AFTER - Execute after activity
+                    </MenuItem>
+                    <MenuItem value="ON_ERROR">
+                      ON_ERROR - Execute on error
+                    </MenuItem>
+                  </TextField>
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Service"
+                    select
+                    fullWidth
+                    required
+                    value={formData.serviceKey}
+                    onChange={(e) => handleServiceChange(e.target.value)}
+                  >
+                    {services.map((service) => (
+                      <MenuItem
+                        key={service.serviceKey}
+                        value={service.serviceKey}
+                      >
+                        {service.serviceName} ({service.serviceKey})
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Grid>
+                <Grid item xs={12} md={4}>
+                  <TextField
+                    label="Priority"
+                    type="number"
+                    fullWidth
+                    value={formData.priority}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        priority: parseInt(e.target.value),
+                      })
+                    }
+                    helperText="Execution order (1 = first)"
+                  />
+                </Grid>
+                <Grid item xs={12} md={4}>
+                  <TextField
+                    label="Timeout (ms)"
+                    type="number"
+                    fullWidth
+                    value={formData.timeoutMs}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        timeoutMs: parseInt(e.target.value),
+                      })
+                    }
+                  />
+                </Grid>
+                <Grid item xs={12} md={4}>
+                  <TextField
+                    label="Max Retries"
+                    type="number"
+                    fullWidth
+                    value={formData.maxRetries}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        maxRetries: parseInt(e.target.value),
+                      })
+                    }
+                  />
+                </Grid>
+                <Grid item xs={12}>
+                  <TextField
+                    label="Condition (Optional)"
+                    fullWidth
+                    value={formData.condition}
+                    onChange={(e) =>
+                      setFormData({ ...formData, condition: e.target.value })
+                    }
+                    helperText="e.g., ${amount > 10000} - Leave empty to always execute"
+                  />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={formData.async}
+                        onChange={(e) =>
+                          setFormData({ ...formData, async: e.target.checked })
+                        }
+                      />
+                    }
+                    label="Asynchronous Execution"
+                  />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={formData.active}
+                        onChange={(e) =>
+                          setFormData({ ...formData, active: e.target.checked })
+                        }
+                      />
+                    }
+                    label="Active"
+                  />
+                </Grid>
+              </Grid>
+            </Box>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={handleCloseDialog}>Cancel</Button>
+            <Button onClick={handleSubmit} variant="contained">
+              {editingPolicy ? "Update" : "Create"}
+            </Button>
+          </DialogActions>
+        </Dialog>
+      </Box>
+    </SidebarLayout>
+  );
+}

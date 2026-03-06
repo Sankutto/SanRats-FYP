@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             typeLanguage="http://www.w3.org/2001/XMLSchema"
+             expressionLanguage="http://www.w3.org/1999/XPath"
+             targetNamespace="http://www.flowable.org/processdef">
+
+  <process id="simpleApproval" name="Simple Approval Process" isExecutable="true">
+
+    <startEvent id="startEvent" name="Start" />
+
+    <sequenceFlow sourceRef="startEvent" targetRef="validateRequest" />
+
+    <!-- Task 1: Automated Validation -->
+    <serviceTask id="validateRequest" name="Validate Request"
+                 flowable:delegateExpression="${validateRequestDelegate}"
+                 flowable:async="true" />
+
+    <sequenceFlow sourceRef="validateRequest" targetRef="processRequest" />
+
+    <!-- Task 2: Automated Processing -->
+    <serviceTask id="processRequest" name="Process Request"
+                 flowable:delegateExpression="${processRequestDelegate}"
+                 flowable:async="true" />
+
+    <sequenceFlow sourceRef="processRequest" targetRef="approveRequest" />
+
+    <!-- Task 3: User Task - Requires Manual Input -->
+    <userTask id="approveRequest" name="Approve Request"
+              flowable:assignee="${initiator}"
+              flowable:formKey="approvalForm">
+      <extensionElements>
+        <flowable:formProperty id="decision" name="Decision" type="string" required="true" />
+        <flowable:formProperty id="comments" name="Comments" type="string" required="false" />
+        <flowable:formProperty id="approverName" name="Approver Name" type="string" required="true" />
+      </extensionElements>
+    </userTask>
+
+    <sequenceFlow sourceRef="approveRequest" targetRef="endEvent" />
+
+    <endEvent id="endEvent" name="End" />
+
+  </process>
+
+</definitions>

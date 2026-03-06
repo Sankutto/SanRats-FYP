@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://www.flowable.org/processdef">
+
+  <process id="policyDrivenApproval" name="Policy-Driven Approval Workflow" isExecutable="true">
+    
+    <startEvent id="start" name="Start Request" />
+    
+    <sequenceFlow sourceRef="start" targetRef="preValidation" />
+    
+    <!-- Service Task - Policy Injection Point: BEFORE -->
+    <serviceTask id="preValidation" name="Pre-Validation Checks">
+      <documentation>
+        This task will have tenant-specific services injected BEFORE execution:
+        - Tenant1: validation-service (budget/approval checks)
+        - Tenant2: fraud-check + risk-assessment (security checks)
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="preValidation" targetRef="managerReview" />
+    
+    <!-- User Task - Policy Injection Point: BEFORE -->
+    <userTask id="managerReview" name="Manager Review">
+      <documentation>
+        Manager reviews the request after automated checks.
+        Policy injection BEFORE this task can prepare notification or context.
+      </documentation>
+    </userTask>
+    
+    <sequenceFlow sourceRef="managerReview" targetRef="checkApproval" />
+    
+    <exclusiveGateway id="checkApproval" name="Approved?" />
+    
+    <sequenceFlow sourceRef="checkApproval" targetRef="finalizeApproval">
+      <conditionExpression>${approved == true}</conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow sourceRef="checkApproval" targetRef="finalizeRejection">
+      <conditionExpression>${approved == false}</conditionExpression>
+    </sequenceFlow>
+    
+    <!-- Service Task - Policy Injection Point: AFTER -->
+    <serviceTask id="finalizeApproval" name="Finalize Approval">
+      <documentation>
+        Finalize approved request.
+        Policy injection AFTER: Send notifications, update external systems
+      </documentation>
+    </serviceTask>
+    
+    <serviceTask id="finalizeRejection" name="Finalize Rejection">
+      <documentation>
+        Finalize rejected request.
+        Policy injection AFTER: Send rejection notifications
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="finalizeApproval" targetRef="approvedEnd" />
+    <sequenceFlow sourceRef="finalizeRejection" targetRef="rejectedEnd" />
+    
+    <endEvent id="approvedEnd" name="Request Approved" />
+    <endEvent id="rejectedEnd" name="Request Rejected" />
+    
+  </process>
+
+</definitions>
