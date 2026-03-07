@@ -57,7 +57,7 @@ export default function SidebarLayout({ children }) {
       {
         text: "Dashboard",
         icon: <DashboardIcon />,
-        path: user?.role === "SUPER_ADMIN" ? "/admin" : "/tenant-admin",
+        path: "/tenant-admin",
       },
       { text: "Processes", icon: <ListIcon />, path: "/processes" },
       { text: "My Tasks", icon: <TaskIcon />, path: "/my-tasks" },

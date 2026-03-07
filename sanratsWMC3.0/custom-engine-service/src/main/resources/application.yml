@@ -33,6 +33,8 @@ jwt:
 rats:
   middleware:
     base-url: ${RATS_MIDDLEWARE_BASE_URL:http://localhost:8080}
+  auth:
+    base-url: ${RATS_AUTH_BASE_URL:http://localhost:8085}
 
 logging:
   level:

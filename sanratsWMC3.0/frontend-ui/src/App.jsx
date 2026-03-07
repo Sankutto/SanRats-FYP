@@ -9,7 +9,6 @@ import CssBaseline from "@mui/material/CssBaseline";
 import { AuthProvider } from "./context/AuthContext";
 import { PrivateRoute } from "./components/PrivateRoute";
 import Login from "./pages/Login";
-import AdminDashboard from "./pages/AdminDashboard";
 import TenantAdminDashboard from "./pages/TenantAdminDashboard";
 import TenantTaskDashboard from "./pages/TenantTaskDashboard";
 import TaskList from "./pages/TaskList";
@@ -45,18 +44,9 @@ function App() {
             <Route path="/unauthorized" element={<Unauthorized />} />
 
             <Route
-              path="/admin"
-              element={
-                <PrivateRoute requiredRole="SUPER_ADMIN">
-                  <AdminDashboard />
-                </PrivateRoute>
-              }
-            />
-
-            <Route
               path="/tenant-admin"
               element={
-                <PrivateRoute requiredRole="TENANT_ADMIN">
+                <PrivateRoute requiredRoles={["TENANT_ADMIN", "SUPER_ADMIN"]}>
                   <TenantAdminDashboard />
                 </PrivateRoute>
               }

@@ -1,13 +1,10 @@
 package com.workflow.customengine.controller;
 
-import com.workflow.customengine.model.User;
-import com.workflow.customengine.repository.UserRepository;
 import com.workflow.customengine.service.RatsTenantClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
@@ -24,8 +21,6 @@ import java.util.Map;
 public class TenantController {
     
     private final RatsTenantClient ratsTenantClient;
-    private final UserRepository userRepository;
-    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
     
     @PostMapping
     public ResponseEntity<?> createTenant(@RequestBody Map<String, String> request) {
@@ -34,12 +29,6 @@ public class TenantController {
             String name = request.get("name");
             String description = request.get("description");
             String tier = request.getOrDefault("tier", "basic");
-            String adminUsername = request.get("adminUsername");
-            String adminPassword = request.get("adminPassword");
-            
-            if (userRepository.existsByUsername(adminUsername)) {
-                return ResponseEntity.badRequest().body(Map.of("message", "Username already exists"));
-            }
 
             Map<String, Object> ratsPayload = new HashMap<>();
             ratsPayload.put("tenant_id", tenantId);
@@ -51,19 +40,6 @@ public class TenantController {
 
             Map<String, Object> ratsTenant = ratsTenantClient.createTenant(ratsPayload);
             log.info("✅ Created tenant in RATS: {}", tenantId);
-
-            if (adminUsername != null && adminPassword != null) {
-                User adminUser = User.builder()
-                        .username(adminUsername)
-                        .password(passwordEncoder.encode(adminPassword))
-                        .email(adminUsername + "@" + tenantId)
-                        .tenantId(tenantId)
-                        .role(User.UserRole.TENANT_ADMIN)
-                        .active(true)
-                        .build();
-                userRepository.save(adminUser);
-                log.info("✅ Created admin user '{}' for tenant: {}", adminUser.getUsername(), tenantId);
-            }
 
             return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(ratsTenant));
         } catch (HttpClientErrorException e) {

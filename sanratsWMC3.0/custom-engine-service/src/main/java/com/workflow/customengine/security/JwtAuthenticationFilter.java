@@ -4,6 +4,8 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import com.workflow.customengine.service.RatsAuthClient;
+import com.workflow.customengine.service.RatsAuthClient.ValidationResult;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -19,7 +21,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     
-    private final JwtUtil jwtUtil;
+    private final RatsAuthClient ratsAuthClient;
     
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
@@ -30,19 +32,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             String token = authHeader.substring(7);
             
-            if (jwtUtil.isTokenValid(token)) {
-                String username = jwtUtil.extractUsername(token);
-                String tenantId = jwtUtil.extractTenantId(token);
-                String role = jwtUtil.extractRole(token);
+            ValidationResult validation = ratsAuthClient.validateToken(token);
+            if (validation.isValid()) {
+                String tenantId = validation.getTenantId();
+                String role = validation.getRole();
+                String userId = validation.getUserId();
                 
                 // Set authentication
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                        username, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
+                        userId != null ? userId : "rats-user",
+                        null,
+                        List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 
                 // Add tenant context
                 request.setAttribute("tenantId", tenantId);
-                request.setAttribute("username", username);
+                request.setAttribute("username", userId);
                 request.setAttribute("role", role);
                 
                 SecurityContextHolder.getContext().setAuthentication(authentication);

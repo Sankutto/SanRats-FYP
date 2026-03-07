@@ -31,6 +31,13 @@ export default function Navbar() {
             <Box sx={{ flexGrow: 1, display: "flex", gap: 1 }}>
               <Button
                 color="inherit"
+                onClick={() => navigate("/tenant-admin")}
+                startIcon={<DashboardIcon />}
+              >
+                Dashboard
+              </Button>
+              <Button
+                color="inherit"
                 onClick={() => navigate("/processes")}
                 startIcon={<ListIcon />}
               >
@@ -71,15 +78,6 @@ export default function Navbar() {
               >
                 Monitor
               </Button>
-              {user.role === "SUPER_ADMIN" && (
-                <Button
-                  color="inherit"
-                  onClick={() => navigate("/admin")}
-                  startIcon={<DashboardIcon />}
-                >
-                  Admin
-                </Button>
-              )}
             </Box>
 
             <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>

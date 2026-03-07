@@ -30,12 +30,10 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
 import SidebarLayout from "../components/SidebarLayout";
 import { policyService } from "../services/policyService";
-import { tenantService } from "../services/tenantService";
 
 export default function PolicyManagement() {
   const [policies, setPolicies] = useState([]);
   const [services, setServices] = useState([]);
-  const [tenants, setTenants] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -60,7 +58,6 @@ export default function PolicyManagement() {
   useEffect(() => {
     loadPolicies();
     loadServices();
-    loadTenants();
   }, []);
 
   useEffect(() => {
@@ -90,15 +87,6 @@ export default function PolicyManagement() {
       setServices(data);
     } catch (err) {
       console.error("Failed to load services", err);
-    }
-  };
-
-  const loadTenants = async () => {
-    try {
-      const data = await tenantService.listTenants();
-      setTenants(data);
-    } catch (err) {
-      console.error("Failed to load tenants", err);
     }
   };
 
@@ -226,20 +214,13 @@ export default function PolicyManagement() {
           </Typography>
           <Box sx={{ display: "flex", gap: 1 }}>
             <TextField
-              select
               size="small"
-              label="Filter by Tenant"
+              label="Filter by Tenant ID"
               value={filterTenant}
               onChange={(e) => setFilterTenant(e.target.value)}
-              sx={{ minWidth: 200 }}
-            >
-              <MenuItem value="">All Tenants</MenuItem>
-              {tenants.map((tenant) => (
-                <MenuItem key={tenant.tenantId} value={tenant.tenantId}>
-                  {tenant.name}
-                </MenuItem>
-              ))}
-            </TextField>
+              sx={{ minWidth: 220 }}
+              placeholder="tenant_001"
+            />
             <IconButton
               onClick={() => loadPolicies(filterTenant)}
               disabled={loading}
@@ -380,20 +361,14 @@ export default function PolicyManagement() {
                 <Grid item xs={12} md={6}>
                   <TextField
                     label="Tenant ID"
-                    select
                     fullWidth
                     required
                     value={formData.tenantId}
                     onChange={(e) =>
                       setFormData({ ...formData, tenantId: e.target.value })
                     }
-                  >
-                    {tenants.map((tenant) => (
-                      <MenuItem key={tenant.tenantId} value={tenant.tenantId}>
-                        {tenant.name} ({tenant.tenantId})
-                      </MenuItem>
-                    ))}
-                  </TextField>
+                    helperText="Use a RATS tenant ID (e.g., tenant_001)"
+                  />
                 </Grid>
                 <Grid item xs={12} md={6}>
                   <TextField

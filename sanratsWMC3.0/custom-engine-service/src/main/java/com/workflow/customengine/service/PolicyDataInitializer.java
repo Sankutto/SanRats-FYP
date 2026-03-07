@@ -112,7 +112,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         // Tenant1: Standard workflow - only validation + notification
         
         InjectionPolicy validationPolicy = new InjectionPolicy();
-        validationPolicy.setTenantId("tenant1");
+        validationPolicy.setTenantId("tenant_001");
         validationPolicy.setProcessKey("eventDrivenApprovalProcess");
         validationPolicy.setActivityId("publishValidationRequest_id");
         validationPolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.BEFORE);
@@ -131,7 +131,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         
         // 1. Fraud check before validation (high priority)
         InjectionPolicy fraudPolicy = new InjectionPolicy();
-        fraudPolicy.setTenantId("tenant2");
+        fraudPolicy.setTenantId("tenant_002");
         fraudPolicy.setProcessKey("eventDrivenApprovalProcess");
         fraudPolicy.setActivityId("publishValidationRequest_id");
         fraudPolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.BEFORE);
@@ -145,7 +145,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         
         // 2. Risk assessment before validation
         InjectionPolicy riskPolicy = new InjectionPolicy();
-        riskPolicy.setTenantId("tenant2");
+        riskPolicy.setTenantId("tenant_002");
         riskPolicy.setProcessKey("eventDrivenApprovalProcess");
         riskPolicy.setActivityId("publishValidationRequest_id");
         riskPolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.BEFORE);
@@ -158,7 +158,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         
         // 3. Compliance check before validation
         InjectionPolicy compliancePolicy = new InjectionPolicy();
-        compliancePolicy.setTenantId("tenant2");
+        compliancePolicy.setTenantId("tenant_002");
         compliancePolicy.setProcessKey("eventDrivenApprovalProcess");
         compliancePolicy.setActivityId("publishValidationRequest_id");
         compliancePolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.BEFORE);
@@ -172,7 +172,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         
         // 4. Enhanced notification after approval decision
         InjectionPolicy notificationPolicy = new InjectionPolicy();
-        notificationPolicy.setTenantId("tenant2");
+        notificationPolicy.setTenantId("tenant_002");
         notificationPolicy.setProcessKey("eventDrivenApprovalProcess");
         notificationPolicy.setActivityId("checkApprovalDecision_id");
         notificationPolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.AFTER);
@@ -191,7 +191,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         
         // Tenant1: validation-service only
         InjectionPolicy t1ValidationPolicy = new InjectionPolicy();
-        t1ValidationPolicy.setTenantId("tenant1");
+        t1ValidationPolicy.setTenantId("tenant_001");
         t1ValidationPolicy.setProcessKey("policyDrivenApproval");
         t1ValidationPolicy.setActivityId("preValidation");
         t1ValidationPolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.BEFORE);
@@ -204,7 +204,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         
         // Tenant2: fraud-check + risk-assessment
         InjectionPolicy t2FraudPolicy = new InjectionPolicy();
-        t2FraudPolicy.setTenantId("tenant2");
+        t2FraudPolicy.setTenantId("tenant_002");
         t2FraudPolicy.setProcessKey("policyDrivenApproval");
         t2FraudPolicy.setActivityId("preValidation");
         t2FraudPolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.BEFORE);
@@ -216,7 +216,7 @@ public class PolicyDataInitializer implements CommandLineRunner {
         policyRepository.save(t2FraudPolicy);
         
         InjectionPolicy t2RiskPolicy = new InjectionPolicy();
-        t2RiskPolicy.setTenantId("tenant2");
+        t2RiskPolicy.setTenantId("tenant_002");
         t2RiskPolicy.setProcessKey("policyDrivenApproval");
         t2RiskPolicy.setActivityId("preValidation");
         t2RiskPolicy.setInjectionPoint(InjectionPolicy.InjectionPoint.BEFORE);

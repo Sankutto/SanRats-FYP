@@ -31,7 +31,7 @@ export default function Login() {
 
       // Redirect based on role
       if (userData.role === "SUPER_ADMIN") {
-        navigate("/admin");
+        navigate("/tenant-admin");
       } else if (userData.role === "TENANT_ADMIN") {
         navigate("/tenant-admin");
       } else {
@@ -85,7 +85,7 @@ export default function Login() {
               variant="h4"
               sx={{ fontWeight: 700, mb: 1 }}
             >
-              Workflow HRM test
+              Workflow HRM
             </Typography>
             <Typography
               variant="body2"
@@ -161,7 +161,7 @@ export default function Login() {
                   color="textSecondary"
                   display="block"
                 >
-                  Super Admin: demo-admin / admin123
+                  Super Admin: demo / admin123
                 </Typography>
                 <Typography
                   variant="caption"

@@ -23,26 +23,6 @@ public class AuthController {
     
     @PostMapping("/login")
     public ResponseEntity<LoginResponse> login(@RequestBody LoginRequest request) {
-        User user = userRepository.findByUsername(request.getUsername())
-                .orElseThrow(() -> new RuntimeException("Invalid credentials"));
-        
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new RuntimeException("Invalid credentials");
-        }
-        
-        if (!user.getActive()) {
-            throw new RuntimeException("User account is disabled");
-        }
-        
-        String token = jwtUtil.generateToken(user.getUsername(), user.getTenantId(), user.getRole().name());
-        
-        log.info("✅ User logged in: {} (tenant: {})", user.getUsername(), user.getTenantId());
-        
-        return ResponseEntity.ok(LoginResponse.builder()
-                .token(token)
-                .username(user.getUsername())
-                .tenantId(user.getTenantId())
-                .role(user.getRole().name())
-                .build());
+        throw new RuntimeException("WMC login disabled. Use RATS /api/v1/auth/login.");
     }
 }

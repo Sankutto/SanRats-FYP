@@ -21,6 +21,10 @@ export const AuthProvider = ({ children }) => {
       username: userData.username,
       tenantId: userData.tenantId,
       role: userData.role,
+      email: userData.email,
+      tenantName: userData.tenantName,
+      customizationKey: userData.customizationKey,
+      permissions: userData.permissions,
     });
     return userData;
   };
