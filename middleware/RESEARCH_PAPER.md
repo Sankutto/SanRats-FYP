@@ -1,10 +1,5 @@
 # Cross-Layer Validation Architecture for Deep Customization in Multi-Tenant SaaS Systems
 
-**Authors:** [Your Name]  
-**Institution:** Sri Lanka Institute of Information Technology (SLIIT)  
-**Date:** January 2026  
-**Research Area:** Software Architecture, Multi-Tenant Systems, Middleware Design
-
 ---
 
 ## Abstract
