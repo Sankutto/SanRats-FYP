@@ -1,0 +1,397 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://workflow.saas.com/onboarding">
+
+  <process id="subscriptionOnboarding" name="SaaS Subscription Onboarding" isExecutable="true">
+    
+    <!-- Start Event -->
+    <startEvent id="startOnboarding" name="Customer Signup">
+      <extensionElements>
+        <flowable:executionListener event="start" class="org.flowable.engine.impl.bpmn.listener.ScriptExecutionListener">
+          <flowable:field name="script">
+            <flowable:string>
+              execution.setVariable('processTraceId', java.util.UUID.randomUUID().toString());
+              execution.setVariable('onboardingStartTime', new java.util.Date());
+            </flowable:string>
+          </flowable:field>
+          <flowable:field name="language">
+            <flowable:string>groovy</flowable:string>
+          </flowable:field>
+        </flowable:executionListener>
+      </extensionElements>
+    </startEvent>
+    
+    <sequenceFlow sourceRef="startOnboarding" targetRef="validateSignupData"/>
+    
+    <!-- Service Task: Validate Signup Data -->
+    <serviceTask id="validateSignupData" name="Validate Tenant & Plan" 
+                 flowable:type="external-worker" 
+                 flowable:topic="validate-signup-data">
+      <documentation>
+        External Worker validates:
+        - Email format and uniqueness
+        - Tenant ID availability
+        - Plan validity
+        - Required fields
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="validateSignupData" targetRef="validationGateway"/>
+    
+    <!-- Gateway: Validation Result -->
+    <exclusiveGateway id="validationGateway" name="Valid?"/>
+    
+    <sequenceFlow sourceRef="validationGateway" targetRef="createTenant">
+      <conditionExpression xsi:type="tFormalExpression">
+        ${validationResult == 'valid'}
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow sourceRef="validationGateway" targetRef="endInvalidData">
+      <conditionExpression xsi:type="tFormalExpression">
+        ${validationResult != 'valid'}
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <endEvent id="endInvalidData" name="Invalid Data">
+      <extensionElements>
+        <flowable:executionListener event="end" class="org.flowable.engine.impl.bpmn.listener.ScriptExecutionListener">
+          <flowable:field name="script">
+            <flowable:string>
+              execution.setVariable('onboardingStatus', 'VALIDATION_FAILED');
+              execution.setVariable('failureReason', execution.getVariable('validationErrors'));
+            </flowable:string>
+          </flowable:field>
+          <flowable:field name="language">
+            <flowable:string>groovy</flowable:string>
+          </flowable:field>
+        </flowable:executionListener>
+      </extensionElements>
+    </endEvent>
+    
+    <!-- External Worker: Create Tenant -->
+    <serviceTask id="createTenant" name="Create Tenant Record" 
+                 flowable:type="external-worker" 
+                 flowable:topic="create-tenant">
+      <documentation>
+        External Worker creates tenant in database:
+        - tenant_id, name, domain
+        - subscription tier
+        - billing settings
+        Must be idempotent!
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="createTenant" targetRef="createAdminUser"/>
+    
+    <!-- External Worker: Create Admin User -->
+    <serviceTask id="createAdminUser" name="Create Admin User" 
+                 flowable:type="external-worker" 
+                 flowable:topic="create-admin-user">
+      <documentation>
+        External Worker creates admin user:
+        - Hash password (bcrypt)
+        - Create user record
+        - Link to tenant
+        Must be idempotent!
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="createAdminUser" targetRef="processPayment"/>
+    
+    <!-- Service Task: Process Payment with Retries -->
+    <serviceTask id="processPayment" name="Process Payment" 
+                 flowable:type="external-worker" 
+                 flowable:topic="process-payment"
+                 flowable:async="true">
+      <documentation>
+        External Worker calls payment gateway:
+        - Stripe, PayPal, etc.
+        - Charge initial subscription fee
+        - Store payment method
+        Retries: 3 times with exponential backoff
+      </documentation>
+      <extensionElements>
+        <flowable:failedJobRetryTimeCycle>R3/PT5M</flowable:failedJobRetryTimeCycle>
+      </extensionElements>
+    </serviceTask>
+    
+    <boundaryEvent id="paymentFailedBoundary" name="Payment Failed After Retries" 
+                   attachedToRef="processPayment">
+      <errorEventDefinition errorRef="paymentError"/>
+    </boundaryEvent>
+    
+    <sequenceFlow sourceRef="paymentFailedBoundary" targetRef="compensateTenant"/>
+    
+    <!-- Compensation: Rollback Tenant Creation -->
+    <serviceTask id="compensateTenant" name="Cancel Tenant & Cleanup" 
+                 flowable:type="external-worker" 
+                 flowable:topic="compensate-tenant">
+      <documentation>
+        Compensation logic:
+        - Mark tenant as CANCELLED
+        - Do NOT delete (audit trail)
+        - Disable admin user
+        - Log reason
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="compensateTenant" targetRef="endPaymentFailed"/>
+    
+    <endEvent id="endPaymentFailed" name="Payment Failed">
+      <extensionElements>
+        <flowable:executionListener event="end" class="org.flowable.engine.impl.bpmn.listener.ScriptExecutionListener">
+          <flowable:field name="script">
+            <flowable:string>
+              execution.setVariable('onboardingStatus', 'PAYMENT_FAILED');
+            </flowable:string>
+          </flowable:field>
+          <flowable:field name="language">
+            <flowable:string>groovy</flowable:string>
+          </flowable:field>
+        </flowable:executionListener>
+      </extensionElements>
+    </endEvent>
+    
+    <sequenceFlow sourceRef="processPayment" targetRef="fraudCheck"/>
+    
+    <!-- Service Task: Fraud/Risk Check -->
+    <serviceTask id="fraudCheck" name="Fraud & Risk Check" 
+                 flowable:type="external-worker" 
+                 flowable:topic="fraud-check"
+                 flowable:async="true">
+      <documentation>
+        External Worker checks:
+        - IP reputation
+        - Email domain risk
+        - Card BIN validation
+        - Velocity checks
+        Returns: score + flagged (true/false)
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="fraudCheck" targetRef="fraudGateway"/>
+    
+    <!-- Gateway: Fraud Check Result -->
+    <exclusiveGateway id="fraudGateway" name="Flagged?"/>
+    
+    <sequenceFlow sourceRef="fraudGateway" targetRef="manualReview">
+      <conditionExpression xsi:type="tFormalExpression">
+        ${fraudFlagged == true}
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow sourceRef="fraudGateway" targetRef="provisionResources">
+      <conditionExpression xsi:type="tFormalExpression">
+        ${fraudFlagged != true}
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <!-- User Task: Manual Review -->
+    <userTask id="manualReview" name="Manual Fraud Review" 
+              flowable:candidateGroups="fraud-review-team">
+      <documentation>
+        Fraud team reviews:
+        - Customer info
+        - Payment details
+        - Risk score
+        Decision: approve or reject
+      </documentation>
+      <extensionElements>
+        <flowable:taskListener event="create" class="org.flowable.engine.impl.bpmn.listener.ScriptTaskListener">
+          <flowable:field name="script">
+            <flowable:string>
+              task.setDueDate(new java.util.Date(System.currentTimeMillis() + 3600000)); // 1 hour SLA
+              task.setPriority(80); // High priority
+            </flowable:string>
+          </flowable:field>
+          <flowable:field name="language">
+            <flowable:string>groovy</flowable:string>
+          </flowable:field>
+        </flowable:taskListener>
+      </extensionElements>
+    </userTask>
+    
+    <sequenceFlow sourceRef="manualReview" targetRef="reviewDecisionGateway"/>
+    
+    <!-- Gateway: Review Decision -->
+    <exclusiveGateway id="reviewDecisionGateway" name="Approved?"/>
+    
+    <sequenceFlow sourceRef="reviewDecisionGateway" targetRef="provisionResources">
+      <conditionExpression xsi:type="tFormalExpression">
+        ${reviewDecision == 'approved'}
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow sourceRef="reviewDecisionGateway" targetRef="rollbackFraudRejection">
+      <conditionExpression xsi:type="tFormalExpression">
+        ${reviewDecision == 'rejected'}
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <!-- Compensation: Rollback on Fraud Rejection -->
+    <serviceTask id="rollbackFraudRejection" name="Rollback & Refund" 
+                 flowable:type="external-worker" 
+                 flowable:topic="rollback-fraud-rejection">
+      <documentation>
+        Compensation:
+        - Refund payment
+        - Mark tenant FRAUD_REJECTED
+        - Disable user
+        - Notify compliance team
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="rollbackFraudRejection" targetRef="endFraudRejected"/>
+    
+    <endEvent id="endFraudRejected" name="Fraud Rejected">
+      <extensionElements>
+        <flowable:executionListener event="end" class="org.flowable.engine.impl.bpmn.listener.ScriptExecutionListener">
+          <flowable:field name="script">
+            <flowable:string>
+              execution.setVariable('onboardingStatus', 'FRAUD_REJECTED');
+            </flowable:string>
+          </flowable:field>
+          <flowable:field name="language">
+            <flowable:string>groovy</flowable:string>
+          </flowable:field>
+        </flowable:executionListener>
+      </extensionElements>
+    </endEvent>
+    
+    <!-- External Worker: Provision Resources -->
+    <serviceTask id="provisionResources" name="Provision Features & Resources" 
+                 flowable:type="external-worker" 
+                 flowable:topic="provision-resources"
+                 flowable:async="true">
+      <documentation>
+        External Worker provisions:
+        - Database schema (if needed)
+        - Storage buckets
+        - API keys
+        - Feature flags based on plan
+        Must be idempotent!
+      </documentation>
+    </serviceTask>
+    
+    <!-- Boundary: Provisioning Failed -->
+    <boundaryEvent id="provisioningFailedBoundary" name="Provisioning Failed" 
+                   attachedToRef="provisionResources">
+      <errorEventDefinition errorRef="provisioningError"/>
+    </boundaryEvent>
+    
+    <sequenceFlow sourceRef="provisioningFailedBoundary" targetRef="compensateProvisioning"/>
+    
+    <!-- Compensation: Rollback Provisioning -->
+    <serviceTask id="compensateProvisioning" name="Compensate & Refund" 
+                 flowable:type="external-worker" 
+                 flowable:topic="compensate-provisioning">
+      <documentation>
+        Full compensation:
+        - Clean up partial resources
+        - Refund payment
+        - Mark tenant PROVISIONING_FAILED
+        - Alert engineering team
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="compensateProvisioning" targetRef="endProvisioningFailed"/>
+    
+    <endEvent id="endProvisioningFailed" name="Provisioning Failed">
+      <extensionElements>
+        <flowable:executionListener event="end" class="org.flowable.engine.impl.bpmn.listener.ScriptExecutionListener">
+          <flowable:field name="script">
+            <flowable:string>
+              execution.setVariable('onboardingStatus', 'PROVISIONING_FAILED');
+            </flowable:string>
+          </flowable:field>
+          <flowable:field name="language">
+            <flowable:string>groovy</flowable:string>
+          </flowable:field>
+        </flowable:executionListener>
+      </extensionElements>
+    </endEvent>
+    
+    <sequenceFlow sourceRef="provisionResources" targetRef="sendWelcomeEmail"/>
+    
+    <!-- REST Task: Send Welcome Email -->
+    <serviceTask id="sendWelcomeEmail" name="Send Welcome Email" 
+                 flowable:type="http">
+      <extensionElements>
+        <flowable:field name="requestMethod">
+          <flowable:string>POST</flowable:string>
+        </flowable:field>
+        <flowable:field name="requestUrl">
+          <flowable:expression>${emailServiceUrl}/send</flowable:expression>
+        </flowable:field>
+        <flowable:field name="requestHeaders">
+          <flowable:string>Content-Type: application/json</flowable:string>
+        </flowable:field>
+        <flowable:field name="requestBody">
+          <flowable:expression>{
+            "to": "${adminEmail}",
+            "template": "welcome",
+            "data": {
+              "tenantName": "${tenantName}",
+              "adminName": "${adminName}",
+              "loginUrl": "${appUrl}/login",
+              "planName": "${planName}"
+            }
+          }</flowable:expression>
+        </flowable:field>
+      </extensionElements>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="sendWelcomeEmail" targetRef="notifyCRM"/>
+    
+    <!-- Event: Notify CRM (Fire and Forget) -->
+    <intermediateThrowEvent id="notifyCRM" name="Notify CRM">
+      <messageEventDefinition messageRef="crmNotificationMessage"/>
+    </intermediateThrowEvent>
+    
+    <sequenceFlow sourceRef="notifyCRM" targetRef="storeAudit"/>
+    
+    <!-- Service Task: Store Audit Details -->
+    <serviceTask id="storeAudit" name="Store Audit Trail" 
+                 flowable:type="external-worker" 
+                 flowable:topic="store-audit">
+      <documentation>
+        Store complete audit:
+        - All process variables
+        - Timestamps
+        - Trace ID
+        - Decision points
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="storeAudit" targetRef="endSuccess"/>
+    
+    <!-- End Event: Success -->
+    <endEvent id="endSuccess" name="Onboarding Complete">
+      <extensionElements>
+        <flowable:executionListener event="end" class="org.flowable.engine.impl.bpmn.listener.ScriptExecutionListener">
+          <flowable:field name="script">
+            <flowable:string>
+              execution.setVariable('onboardingStatus', 'SUCCESS');
+              execution.setVariable('onboardingEndTime', new java.util.Date());
+            </flowable:string>
+          </flowable:field>
+          <flowable:field name="language">
+            <flowable:string>groovy</flowable:string>
+          </flowable:field>
+        </flowable:executionListener>
+      </extensionElements>
+    </endEvent>
+    
+  </process>
+  
+  <!-- Error Definitions -->
+  <error id="paymentError" errorCode="PAYMENT_FAILED"/>
+  <error id="provisioningError" errorCode="PROVISIONING_FAILED"/>
+  
+  <!-- Message Definition for CRM Notification -->
+  <message id="crmNotificationMessage" name="CRMNewCustomer"/>
+  
+</definitions>

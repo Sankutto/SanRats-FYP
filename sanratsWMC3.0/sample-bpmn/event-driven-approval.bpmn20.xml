@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://flowable.org/test">
+
+  <process id="eventDrivenApprovalProcess" name="Event-Driven Approval Process" isExecutable="true">
+    
+    <!-- Start Event -->
+    <startEvent id="startEvent" name="Start"/>
+    
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="publishValidationRequest"/>
+    
+    <!-- Publish Validation Request to RabbitMQ -->
+    <serviceTask id="publishValidationRequest" name="Request Validation (Event)" 
+                 flowable:delegateExpression="${publishValidationRequestDelegate}"/>
+    
+    <sequenceFlow id="flow2" sourceRef="publishValidationRequest" targetRef="waitForValidationResult"/>
+    
+    <!-- Wait for Validation Result from RabbitMQ -->
+    <receiveTask id="waitForValidationResult" name="Wait for Validation"/>
+    
+    <sequenceFlow id="flow3" sourceRef="waitForValidationResult" targetRef="checkValidation"/>
+    
+    <!-- Check Validation Result -->
+    <exclusiveGateway id="checkValidation" name="Budget Valid?"/>
+    
+    <sequenceFlow id="flowValid" sourceRef="checkValidation" targetRef="checkApproval">
+      <conditionExpression xsi:type="tFormalExpression">${budgetValid == true}</conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow id="flowInvalid" sourceRef="checkValidation" targetRef="setRejectionData">
+      <conditionExpression xsi:type="tFormalExpression">${budgetValid == false}</conditionExpression>
+    </sequenceFlow>
+    
+    <!-- Budget Invalid Path - Set variables for rejection notification -->
+    <serviceTask id="setRejectionData" name="Prepare Rejection" flowable:expression="${execution.setVariable('recipientEmail', requesterEmail)}" />
+    
+    <serviceTask id="setRejectionTemplate" name="Set Template" flowable:expression="${execution.setVariable('templateName', 'budget-exceeded')}" />
+    
+    <sequenceFlow id="flow4" sourceRef="setRejectionData" targetRef="setRejectionTemplate"/>
+    
+    <sequenceFlow id="flow4b" sourceRef="setRejectionTemplate" targetRef="publishRejectionNotification"/>
+    
+    <serviceTask id="publishRejectionNotification" name="Send Rejection (Event)" 
+                 flowable:delegateExpression="${publishNotificationDelegate}"/>
+    
+    <sequenceFlow id="flow5" sourceRef="publishRejectionNotification" targetRef="endRejected"/>
+    
+    <endEvent id="endRejected" name="Rejected"/>
+    
+    <!-- Budget Valid - Check if Approval Needed -->
+    <exclusiveGateway id="checkApproval" name="Needs Approval?"/>
+    
+    <sequenceFlow id="flowNeedsApproval" sourceRef="checkApproval" targetRef="setApprovalRequestData">
+      <conditionExpression xsi:type="tFormalExpression">${needsApproval == true}</conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow id="flowNoApproval" sourceRef="checkApproval" targetRef="setAutoApprovalData">
+      <conditionExpression xsi:type="tFormalExpression">${needsApproval == false}</conditionExpression>
+    </sequenceFlow>
+    
+    <!-- Approval Needed Path - Set variables for approval request -->
+    <serviceTask id="setApprovalRequestData" name="Prepare Approval Request" 
+                 flowable:expression="${execution.setVariable('recipientEmail', approverEmail)}" />
+    
+    <serviceTask id="setApprovalTemplate" name="Set Template" 
+                 flowable:expression="${execution.setVariable('templateName', 'approval-needed')}" />
+    
+    <sequenceFlow id="flow6" sourceRef="setApprovalRequestData" targetRef="setApprovalTemplate"/>
+    
+    <sequenceFlow id="flow6b" sourceRef="setApprovalTemplate" targetRef="publishApprovalRequest"/>
+    
+    <serviceTask id="publishApprovalRequest" name="Request Approval (Event)" 
+                 flowable:delegateExpression="${publishNotificationDelegate}"/>
+    
+    <sequenceFlow id="flow7" sourceRef="publishApprovalRequest" targetRef="approveTask"/>
+    
+    <userTask id="approveTask" name="Approve Request" flowable:assignee="${approverEmail}">
+      <extensionElements>
+        <flowable:formProperty id="approved" name="Approve?" type="boolean" required="true"/>
+        <flowable:formProperty id="comments" name="Comments" type="string"/>
+      </extensionElements>
+    </userTask>
+    
+    <sequenceFlow id="flow8" sourceRef="approveTask" targetRef="checkApprovalDecision"/>
+    
+    <exclusiveGateway id="checkApprovalDecision" name="Approved?"/>
+    
+    <sequenceFlow id="flowApproved" sourceRef="checkApprovalDecision" targetRef="setApprovedData">
+      <conditionExpression xsi:type="tFormalExpression">${approved == true}</conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow id="flowRejected" sourceRef="checkApprovalDecision" targetRef="setRejectedData">
+      <conditionExpression xsi:type="tFormalExpression">${approved == false}</conditionExpression>
+    </sequenceFlow>
+    
+    <!-- Approved Path - Set variables for confirmation -->
+    <serviceTask id="setApprovedData" name="Set Recipient" flowable:expression="${execution.setVariable('recipientEmail', requesterEmail)}" />
+    <serviceTask id="setApprovedTemplate" name="Set Template" flowable:expression="${execution.setVariable('templateName', 'approval-completed')}" />
+    <serviceTask id="setApprovedDecision" name="Set Decision" flowable:expression="${execution.setVariable('decision', 'APPROVED')}" />
+    <serviceTask id="setApprovedApprover" name="Set Approver" flowable:expression="${execution.setVariable('approverName', 'Manager')}" />
+    
+    <sequenceFlow id="flow9" sourceRef="setApprovedData" targetRef="setApprovedTemplate"/>
+    <sequenceFlow id="flow9a" sourceRef="setApprovedTemplate" targetRef="setApprovedDecision"/>
+    <sequenceFlow id="flow9b" sourceRef="setApprovedDecision" targetRef="setApprovedApprover"/>
+    <sequenceFlow id="flow9c" sourceRef="setApprovedApprover" targetRef="publishApprovedNotification"/>
+    
+    <serviceTask id="publishApprovedNotification" name="Send Confirmation (Event)" 
+                 flowable:delegateExpression="${publishNotificationDelegate}"/>
+    
+    <sequenceFlow id="flow10" sourceRef="publishApprovedNotification" targetRef="endApproved"/>
+    
+    <endEvent id="endApproved" name="Approved"/>
+    
+    <!-- Rejected Path - Set variables for rejection notification -->
+    <serviceTask id="setRejectedData" name="Set Recipient" flowable:expression="${execution.setVariable('recipientEmail', requesterEmail)}" />
+    <serviceTask id="setRejectedTemplate" name="Set Template" flowable:expression="${execution.setVariable('templateName', 'approval-rejected')}" />
+    <serviceTask id="setRejectedDecision" name="Set Decision" flowable:expression="${execution.setVariable('decision', 'REJECTED')}" />
+    <serviceTask id="setRejectedApprover" name="Set Approver" flowable:expression="${execution.setVariable('approverName', 'Manager')}" />
+    
+    <sequenceFlow id="flowRejectedNotif" sourceRef="setRejectedData" targetRef="setRejectedTemplate"/>
+    <sequenceFlow id="flowRejectedNotif2" sourceRef="setRejectedTemplate" targetRef="setRejectedDecision"/>
+    <sequenceFlow id="flowRejectedNotif3" sourceRef="setRejectedDecision" targetRef="setRejectedApprover"/>
+    <sequenceFlow id="flowRejectedNotif4" sourceRef="setRejectedApprover" targetRef="publishRejectedNotification"/>
+    
+    <serviceTask id="publishRejectedNotification" name="Send Rejection Notice (Event)" 
+                 flowable:delegateExpression="${publishNotificationDelegate}"/>
+    
+    <sequenceFlow id="flowEndRejected" sourceRef="publishRejectedNotification" targetRef="endRejectedByApprover"/>
+    
+    <endEvent id="endRejectedByApprover" name="Rejected by Approver"/>
+    
+    <!-- No Approval Needed Path - Set variables for auto-approval -->
+    <serviceTask id="setAutoApprovalData" name="Set Recipient" flowable:expression="${execution.setVariable('recipientEmail', requesterEmail)}" />
+    <serviceTask id="setAutoApprovalTemplate" name="Set Template" flowable:expression="${execution.setVariable('templateName', 'approval-completed')}" />
+    <serviceTask id="setAutoApprovalDecision" name="Set Decision" flowable:expression="${execution.setVariable('decision', 'AUTO-APPROVED')}" />
+    <serviceTask id="setAutoApprovalApprover" name="Set Approver" flowable:expression="${execution.setVariable('approverName', 'System')}" />
+    
+    <sequenceFlow id="flow11" sourceRef="setAutoApprovalData" targetRef="setAutoApprovalTemplate"/>
+    <sequenceFlow id="flow11a" sourceRef="setAutoApprovalTemplate" targetRef="setAutoApprovalDecision"/>
+    <sequenceFlow id="flow11b" sourceRef="setAutoApprovalDecision" targetRef="setAutoApprovalApprover"/>
+    <sequenceFlow id="flow11c" sourceRef="setAutoApprovalApprover" targetRef="publishAutoApprovedNotification"/>
+    
+    <serviceTask id="publishAutoApprovedNotification" name="Send Auto-Approval (Event)" 
+                 flowable:delegateExpression="${publishNotificationDelegate}"/>
+    
+    <sequenceFlow id="flow12" sourceRef="publishAutoApprovedNotification" targetRef="endAutoApproved"/>
+    
+    <endEvent id="endAutoApproved" name="Auto-Approved"/>
+    
+  </process>
+  
+  <!-- Signal Definition -->
+  <signal id="validationComplete" name="validationComplete"/>
+  
+</definitions>

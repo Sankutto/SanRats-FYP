@@ -1,0 +1,208 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://workflow.saas.com/onboarding">
+
+  <process id="subscriptionOnboarding" name="SaaS Subscription Onboarding" isExecutable="true">
+    
+    <!-- Start Event -->
+    <startEvent id="startOnboarding" name="Customer Signup"/>
+    
+    <sequenceFlow sourceRef="startOnboarding" targetRef="validateSignupData"/>
+    
+    <!-- Service Task: Validate Signup Data -->
+    <serviceTask id="validateSignupData" name="Validate Signup Data"
+                 flowable:delegateExpression="${validateSignupDataDelegate}"
+                 flowable:async="true">
+      <documentation>
+        Validates email format, tenant ID availability, and plan validity
+      </documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="validateSignupData" targetRef="validationGateway"/>
+    
+    <!-- Gateway: Validation Result -->
+    <exclusiveGateway id="validationGateway" name="Valid?"/>
+    
+    <sequenceFlow sourceRef="validationGateway" targetRef="createTenant">
+      <conditionExpression xsi:type="tFormalExpression">
+        <![CDATA[${validationResult == 'valid'}]]>
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow sourceRef="validationGateway" targetRef="endInvalidData">
+      <conditionExpression xsi:type="tFormalExpression">
+        <![CDATA[${validationResult != 'valid'}]]>
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <endEvent id="endInvalidData" name="Invalid Data"/>
+    
+    <!-- Service Task: Create Tenant -->
+    <serviceTask id="createTenant" name="Create Tenant"
+                 flowable:delegateExpression="${createTenantDelegate}"
+                 flowable:async="true">
+      <documentation>Creates tenant in database. Must be idempotent!</documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="createTenant" targetRef="createAdminUser"/>
+    
+    <!-- Service Task: Create Admin User -->
+    <serviceTask id="createAdminUser" name="Create Admin User"
+                 flowable:delegateExpression="${createAdminUserDelegate}"
+                 flowable:async="true">
+      <documentation>Creates admin user with hashed password. Must be idempotent!</documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="createAdminUser" targetRef="processPayment"/>
+    
+    <!-- Service Task: Process Payment -->
+    <serviceTask id="processPayment" name="Process Payment"
+                 flowable:delegateExpression="${processPaymentDelegate}"
+                 flowable:async="true">
+      <documentation>
+        Processes payment via Stripe.
+        Retries: 3 times with 5min intervals
+      </documentation>
+      <extensionElements>
+        <flowable:failedJobRetryTimeCycle>R3/PT5M</flowable:failedJobRetryTimeCycle>
+      </extensionElements>
+    </serviceTask>
+    
+    <boundaryEvent id="paymentFailedBoundary" name="Payment Failed" attachedToRef="processPayment">
+      <errorEventDefinition errorRef="paymentError"/>
+    </boundaryEvent>
+    
+    <sequenceFlow sourceRef="paymentFailedBoundary" targetRef="compensateTenant"/>
+    
+    <!-- Service Task: Compensate Tenant -->
+    <serviceTask id="compensateTenant" name="Compensate Tenant"
+                 flowable:delegateExpression="${compensateTenantDelegate}"
+                 flowable:async="true">
+      <documentation>Soft delete tenant and user on payment failure</documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="compensateTenant" targetRef="endPaymentFailed"/>
+    
+    <endEvent id="endPaymentFailed" name="Payment Failed"/>
+    
+    <sequenceFlow sourceRef="processPayment" targetRef="fraudCheck"/>
+    
+    <!-- Service Task: Fraud Check -->
+    <serviceTask id="fraudCheck" name="Fraud Check"
+                 flowable:delegateExpression="${fraudCheckDelegate}"
+                 flowable:async="true">
+      <documentation>Checks fraud risk score</documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="fraudCheck" targetRef="fraudGateway"/>
+    
+    <!-- Gateway: Fraud Check Result -->
+    <exclusiveGateway id="fraudGateway" name="Flagged?"/>
+    
+    <sequenceFlow sourceRef="fraudGateway" targetRef="manualReview">
+      <conditionExpression xsi:type="tFormalExpression">
+        <![CDATA[${fraudFlagged == true}]]>
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow sourceRef="fraudGateway" targetRef="provisionResources">
+      <conditionExpression xsi:type="tFormalExpression">
+        <![CDATA[${fraudFlagged != true}]]>
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <!-- User Task: Manual Review (REAL user task for fraud team) -->
+    <userTask id="manualReview" name="Manual Fraud Review" 
+              flowable:candidateGroups="fraud-review-team"
+              flowable:dueDate="PT1H"
+              flowable:priority="80">
+      <documentation>
+        Fraud team reviews and approves/rejects.
+        Sets reviewDecision variable to 'approved' or 'rejected'
+      </documentation>
+    </userTask>
+    
+    <sequenceFlow sourceRef="manualReview" targetRef="reviewDecisionGateway"/>
+    
+    <!-- Gateway: Review Decision -->
+    <exclusiveGateway id="reviewDecisionGateway" name="Approved?"/>
+    
+    <sequenceFlow sourceRef="reviewDecisionGateway" targetRef="provisionResources">
+      <conditionExpression xsi:type="tFormalExpression">
+        <![CDATA[${reviewDecision == 'approved'}]]>
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <sequenceFlow sourceRef="reviewDecisionGateway" targetRef="rollbackFraudRejection">
+      <conditionExpression xsi:type="tFormalExpression">
+        <![CDATA[${reviewDecision == 'rejected'}]]>
+      </conditionExpression>
+    </sequenceFlow>
+    
+    <!-- Service Task: Rollback Fraud Rejection -->
+    <serviceTask id="rollbackFraudRejection" name="Rollback Fraud Rejection"
+                 flowable:delegateExpression="${rollbackFraudRejectionDelegate}"
+                 flowable:async="true">
+      <documentation>Refund payment and soft delete tenant</documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="rollbackFraudRejection" targetRef="endFraudRejected"/>
+    
+    <endEvent id="endFraudRejected" name="Fraud Rejected"/>
+    
+    <!-- Service Task: Provision Resources -->
+    <serviceTask id="provisionResources" name="Provision Resources"
+                 flowable:delegateExpression="${provisionResourcesDelegate}"
+                 flowable:async="true">
+      <documentation>Provisions database schema, S3 bucket, API keys, etc.</documentation>
+    </serviceTask>
+    
+    <boundaryEvent id="provisioningFailedBoundary" name="Provisioning Failed" attachedToRef="provisionResources">
+      <errorEventDefinition errorRef="provisioningError"/>
+    </boundaryEvent>
+    
+    <sequenceFlow sourceRef="provisioningFailedBoundary" targetRef="compensateProvisioning"/>
+    
+    <!-- Service Task: Compensate Provisioning -->
+    <serviceTask id="compensateProvisioning" name="Compensate Provisioning"
+                 flowable:delegateExpression="${compensateProvisioningDelegate}"
+                 flowable:async="true">
+      <documentation>Clean up resources and refund payment</documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="compensateProvisioning" targetRef="endProvisioningFailed"/>
+    
+    <endEvent id="endProvisioningFailed" name="Provisioning Failed"/>
+    
+    <sequenceFlow sourceRef="provisionResources" targetRef="sendWelcomeEmail"/>
+    
+    <!-- User Task: Send Welcome Email (REAL user task) -->
+    <userTask id="sendWelcomeEmail" name="Send Welcome Email"
+              flowable:candidateGroups="admin"
+              flowable:async="true">
+      <documentation>Send welcome email to new tenant admin</documentation>
+    </userTask>
+    
+    <sequenceFlow sourceRef="sendWelcomeEmail" targetRef="storeAudit"/>
+    
+    <!-- Service Task: Store Audit -->
+    <serviceTask id="storeAudit" name="Store Audit"
+                 flowable:delegateExpression="${storeAuditDelegate}"
+                 flowable:async="true">
+      <documentation>Store complete audit trail</documentation>
+    </serviceTask>
+    
+    <sequenceFlow sourceRef="storeAudit" targetRef="endSuccess"/>
+    
+    <!-- End Event: Success -->
+    <endEvent id="endSuccess" name="Onboarding Complete"/>
+    
+  </process>
+  
+  <!-- Error Definitions -->
+  <error id="paymentError" errorCode="PAYMENT_FAILED"/>
+  <error id="provisioningError" errorCode="PROVISIONING_FAILED"/>
+  
+</definitions>

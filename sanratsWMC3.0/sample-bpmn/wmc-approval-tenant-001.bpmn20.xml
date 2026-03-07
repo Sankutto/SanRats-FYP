@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://wmc.example/bpmn">
+
+  <process id="wmcApprovalTenant001" name="WMC Approval (tenant_001)" isExecutable="true">
+
+    <startEvent id="startEvent" name="Start"/>
+    <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="publishValidationRequest"/>
+
+    <serviceTask id="publishValidationRequest" name="Request Validation">
+      <extensionElements>
+        <property name="routingKey" value="validation.request.tenant_001"/>
+      </extensionElements>
+    </serviceTask>
+
+    <sequenceFlow id="flow2" sourceRef="publishValidationRequest" targetRef="waitForValidationResult"/>
+
+    <receiveTask id="waitForValidationResult" name="Wait for Validation"/>
+
+    <sequenceFlow id="flow3" sourceRef="waitForValidationResult" targetRef="checkValidation"/>
+
+    <exclusiveGateway id="checkValidation" name="Budget Valid?"/>
+
+    <sequenceFlow id="flowValid" sourceRef="checkValidation" targetRef="approveTask">
+      <conditionExpression xsi:type="tFormalExpression">${budgetValid == true}</conditionExpression>
+    </sequenceFlow>
+
+    <sequenceFlow id="flowInvalid" sourceRef="checkValidation" targetRef="endRejected">
+      <conditionExpression xsi:type="tFormalExpression">${budgetValid == false}</conditionExpression>
+    </sequenceFlow>
+
+    <userTask id="approveTask" name="Approve Request" />
+
+    <sequenceFlow id="flow4" sourceRef="approveTask" targetRef="endApproved"/>
+
+    <endEvent id="endApproved" name="Approved"/>
+    <endEvent id="endRejected" name="Rejected"/>
+
+  </process>
+</definitions>
