@@ -34,7 +34,7 @@ const Dashboard: React.FC = () => {
         attendanceService.getAll(),
       ]);
 
-      const pendingLeaves = leaves.filter((leave) => leave.status === 'pending').length;
+      const pendingLeaves = leaves.filter((leave) => leave.status === 'PENDING' || leave.status === 'PENDING_NEXT_LEVEL').length;
       const today = new Date().toISOString().split('T')[0];
       const todayRecords = attendance.filter((att) => att.date === today);
       const avgHours =
