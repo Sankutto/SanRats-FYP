@@ -5,7 +5,19 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "injection_policies")
+@Table(
+    name = "injection_policies",
+    indexes = {
+        @Index(
+            name = "idx_injection_policy_lookup",
+            columnList = "tenantId, processKey, activityId, injectionPoint, active"
+        ),
+        @Index(
+            name = "idx_injection_policy_tenant_process_active",
+            columnList = "tenantId, processKey, active"
+        )
+    }
+)
 @Data
 public class InjectionPolicy {
     @Id

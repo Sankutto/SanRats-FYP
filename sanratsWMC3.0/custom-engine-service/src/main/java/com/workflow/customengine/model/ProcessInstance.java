@@ -2,7 +2,7 @@ package com.workflow.customengine.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -38,8 +38,8 @@ public class ProcessInstance {
     @Column(name = "variable_value", columnDefinition = "TEXT")
     private Map<String, String> variables = new HashMap<>();
     
-    private LocalDateTime startTime = LocalDateTime.now();
-    private LocalDateTime endTime;
+    private Instant startTime = Instant.now();
+    private Instant endTime;
     private String startedBy;
     
     public enum ProcessState {

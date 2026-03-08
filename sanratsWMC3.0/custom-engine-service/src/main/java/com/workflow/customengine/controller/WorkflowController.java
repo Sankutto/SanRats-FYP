@@ -291,7 +291,7 @@ public class WorkflowController {
             if (instance.getEndTime() != null) {
                 durationMillis = Duration.between(instance.getStartTime(), instance.getEndTime()).toMillis();
             } else {
-                durationMillis = Duration.between(instance.getStartTime(), java.time.LocalDateTime.now()).toMillis();
+                durationMillis = Duration.between(instance.getStartTime(), java.time.Instant.now()).toMillis();
             }
             
             // Convert variables from Map<String, String> to Map<String, Object>

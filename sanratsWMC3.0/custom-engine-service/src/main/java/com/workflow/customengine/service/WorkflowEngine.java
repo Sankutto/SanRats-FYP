@@ -3,14 +3,19 @@ package com.workflow.customengine.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.workflow.customengine.model.*;
 import com.workflow.customengine.repository.*;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -24,8 +29,17 @@ public class WorkflowEngine {
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
     private final InjectionPolicyService injectionPolicyService;
+    private final MeterRegistry meterRegistry;
     
     private static final String WORKFLOW_EVENTS_EXCHANGE = "workflow.events";
+
+    private Counter processStartedCounter() {
+        return meterRegistry.counter("wmc.process.instances.count", "status", "started");
+    }
+
+    private Counter processCompletedCounter() {
+        return meterRegistry.counter("wmc.process.instances.count", "status", "completed");
+    }
     
     @Transactional
     public ProcessInstance startProcess(String processKey, String tenantId, 
@@ -69,6 +83,7 @@ public class WorkflowEngine {
         }
         
         instance = processInstanceRepository.save(instance);
+        processStartedCounter().increment();
         
         // Execute first activity
         executeActivity(instance);
@@ -188,8 +203,19 @@ public class WorkflowEngine {
         log.info("Process completed: {}", instance.getId());
         
         instance.setState(ProcessInstance.ProcessState.COMPLETED);
-        instance.setEndTime(LocalDateTime.now());
+        instance.setEndTime(Instant.now());
         processInstanceRepository.save(instance);
+        processCompletedCounter().increment();
+
+        if (instance.getStartTime() != null && instance.getEndTime() != null) {
+            long durationMs = Duration.between(instance.getStartTime(), instance.getEndTime()).toMillis();
+            Timer.builder("wmc.process.instance.duration")
+                .description("End-to-end process duration")
+                .tag("tenantId", instance.getTenantId())
+                .tag("processKey", instance.getProcessKey())
+                .register(meterRegistry)
+                .record(Math.max(durationMs, 0), TimeUnit.MILLISECONDS);
+        }
     }
     
     @Transactional
@@ -236,7 +262,7 @@ public class WorkflowEngine {
         }
         
         task.setState(UserTask.TaskState.COMPLETED);
-        task.setCompletedAt(LocalDateTime.now());
+        task.setCompletedAt(Instant.now());
         task.setCompletedBy(completedBy);
         userTaskRepository.save(task);
         

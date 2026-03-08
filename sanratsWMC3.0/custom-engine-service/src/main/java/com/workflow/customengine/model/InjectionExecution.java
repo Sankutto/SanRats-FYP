@@ -2,7 +2,7 @@ package com.workflow.customengine.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -39,8 +39,8 @@ public class InjectionExecution {
     @Column(columnDefinition = "TEXT")
     private String errorMessage;
     
-    private LocalDateTime startTime = LocalDateTime.now();
-    private LocalDateTime endTime;
+    private Instant startTime = Instant.now();
+    private Instant endTime;
     private Long durationMs;
     
     private Integer retryCount = 0;
