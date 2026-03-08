@@ -167,22 +167,25 @@ services:
       retries: 3
       start_period: 60s
 
-  # Payroll Service
+  # Payroll Service (Python/FastAPI - demonstrates language-agnostic architecture)
   payroll-service:
     build:
       context: .
-      dockerfile: Dockerfile
-      target: payroll
+      dockerfile: payroll-service/Dockerfile
     container_name: sanrats-payroll
     ports:
       - "8084:8084"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sanratsdb
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: root
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
-      TABEPM_SERVICE_URL: http://tabepm-service:8085
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: sanratsdb
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: root
+      TABEPM_URL: http://tabepm-service:8085
+      TABEPM_SDK_ENABLED: "true"
+      TABEPM_CACHE_TTL: "1800"
+      TABEPM_TIMEOUT: "10.0"
+      SERVICE_PORT: "8084"
     depends_on:
       postgres:
         condition: service_healthy
@@ -198,7 +201,7 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
-      start_period: 60s
+      start_period: 30s
 
   # TechCorp Customizations
   techcorp-customizations:

@@ -12,7 +12,7 @@ COPY tabepm-service/pom.xml tabepm-service/pom.xml
 COPY employee-service/pom.xml employee-service/pom.xml
 COPY leave-service/pom.xml leave-service/pom.xml
 COPY attendance-service/pom.xml attendance-service/pom.xml
-COPY payroll-service/pom.xml payroll-service/pom.xml
+# payroll-service is now Python (has its own Dockerfile)
 COPY techcorp-customizations/pom.xml techcorp-customizations/pom.xml
 COPY healthcare-customizations/pom.xml healthcare-customizations/pom.xml
 COPY manufacturing-customizations/pom.xml manufacturing-customizations/pom.xml
@@ -27,7 +27,6 @@ COPY tabepm-service/src tabepm-service/src
 COPY employee-service/src employee-service/src
 COPY leave-service/src leave-service/src
 COPY attendance-service/src attendance-service/src
-COPY payroll-service/src payroll-service/src
 COPY techcorp-customizations/src techcorp-customizations/src
 COPY healthcare-customizations/src healthcare-customizations/src
 COPY manufacturing-customizations/src manufacturing-customizations/src
@@ -67,13 +66,7 @@ COPY --from=builder /app/attendance-service/target/*.jar app.jar
 EXPOSE 8083
 ENTRYPOINT ["java", "-jar", "app.jar"]
 
-# Runtime stage for Payroll Service
-FROM eclipse-temurin:23-jre AS payroll
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
-COPY --from=builder /app/payroll-service/target/*.jar app.jar
-EXPOSE 8084
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Payroll Service is now Python/FastAPI (see payroll-service/Dockerfile)
 
 # Runtime stage for TechCorp Customizations
 FROM eclipse-temurin:23-jre AS techcorp
