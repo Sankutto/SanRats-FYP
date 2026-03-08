@@ -5,6 +5,7 @@ import com.workflow.customengine.model.PolicyAuditLog;
 import com.workflow.customengine.repository.InjectionPolicyRepository;
 import com.workflow.customengine.service.InjectionPolicyService;
 import com.workflow.customengine.service.PolicyAuditService;
+import com.workflow.customengine.service.PolicyGovernanceService;
 import com.workflow.customengine.service.PolicyVersioningService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +31,7 @@ public class PolicyController {
     private final InjectionPolicyService injectionPolicyService;
     private final PolicyAuditService policyAuditService;
     private final PolicyVersioningService policyVersioningService;
+    private final PolicyGovernanceService policyGovernanceService;
     
     @GetMapping
     public List<InjectionPolicy> getAllPolicies(
@@ -72,6 +74,10 @@ public class PolicyController {
     @PostMapping
     public InjectionPolicy createPolicy(@RequestBody InjectionPolicy policy, HttpServletRequest request) {
         ensureCanAccessTenantPolicy(request, policy.getTenantId());
+        if (policy.getLifecycleStatus() == null) {
+            policy.setLifecycleStatus(InjectionPolicy.LifecycleStatus.DRAFT);
+            policy.setActive(false);
+        }
         InjectionPolicy created = policyRepository.save(policy);
         policyAuditService.recordPolicyChange(
             PolicyAuditService.PolicyAuditAction.CREATED,
@@ -141,6 +147,74 @@ public class PolicyController {
                 );
                 injectionPolicyService.evictPolicyLookupCache();
                 return ResponseEntity.ok(updated);
+            })
+            .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{id}/submit")
+    public ResponseEntity<InjectionPolicy> submitForApproval(@PathVariable String id, HttpServletRequest request) {
+        requireAdminRole(request);
+        return policyRepository.findById(id)
+            .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                try {
+                    InjectionPolicy updated = policyGovernanceService.submitForApproval(policy, actor(request), role(request));
+                    injectionPolicyService.evictPolicyLookupCache();
+                    return ResponseEntity.ok(updated);
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(BAD_REQUEST, ex.getMessage());
+                }
+            })
+            .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<InjectionPolicy> approvePolicy(@PathVariable String id, HttpServletRequest request) {
+        requireAdminRole(request);
+        return policyRepository.findById(id)
+            .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                try {
+                    InjectionPolicy updated = policyGovernanceService.approve(policy, actor(request), role(request));
+                    injectionPolicyService.evictPolicyLookupCache();
+                    return ResponseEntity.ok(updated);
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(BAD_REQUEST, ex.getMessage());
+                }
+            })
+            .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{id}/activate")
+    public ResponseEntity<InjectionPolicy> activatePolicy(@PathVariable String id, HttpServletRequest request) {
+        requireAdminRole(request);
+        return policyRepository.findById(id)
+            .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                try {
+                    InjectionPolicy updated = policyGovernanceService.activate(policy, actor(request), role(request));
+                    injectionPolicyService.evictPolicyLookupCache();
+                    return ResponseEntity.ok(updated);
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(BAD_REQUEST, ex.getMessage());
+                }
+            })
+            .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{id}/retire")
+    public ResponseEntity<InjectionPolicy> retirePolicy(@PathVariable String id, HttpServletRequest request) {
+        requireAdminRole(request);
+        return policyRepository.findById(id)
+            .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                try {
+                    InjectionPolicy updated = policyGovernanceService.retire(policy, actor(request), role(request));
+                    injectionPolicyService.evictPolicyLookupCache();
+                    return ResponseEntity.ok(updated);
+                } catch (IllegalArgumentException ex) {
+                    throw new ResponseStatusException(BAD_REQUEST, ex.getMessage());
+                }
             })
             .orElse(ResponseEntity.notFound().build());
     }
@@ -243,6 +317,13 @@ public class PolicyController {
         return username == null || username.isBlank() ? "unknown" : username;
     }
 
+    private void requireAdminRole(HttpServletRequest request) {
+        String role = role(request);
+        if (!"TENANT_ADMIN".equals(role) && !"SUPER_ADMIN".equals(role)) {
+            throw new ResponseStatusException(FORBIDDEN, "Admin role is required");
+        }
+    }
+
     private String role(HttpServletRequest request) {
         String role = (String) request.getAttribute("role");
         return role == null || role.isBlank() ? "UNKNOWN" : role;
@@ -261,9 +342,13 @@ public class PolicyController {
         snapshot.put("version", policy.getVersion());
         snapshot.put("priority", policy.getPriority());
         snapshot.put("active", policy.getActive());
+        snapshot.put("lifecycleStatus", policy.getLifecycleStatus() != null ? policy.getLifecycleStatus().name() : null);
         snapshot.put("condition", policy.getCondition());
         snapshot.put("timeoutMs", policy.getTimeoutMs());
         snapshot.put("maxRetries", policy.getMaxRetries());
+        snapshot.put("failureMode", policy.getFailureMode() != null ? policy.getFailureMode().name() : null);
+        snapshot.put("approvedBy", policy.getApprovedBy());
+        snapshot.put("approvedAt", policy.getApprovedAt());
         return snapshot;
     }
 

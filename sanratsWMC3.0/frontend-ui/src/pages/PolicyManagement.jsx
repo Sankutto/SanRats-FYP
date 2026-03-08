@@ -56,9 +56,11 @@ export default function PolicyManagement() {
     priority: 1,
     async: false,
     active: true,
+    lifecycleStatus: "DRAFT",
     condition: "",
     timeoutMs: 5000,
     maxRetries: 3,
+    failureMode: "CONTINUE",
   });
 
   useEffect(() => {
@@ -109,9 +111,11 @@ export default function PolicyManagement() {
         priority: policy.priority || 1,
         async: policy.async || false,
         active: policy.active !== false,
+        lifecycleStatus: policy.lifecycleStatus || "DRAFT",
         condition: policy.condition || "",
         timeoutMs: policy.timeoutMs || 5000,
         maxRetries: policy.maxRetries || 3,
+        failureMode: policy.failureMode || "CONTINUE",
       });
     } else {
       setEditingPolicy(null);
@@ -124,10 +128,12 @@ export default function PolicyManagement() {
         serviceName: "",
         priority: 1,
         async: false,
-        active: true,
+        active: false,
+        lifecycleStatus: "DRAFT",
         condition: "",
         timeoutMs: 5000,
         maxRetries: 3,
+        failureMode: "CONTINUE",
       });
     }
     setOpenDialog(true);
@@ -182,11 +188,15 @@ export default function PolicyManagement() {
 
   const handleSubmit = async () => {
     try {
+      const payload = {
+        ...formData,
+        active: formData.lifecycleStatus === "ACTIVE" ? true : formData.active,
+      };
       if (editingPolicy) {
-        await policyService.updatePolicy(editingPolicy.id, formData);
+        await policyService.updatePolicy(editingPolicy.id, payload);
         setSuccess("Policy updated successfully");
       } else {
-        await policyService.createPolicy(formData);
+        await policyService.createPolicy(payload);
         setSuccess("Policy created successfully");
       }
       handleCloseDialog();
@@ -217,10 +227,7 @@ export default function PolicyManagement() {
         await policyService.deactivatePolicy(policy.id);
         setSuccess("Policy deactivated");
       } else {
-        await policyService.updatePolicy(policy.id, {
-          ...policy,
-          active: true,
-        });
+        await policyService.activatePolicy(policy.id);
         setSuccess("Policy activated");
       }
       loadPolicies(filterTenant);
@@ -301,6 +308,8 @@ export default function PolicyManagement() {
                 <TableCell>Injection Point</TableCell>
                 <TableCell>Service</TableCell>
                 <TableCell>Priority</TableCell>
+                <TableCell>Lifecycle</TableCell>
+                <TableCell>Failure Mode</TableCell>
                 <TableCell>Version</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell>Actions</TableCell>
@@ -342,6 +351,20 @@ export default function PolicyManagement() {
                   </TableCell>
                   <TableCell>
                     <Chip
+                      label={policy.lifecycleStatus || "ACTIVE"}
+                      size="small"
+                      color={(policy.lifecycleStatus || "ACTIVE") === "ACTIVE" ? "success" : "warning"}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Chip
+                      label={policy.failureMode || "CONTINUE"}
+                      size="small"
+                      color={(policy.failureMode || "CONTINUE") === "FAIL_ACTIVITY" ? "error" : "default"}
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Chip
                       label={policy.version ? `v${policy.version}` : "v1"}
                       size="small"
                       color="info"
@@ -363,6 +386,18 @@ export default function PolicyManagement() {
                     >
                       <PowerSettingsNewIcon />
                     </IconButton>
+                    <Button size="small" onClick={async () => { await policyService.submitPolicy(policy.id); loadPolicies(filterTenant); }}>
+                      Submit
+                    </Button>
+                    <Button size="small" onClick={async () => { await policyService.approvePolicy(policy.id); loadPolicies(filterTenant); }}>
+                      Approve
+                    </Button>
+                    <Button size="small" onClick={async () => { await policyService.activatePolicy(policy.id); loadPolicies(filterTenant); }}>
+                      Activate
+                    </Button>
+                    <Button size="small" color="warning" onClick={async () => { await policyService.retirePolicy(policy.id); loadPolicies(filterTenant); }}>
+                      Retire
+                    </Button>
                     <IconButton
                       size="small"
                       onClick={() => handleOpenDialog(policy)}
@@ -387,7 +422,7 @@ export default function PolicyManagement() {
               ))}
               {policies.length === 0 && !loading && (
                 <TableRow>
-                  <TableCell colSpan={9} align="center">
+                  <TableCell colSpan={11} align="center">
                     <Typography color="textSecondary">
                       No policies found. Create your first injection policy!
                     </Typography>
@@ -533,6 +568,47 @@ export default function PolicyManagement() {
                       })
                     }
                   />
+                </Grid>
+                <Grid item xs={12} md={6}>
+                  <TextField
+                    label="Lifecycle Status"
+                    select
+                    fullWidth
+                    value={formData.lifecycleStatus}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        lifecycleStatus: e.target.value,
+                      })
+                    }
+                  >
+                    <MenuItem value="DRAFT">DRAFT</MenuItem>
+                    <MenuItem value="PENDING_APPROVAL">PENDING_APPROVAL</MenuItem>
+                    <MenuItem value="APPROVED">APPROVED</MenuItem>
+                    <MenuItem value="ACTIVE">ACTIVE</MenuItem>
+                    <MenuItem value="RETIRED">RETIRED</MenuItem>
+                  </TextField>
+                </Grid>
+                <Grid item xs={12} md={4}>
+                  <TextField
+                    label="On Injection Failure"
+                    select
+                    fullWidth
+                    value={formData.failureMode}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        failureMode: e.target.value,
+                      })
+                    }
+                  >
+                    <MenuItem value="CONTINUE">
+                      CONTINUE - Log failure and continue workflow
+                    </MenuItem>
+                    <MenuItem value="FAIL_ACTIVITY">
+                      FAIL_ACTIVITY - Stop workflow on failure
+                    </MenuItem>
+                  </TextField>
                 </Grid>
                 <Grid item xs={12}>
                   <TextField

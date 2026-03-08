@@ -3,12 +3,12 @@ package com.workflow.customengine.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.workflow.customengine.model.*;
 import com.workflow.customengine.repository.*;
+import com.workflow.customengine.trace.TraceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,7 +26,7 @@ public class WorkflowEngine {
     private final ProcessInstanceRepository processInstanceRepository;
     private final UserTaskRepository userTaskRepository;
     private final ActivityDefinitionRepository activityDefRepository;
-    private final RabbitTemplate rabbitTemplate;
+    private final OutboxService outboxService;
     private final ObjectMapper objectMapper;
     private final InjectionPolicyService injectionPolicyService;
     private final MeterRegistry meterRegistry;
@@ -69,6 +69,12 @@ public class WorkflowEngine {
         instance.setCurrentActivityId(startActivity.getNextActivityId());
         instance.setState(ProcessInstance.ProcessState.RUNNING);
         instance.setStartedBy(startedBy);
+        String traceId = TraceContext.ensureTraceId();
+        try {
+            instance.getVariables().put("_traceId", objectMapper.writeValueAsString(traceId));
+        } catch (Exception ignored) {
+            instance.getVariables().put("_traceId", traceId);
+        }
         
         // Store variables as JSON strings
         if (variables != null) {
@@ -102,12 +108,12 @@ public class WorkflowEngine {
             .findByProcessDefinitionIdAndActivityId(instance.getProcessDefinitionId(), instance.getCurrentActivityId())
             .orElseThrow(() -> new RuntimeException("Activity not found: " + instance.getCurrentActivityId()));
         
-        log.info("🔄 Executing activity: {} ({})", activity.getActivityName(), activity.getActivityType());
-        
-        // ⭐ PRE-ACTIVITY INJECTION POINT
-        injectionPolicyService.executeInjections(instance, activity.getActivityId(), InjectionPolicy.InjectionPoint.BEFORE);
+        log.info("Executing activity: {} ({})", activity.getActivityName(), activity.getActivityType());
         
         try {
+            // PRE-ACTIVITY INJECTION POINT
+            injectionPolicyService.executeInjections(instance, activity.getActivityId(), InjectionPolicy.InjectionPoint.BEFORE);
+            
             switch (activity.getActivityType()) {
                 case SERVICE_TASK -> executeServiceTask(instance, activity);
                 case RECEIVE_TASK -> executeReceiveTask(instance, activity);
@@ -117,23 +123,29 @@ public class WorkflowEngine {
                 default -> log.warn("Unknown activity type: {}", activity.getActivityType());
             }
             
-            // ⭐ POST-ACTIVITY INJECTION POINT
+            // POST-ACTIVITY INJECTION POINT
             injectionPolicyService.executeInjections(instance, activity.getActivityId(), InjectionPolicy.InjectionPoint.AFTER);
             
         } catch (Exception e) {
-            log.error("❌ Activity execution failed: {}", e.getMessage(), e);
+            log.error("Activity execution failed: {}", e.getMessage(), e);
             
-            // ⭐ ERROR INJECTION POINT
-            injectionPolicyService.executeInjections(instance, activity.getActivityId(), InjectionPolicy.InjectionPoint.ON_ERROR);
+            try {
+                // ERROR INJECTION POINT
+                injectionPolicyService.executeInjections(instance, activity.getActivityId(), InjectionPolicy.InjectionPoint.ON_ERROR);
+            } catch (Exception onErrorException) {
+                log.error("ON_ERROR injection also failed: {}", onErrorException.getMessage(), onErrorException);
+            }
             
             instance.setState(ProcessInstance.ProcessState.FAILED);
+            instance.setEndTime(Instant.now());
             processInstanceRepository.save(instance);
             throw e;
         }
     }
     
     private void executeServiceTask(ProcessInstance instance, ActivityDefinition activity) {
-        log.info("Publishing message: routingKey={}", activity.getRoutingKey());
+        String routingKey = resolveRoutingKey(activity);
+        log.info("Publishing message: routingKey={}", routingKey);
         
         // Build message payload
         Map<String, Object> message = Map.of(
@@ -143,8 +155,17 @@ public class WorkflowEngine {
             "variables", instance.getVariables()
         );
         
-        // Publish to RabbitMQ
-        rabbitTemplate.convertAndSend(WORKFLOW_EVENTS_EXCHANGE, activity.getRoutingKey(), message);
+        outboxService.enqueue(
+            "WORKFLOW_ACTIVITY_EVENT",
+            WORKFLOW_EVENTS_EXCHANGE,
+            routingKey,
+            message,
+            Map.of(
+                "processInstanceId", instance.getId(),
+                "tenantId", instance.getTenantId(),
+                TraceContext.TRACE_ID_HEADER, resolveTraceId(instance)
+            )
+        );
         
         // Move to next activity
         if (activity.getNextActivityId() != null) {
@@ -319,5 +340,29 @@ public class WorkflowEngine {
         }
         
         return false;
+    }
+
+    private String resolveTraceId(ProcessInstance instance) {
+        String fromContext = TraceContext.currentTraceId();
+        if (fromContext != null && !fromContext.isBlank()) {
+            return fromContext;
+        }
+        String raw = instance.getVariables().get("_traceId");
+        if (raw == null || raw.isBlank()) {
+            return TraceContext.ensureTraceId();
+        }
+        try {
+            return objectMapper.readValue(raw, String.class);
+        } catch (Exception ignored) {
+            return raw;
+        }
+    }
+
+    private String resolveRoutingKey(ActivityDefinition activity) {
+        if (activity.getRoutingKey() != null && !activity.getRoutingKey().isBlank()) {
+            return activity.getRoutingKey();
+        }
+        // Fallback to deterministic key when BPMN activity has no explicit routingKey.
+        return "workflow.activity." + activity.getActivityId();
     }
 }

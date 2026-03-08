@@ -35,6 +35,26 @@ export const policyService = {
     return response.data;
   },
 
+  async submitPolicy(id) {
+    const response = await api.post(`/api/policies/${id}/submit`);
+    return response.data;
+  },
+
+  async approvePolicy(id) {
+    const response = await api.post(`/api/policies/${id}/approve`);
+    return response.data;
+  },
+
+  async activatePolicy(id) {
+    const response = await api.post(`/api/policies/${id}/activate`);
+    return response.data;
+  },
+
+  async retirePolicy(id) {
+    const response = await api.post(`/api/policies/${id}/retire`);
+    return response.data;
+  },
+
   async getPolicyVersions(id) {
     const response = await api.get(`/api/policies/${id}/versions`);
     return response.data;

@@ -46,6 +46,10 @@ public class PolicyAuditLog {
         DELETED,
         DEACTIVATED,
         VERSION_CREATED,
-        ROLLED_BACK
+        ROLLED_BACK,
+        SUBMITTED_FOR_APPROVAL,
+        APPROVED,
+        ACTIVATED,
+        RETIRED
     }
 }

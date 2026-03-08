@@ -58,6 +58,7 @@ public class PolicyVersioningService {
 
         int nextVersion = nextVersion(policyKey);
         InjectionPolicy rollbackVersion = cloneForNextVersion(target, target, policyKey, nextVersion, actor);
+        rollbackVersion.setLifecycleStatus(InjectionPolicy.LifecycleStatus.ACTIVE);
         rollbackVersion.setActive(true);
         InjectionPolicy saved = policyRepository.save(rollbackVersion);
         policyRepository.deactivateOtherVersions(policyKey, saved.getId());
@@ -115,14 +116,21 @@ public class PolicyVersioningService {
         next.setServiceName(sourceForUpdate.getServiceName());
         next.setPriority(sourceForUpdate.getPriority());
         next.setAsync(sourceForUpdate.getAsync());
-        next.setActive(true);
+        next.setActive(Boolean.TRUE.equals(sourceForUpdate.getActive()));
         next.setCondition(sourceForUpdate.getCondition());
         next.setTimeoutMs(sourceForUpdate.getTimeoutMs());
         next.setMaxRetries(sourceForUpdate.getMaxRetries());
+        next.setFailureMode(sourceForUpdate.getFailureMode());
+        next.setLifecycleStatus(sourceForUpdate.getLifecycleStatus());
+        next.setApprovedBy(sourceForUpdate.getApprovedBy());
+        next.setApprovedAt(sourceForUpdate.getApprovedAt());
         next.setPolicyKey(policyKey);
         next.setVersion(version);
         next.setCreatedAt(LocalDateTime.now());
         next.setCreatedBy(actor);
+        if (next.getLifecycleStatus() != InjectionPolicy.LifecycleStatus.ACTIVE) {
+            next.setActive(false);
+        }
         return next;
     }
 }

@@ -8,6 +8,7 @@ import com.workflow.customengine.model.ServiceRegistry;
 import com.workflow.customengine.repository.InjectionExecutionRepository;
 import com.workflow.customengine.repository.InjectionPolicyRepository;
 import com.workflow.customengine.repository.ServiceRegistryRepository;
+import com.workflow.customengine.trace.TraceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -73,6 +74,8 @@ public class InjectionPolicyService {
                     tenantId, processKey, activityId, point);
 
             return policies.stream()
+                .filter(policy -> policy.getLifecycleStatus() == null
+                    || policy.getLifecycleStatus() == InjectionPolicy.LifecycleStatus.ACTIVE)
                 .sorted(Comparator.comparingInt(InjectionPolicy::getPriority))
                 .collect(Collectors.toList());
         } finally {
@@ -139,6 +142,7 @@ public class InjectionPolicyService {
         execution.setStatus(InjectionExecution.ExecutionStatus.IN_PROGRESS);
         execution.getTraceContext().put("processKey", instance.getProcessKey());
         execution.getTraceContext().put("activityId", instance.getCurrentActivityId());
+        execution.getTraceContext().put("traceId", resolveTraceId(instance));
         execution = executionRepository.save(execution);
 
         try {
@@ -152,6 +156,7 @@ public class InjectionPolicyService {
             request.put("tenantId", instance.getTenantId());
             request.put("activityId", instance.getCurrentActivityId());
             request.put("injectionPolicy", policy.getServiceKey());
+            request.put("traceId", resolveTraceId(instance));
 
             instance.getVariables().forEach((key, value) -> {
                 try {
@@ -220,6 +225,11 @@ public class InjectionPolicyService {
                     .register(meterRegistry)
                     .record(Math.max(duration, 0), TimeUnit.MILLISECONDS);
             }
+
+            if (policy.getFailureMode() == InjectionPolicy.FailureMode.FAIL_ACTIVITY) {
+                throw new RuntimeException(
+                    "Critical injection failed for service: " + policy.getServiceKey(), e);
+            }
         }
     }
 
@@ -257,5 +267,21 @@ public class InjectionPolicyService {
     @CacheEvict(value = "injectionPolicyLookup", allEntries = true)
     public void evictPolicyLookupCache() {
         log.info("Cleared policy lookup cache");
+    }
+
+    private String resolveTraceId(ProcessInstance instance) {
+        String fromContext = TraceContext.currentTraceId();
+        if (fromContext != null && !fromContext.isBlank()) {
+            return fromContext;
+        }
+        String raw = instance.getVariables().get("_traceId");
+        if (raw == null || raw.isBlank()) {
+            return TraceContext.ensureTraceId();
+        }
+        try {
+            return objectMapper.readValue(raw, String.class);
+        } catch (Exception ignored) {
+            return raw;
+        }
     }
 }

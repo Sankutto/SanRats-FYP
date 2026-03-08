@@ -57,6 +57,10 @@ public class InjectionPolicy {
     private Boolean async = false;
     
     private Boolean active = true;
+
+    @Enumerated(EnumType.STRING)
+    @Column
+    private LifecycleStatus lifecycleStatus = LifecycleStatus.ACTIVE;
     
     // Condition for conditional injection (e.g., "${amount > 10000}")
     @Column(columnDefinition = "TEXT")
@@ -67,9 +71,15 @@ public class InjectionPolicy {
     
     // Retry attempts
     private Integer maxRetries = 3;
+
+    @Enumerated(EnumType.STRING)
+    @Column
+    private FailureMode failureMode = FailureMode.CONTINUE;
     
     private LocalDateTime createdAt = LocalDateTime.now();
     private String createdBy;
+    private LocalDateTime approvedAt;
+    private String approvedBy;
 
     @PrePersist
     void prePersist() {
@@ -79,11 +89,33 @@ public class InjectionPolicy {
         if (version == null || version < 1) {
             version = 1;
         }
+        if (failureMode == null) {
+            failureMode = FailureMode.CONTINUE;
+        }
+        if (lifecycleStatus == null) {
+            lifecycleStatus = Boolean.TRUE.equals(active) ? LifecycleStatus.ACTIVE : LifecycleStatus.DRAFT;
+        }
+        if (lifecycleStatus == LifecycleStatus.ACTIVE) {
+            active = true;
+        }
     }
     
     public enum InjectionPoint {
         BEFORE,  // Before activity execution
         AFTER,   // After activity execution
         ON_ERROR // On activity error
+    }
+
+    public enum FailureMode {
+        CONTINUE,     // Keep workflow running even if injection fails
+        FAIL_ACTIVITY // Mark activity/process as failed if injection fails
+    }
+
+    public enum LifecycleStatus {
+        DRAFT,
+        PENDING_APPROVAL,
+        APPROVED,
+        ACTIVE,
+        RETIRED
     }
 }
