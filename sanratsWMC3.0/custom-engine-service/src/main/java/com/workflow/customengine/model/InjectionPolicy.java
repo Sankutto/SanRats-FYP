@@ -3,6 +3,7 @@ package com.workflow.customengine.model;
 import jakarta.persistence.*;
 import lombok.Data;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(
@@ -42,6 +43,14 @@ public class InjectionPolicy {
     
     @Column(nullable = false)
     private String serviceName;
+
+    // Logical identifier shared by all versions of the same policy.
+    @Column
+    private String policyKey;
+
+    // Monotonic version number within a policyKey.
+    @Column
+    private Integer version = 1;
     
     private Integer priority = 1;
     
@@ -61,6 +70,16 @@ public class InjectionPolicy {
     
     private LocalDateTime createdAt = LocalDateTime.now();
     private String createdBy;
+
+    @PrePersist
+    void prePersist() {
+        if (policyKey == null || policyKey.isBlank()) {
+            policyKey = UUID.randomUUID().toString();
+        }
+        if (version == null || version < 1) {
+            version = 1;
+        }
+    }
     
     public enum InjectionPoint {
         BEFORE,  // Before activity execution

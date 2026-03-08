@@ -18,6 +18,13 @@ import {
   Tabs,
   Tab,
   Chip,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  CircularProgress,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
@@ -29,6 +36,7 @@ import TrendingUpIcon from "@mui/icons-material/TrendingUp";
 import SidebarLayout from "../components/SidebarLayout";
 import MetricCard from "../components/MetricCard";
 import { workflowService } from "../services/workflowService";
+import { policyService } from "../services/policyService";
 import { useAuth } from "../context/AuthContext";
 import { useNavigate } from "react-router-dom";
 
@@ -52,10 +60,24 @@ export default function TenantAdminDashboard() {
     businessKey: "",
     variables: "",
   });
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditFilters, setAuditFilters] = useState({
+    tenantId: user?.tenantId || "",
+    policyId: "",
+    from: "",
+    to: "",
+  });
 
   useEffect(() => {
     loadProcesses();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 2) {
+      loadAuditLogs();
+    }
+  }, [activeTab]);
 
   const loadProcesses = async () => {
     setLoading(true);
@@ -121,6 +143,35 @@ export default function TenantAdminDashboard() {
       variables: "",
     });
     setOpenStartDialog(true);
+  };
+
+  const toIsoInstant = (value) => {
+    if (!value) return undefined;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return undefined;
+    return parsed.toISOString();
+  };
+
+  const loadAuditLogs = async () => {
+    setAuditLoading(true);
+    try {
+      const query = {
+        tenantId:
+          user?.role === "SUPER_ADMIN"
+            ? auditFilters.tenantId || undefined
+            : user?.tenantId,
+        policyId: auditFilters.policyId || undefined,
+        from: toIsoInstant(auditFilters.from),
+        to: toIsoInstant(auditFilters.to),
+      };
+      const data = await policyService.getPolicyAuditLogs(query);
+      setAuditLogs(data);
+      setError("");
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to load policy audit logs");
+    } finally {
+      setAuditLoading(false);
+    }
   };
 
   return (
@@ -236,6 +287,7 @@ export default function TenantAdminDashboard() {
           <Tabs value={activeTab} onChange={(e, v) => setActiveTab(v)}>
             <Tab label="Deployed Processes" />
             <Tab label="Process Instances" />
+            <Tab label="Policy Audit Logs" />
           </Tabs>
         </Paper>
 
@@ -291,6 +343,114 @@ export default function TenantAdminDashboard() {
             <Typography color="textSecondary">
               Process instances will be displayed here.
             </Typography>
+          </Paper>
+        )}
+
+        {activeTab === 2 && (
+          <Paper sx={{ p: 3 }}>
+            <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
+              Policy Audit Logs
+            </Typography>
+
+            <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", mb: 2 }}>
+              {user?.role === "SUPER_ADMIN" && (
+                <TextField
+                  label="Tenant ID"
+                  size="small"
+                  value={auditFilters.tenantId}
+                  onChange={(e) =>
+                    setAuditFilters((prev) => ({
+                      ...prev,
+                      tenantId: e.target.value,
+                    }))
+                  }
+                />
+              )}
+              <TextField
+                label="Policy ID"
+                size="small"
+                value={auditFilters.policyId}
+                onChange={(e) =>
+                  setAuditFilters((prev) => ({
+                    ...prev,
+                    policyId: e.target.value,
+                  }))
+                }
+              />
+              <TextField
+                label="From"
+                type="datetime-local"
+                size="small"
+                InputLabelProps={{ shrink: true }}
+                value={auditFilters.from}
+                onChange={(e) =>
+                  setAuditFilters((prev) => ({
+                    ...prev,
+                    from: e.target.value,
+                  }))
+                }
+              />
+              <TextField
+                label="To"
+                type="datetime-local"
+                size="small"
+                InputLabelProps={{ shrink: true }}
+                value={auditFilters.to}
+                onChange={(e) =>
+                  setAuditFilters((prev) => ({
+                    ...prev,
+                    to: e.target.value,
+                  }))
+                }
+              />
+              <Button variant="contained" onClick={loadAuditLogs}>
+                Refresh
+              </Button>
+            </Box>
+
+            {auditLoading ? (
+              <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
+                <CircularProgress size={28} />
+              </Box>
+            ) : (
+              <TableContainer component={Paper} variant="outlined">
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Time</TableCell>
+                      <TableCell>Action</TableCell>
+                      <TableCell>Tenant</TableCell>
+                      <TableCell>Policy ID</TableCell>
+                      <TableCell>Actor</TableCell>
+                      <TableCell>Role</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {auditLogs.map((log) => (
+                      <TableRow key={log.id}>
+                        <TableCell>
+                          {log.occurredAt
+                            ? new Date(log.occurredAt).toLocaleString()
+                            : "-"}
+                        </TableCell>
+                        <TableCell>{log.action || "-"}</TableCell>
+                        <TableCell>{log.tenantId || "-"}</TableCell>
+                        <TableCell>{log.policyId || "-"}</TableCell>
+                        <TableCell>{log.actor || "-"}</TableCell>
+                        <TableCell>{log.actorRole || "-"}</TableCell>
+                      </TableRow>
+                    ))}
+                    {auditLogs.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={6} align="center">
+                          No audit logs found for selected filters.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
           </Paper>
         )}
 

@@ -28,6 +28,8 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
+import HistoryIcon from "@mui/icons-material/History";
+import RestoreIcon from "@mui/icons-material/Restore";
 import SidebarLayout from "../components/SidebarLayout";
 import { policyService } from "../services/policyService";
 
@@ -38,7 +40,11 @@ export default function PolicyManagement() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [openDialog, setOpenDialog] = useState(false);
+  const [openVersionsDialog, setOpenVersionsDialog] = useState(false);
   const [editingPolicy, setEditingPolicy] = useState(null);
+  const [selectedPolicy, setSelectedPolicy] = useState(null);
+  const [versions, setVersions] = useState([]);
+  const [loadingVersions, setLoadingVersions] = useState(false);
   const [filterTenant, setFilterTenant] = useState("");
   const [formData, setFormData] = useState({
     tenantId: "",
@@ -131,6 +137,38 @@ export default function PolicyManagement() {
     setOpenDialog(false);
     setEditingPolicy(null);
     setError("");
+  };
+
+  const handleOpenVersionsDialog = async (policy) => {
+    setSelectedPolicy(policy);
+    setOpenVersionsDialog(true);
+    setLoadingVersions(true);
+    try {
+      const data = await policyService.getPolicyVersions(policy.id);
+      setVersions(data);
+      setError("");
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to load policy versions");
+      setVersions([]);
+    } finally {
+      setLoadingVersions(false);
+    }
+  };
+
+  const handleRollback = async (version) => {
+    if (!selectedPolicy) return;
+    if (!window.confirm(`Rollback policy to version ${version}?`)) return;
+
+    try {
+      await policyService.rollbackPolicy(selectedPolicy.id, version);
+      setSuccess(`Rolled back to version ${version}`);
+      loadPolicies(filterTenant);
+      const data = await policyService.getPolicyVersions(selectedPolicy.id);
+      setVersions(data);
+      setTimeout(() => setSuccess(""), 3000);
+    } catch (err) {
+      setError(err.response?.data?.message || "Failed to rollback policy");
+    }
   };
 
   const handleServiceChange = (serviceKey) => {
@@ -263,6 +301,7 @@ export default function PolicyManagement() {
                 <TableCell>Injection Point</TableCell>
                 <TableCell>Service</TableCell>
                 <TableCell>Priority</TableCell>
+                <TableCell>Version</TableCell>
                 <TableCell>Status</TableCell>
                 <TableCell>Actions</TableCell>
               </TableRow>
@@ -303,6 +342,14 @@ export default function PolicyManagement() {
                   </TableCell>
                   <TableCell>
                     <Chip
+                      label={policy.version ? `v${policy.version}` : "v1"}
+                      size="small"
+                      color="info"
+                      variant="outlined"
+                    />
+                  </TableCell>
+                  <TableCell>
+                    <Chip
                       label={policy.active ? "Active" : "Inactive"}
                       size="small"
                       color={policy.active ? "success" : "default"}
@@ -324,6 +371,12 @@ export default function PolicyManagement() {
                     </IconButton>
                     <IconButton
                       size="small"
+                      onClick={() => handleOpenVersionsDialog(policy)}
+                    >
+                      <HistoryIcon />
+                    </IconButton>
+                    <IconButton
+                      size="small"
                       onClick={() => handleDelete(policy.id)}
                       color="error"
                     >
@@ -334,7 +387,7 @@ export default function PolicyManagement() {
               ))}
               {policies.length === 0 && !loading && (
                 <TableRow>
-                  <TableCell colSpan={8} align="center">
+                  <TableCell colSpan={9} align="center">
                     <Typography color="textSecondary">
                       No policies found. Create your first injection policy!
                     </Typography>
@@ -526,6 +579,86 @@ export default function PolicyManagement() {
             <Button onClick={handleSubmit} variant="contained">
               {editingPolicy ? "Update" : "Create"}
             </Button>
+          </DialogActions>
+        </Dialog>
+
+        <Dialog
+          open={openVersionsDialog}
+          onClose={() => setOpenVersionsDialog(false)}
+          maxWidth="md"
+          fullWidth
+        >
+          <DialogTitle>
+            Policy Versions {selectedPolicy ? `- ${selectedPolicy.id}` : ""}
+          </DialogTitle>
+          <DialogContent>
+            {loadingVersions ? (
+              <Typography sx={{ py: 2 }}>Loading versions...</Typography>
+            ) : (
+              <TableContainer component={Paper} variant="outlined" sx={{ mt: 1 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Version</TableCell>
+                      <TableCell>Status</TableCell>
+                      <TableCell>Service</TableCell>
+                      <TableCell>Created By</TableCell>
+                      <TableCell>Created At</TableCell>
+                      <TableCell>Actions</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {versions.map((versionItem) => (
+                      <TableRow key={versionItem.id}>
+                        <TableCell>
+                          <Chip
+                            label={`v${versionItem.version || 1}`}
+                            size="small"
+                            color="info"
+                            variant="outlined"
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            label={versionItem.active ? "Active" : "Inactive"}
+                            size="small"
+                            color={versionItem.active ? "success" : "default"}
+                          />
+                        </TableCell>
+                        <TableCell>{versionItem.serviceName}</TableCell>
+                        <TableCell>{versionItem.createdBy || "-"}</TableCell>
+                        <TableCell>
+                          {versionItem.createdAt
+                            ? new Date(versionItem.createdAt).toLocaleString()
+                            : "-"}
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<RestoreIcon />}
+                            disabled={versionItem.active}
+                            onClick={() => handleRollback(versionItem.version)}
+                          >
+                            Rollback to this
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                    {versions.length === 0 && (
+                      <TableRow>
+                        <TableCell colSpan={6} align="center">
+                          No versions found.
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setOpenVersionsDialog(false)}>Close</Button>
           </DialogActions>
         </Dialog>
       </Box>

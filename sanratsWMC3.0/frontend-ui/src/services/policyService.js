@@ -35,6 +35,33 @@ export const policyService = {
     return response.data;
   },
 
+  async getPolicyVersions(id) {
+    const response = await api.get(`/api/policies/${id}/versions`);
+    return response.data;
+  },
+
+  async rollbackPolicy(id, targetVersion) {
+    const response = await api.post(
+      `/api/policies/${id}/rollback?targetVersion=${encodeURIComponent(
+        targetVersion
+      )}`
+    );
+    return response.data;
+  },
+
+  async getPolicyAuditLogs({ tenantId, policyId, from, to } = {}) {
+    const params = new URLSearchParams();
+    if (tenantId) params.append("tenantId", tenantId);
+    if (policyId) params.append("policyId", policyId);
+    if (from) params.append("from", from);
+    if (to) params.append("to", to);
+    const query = params.toString();
+    const response = await api.get(
+      `/api/policies/audit-logs${query ? `?${query}` : ""}`
+    );
+    return response.data;
+  },
+
   // ===== Service Registry =====
   async getServices(activeOnly = false) {
     const params = activeOnly ? "?active=true" : "";

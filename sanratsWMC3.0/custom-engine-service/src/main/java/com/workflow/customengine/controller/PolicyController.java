@@ -1,13 +1,25 @@
 package com.workflow.customengine.controller;
 
 import com.workflow.customengine.model.InjectionPolicy;
+import com.workflow.customengine.model.PolicyAuditLog;
 import com.workflow.customengine.repository.InjectionPolicyRepository;
 import com.workflow.customengine.service.InjectionPolicyService;
+import com.workflow.customengine.service.PolicyAuditService;
+import com.workflow.customengine.service.PolicyVersioningService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
+import jakarta.servlet.http.HttpServletRequest;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.time.Instant;
+import java.util.stream.Collectors;
+
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.FORBIDDEN;
 
 @RestController
 @RequestMapping("/api/policies")
@@ -16,28 +28,58 @@ public class PolicyController {
     
     private final InjectionPolicyRepository policyRepository;
     private final InjectionPolicyService injectionPolicyService;
+    private final PolicyAuditService policyAuditService;
+    private final PolicyVersioningService policyVersioningService;
     
     @GetMapping
     public List<InjectionPolicy> getAllPolicies(
+            HttpServletRequest request,
             @RequestParam(required = false) String tenantId,
             @RequestParam(required = false) String processKey) {
-        
-        if (tenantId != null && processKey != null) {
-            return policyRepository.findByTenantIdAndProcessKeyAndActiveTrue(tenantId, processKey);
+
+        if (isSuperAdmin(request)) {
+            if (tenantId != null && processKey != null) {
+                return policyRepository.findByTenantIdAndProcessKeyAndActiveTrue(tenantId, processKey);
+            }
+            return policyRepository.findAll();
         }
-        return policyRepository.findAll();
+
+        String authenticatedTenantId = requiredTenant(request);
+        if (tenantId != null && !authenticatedTenantId.equals(tenantId)) {
+            throw new ResponseStatusException(FORBIDDEN, "Cross-tenant policy access is not allowed");
+        }
+
+        String effectiveTenantId = tenantId != null ? tenantId : authenticatedTenantId;
+        if (processKey != null) {
+            return policyRepository.findByTenantIdAndProcessKeyAndActiveTrue(effectiveTenantId, processKey);
+        }
+
+        return policyRepository.findAll().stream()
+            .filter(policy -> effectiveTenantId.equals(policy.getTenantId()))
+            .collect(Collectors.toList());
     }
     
     @GetMapping("/{id}")
-    public ResponseEntity<InjectionPolicy> getPolicy(@PathVariable String id) {
+    public ResponseEntity<InjectionPolicy> getPolicy(@PathVariable String id, HttpServletRequest request) {
         return policyRepository.findById(id)
-            .map(ResponseEntity::ok)
+            .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                return ResponseEntity.ok(policy);
+            })
             .orElse(ResponseEntity.notFound().build());
     }
     
     @PostMapping
-    public InjectionPolicy createPolicy(@RequestBody InjectionPolicy policy) {
+    public InjectionPolicy createPolicy(@RequestBody InjectionPolicy policy, HttpServletRequest request) {
+        ensureCanAccessTenantPolicy(request, policy.getTenantId());
         InjectionPolicy created = policyRepository.save(policy);
+        policyAuditService.recordPolicyChange(
+            PolicyAuditService.PolicyAuditAction.CREATED,
+            created,
+            actor(request),
+            role(request),
+            Map.of("createdPolicy", toPolicySnapshot(created))
+        );
         injectionPolicyService.evictPolicyLookupCache();
         return created;
     }
@@ -45,12 +87,19 @@ public class PolicyController {
     @PutMapping("/{id}")
     public ResponseEntity<InjectionPolicy> updatePolicy(
             @PathVariable String id,
-            @RequestBody InjectionPolicy policy) {
+            @RequestBody InjectionPolicy policy,
+            HttpServletRequest request) {
         
         return policyRepository.findById(id)
             .map(existing -> {
-                policy.setId(id);
-                InjectionPolicy updated = policyRepository.save(policy);
+                ensureCanAccessTenantPolicy(request, existing.getTenantId());
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                InjectionPolicy updated = policyVersioningService.createVersionFromUpdate(
+                    existing,
+                    policy,
+                    actor(request),
+                    role(request)
+                );
                 injectionPolicyService.evictPolicyLookupCache();
                 return ResponseEntity.ok(updated);
             })
@@ -58,9 +107,17 @@ public class PolicyController {
     }
     
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deletePolicy(@PathVariable String id) {
+    public ResponseEntity<Void> deletePolicy(@PathVariable String id, HttpServletRequest request) {
         return policyRepository.findById(id)
             .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                policyAuditService.recordPolicyChange(
+                    PolicyAuditService.PolicyAuditAction.DELETED,
+                    policy,
+                    actor(request),
+                    role(request),
+                    Map.of("deletedPolicy", toPolicySnapshot(policy))
+                );
                 policyRepository.delete(policy);
                 injectionPolicyService.evictPolicyLookupCache();
                 return ResponseEntity.ok().<Void>build();
@@ -69,14 +126,155 @@ public class PolicyController {
     }
     
     @PostMapping("/{id}/deactivate")
-    public ResponseEntity<InjectionPolicy> deactivatePolicy(@PathVariable String id) {
+    public ResponseEntity<InjectionPolicy> deactivatePolicy(@PathVariable String id, HttpServletRequest request) {
         return policyRepository.findById(id)
             .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
                 policy.setActive(false);
                 InjectionPolicy updated = policyRepository.save(policy);
+                policyAuditService.recordPolicyChange(
+                    PolicyAuditService.PolicyAuditAction.DEACTIVATED,
+                    updated,
+                    actor(request),
+                    role(request),
+                    Map.of("deactivatedPolicy", toPolicySnapshot(updated))
+                );
                 injectionPolicyService.evictPolicyLookupCache();
                 return ResponseEntity.ok(updated);
             })
             .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/{id}/versions")
+    public ResponseEntity<List<InjectionPolicy>> getPolicyVersions(
+            @PathVariable String id,
+            HttpServletRequest request) {
+        return policyRepository.findById(id)
+            .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                if (policy.getPolicyKey() == null || policy.getPolicyKey().isBlank()) {
+                    return ResponseEntity.ok(List.of(policy));
+                }
+                return ResponseEntity.ok(policyVersioningService.versions(policy.getPolicyKey()));
+            })
+            .orElse(ResponseEntity.notFound().build());
+    }
+
+    @PostMapping("/{id}/rollback")
+    public ResponseEntity<InjectionPolicy> rollbackPolicy(
+            @PathVariable String id,
+            @RequestParam Integer targetVersion,
+            HttpServletRequest request) {
+        return policyRepository.findById(id)
+            .map(policy -> {
+                ensureCanAccessTenantPolicy(request, policy.getTenantId());
+                InjectionPolicy rolledBack;
+                try {
+                    rolledBack = policyVersioningService.rollback(
+                        policy,
+                        targetVersion,
+                        actor(request),
+                        role(request)
+                    );
+                } catch (IllegalArgumentException e) {
+                    throw new ResponseStatusException(BAD_REQUEST, e.getMessage());
+                }
+                injectionPolicyService.evictPolicyLookupCache();
+                return ResponseEntity.ok(rolledBack);
+            })
+            .orElse(ResponseEntity.notFound().build());
+    }
+
+    @GetMapping("/audit-logs")
+    public ResponseEntity<List<PolicyAuditLog>> getAuditLogs(
+            HttpServletRequest request,
+            @RequestParam(required = false) String tenantId,
+            @RequestParam(required = false) String policyId,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to) {
+
+        String role = role(request);
+        if (!"TENANT_ADMIN".equals(role) && !"SUPER_ADMIN".equals(role)) {
+            throw new ResponseStatusException(FORBIDDEN, "Only admin users can access policy audit logs");
+        }
+
+        String effectiveTenantId = tenantId;
+        if (!isSuperAdmin(request)) {
+            String authenticatedTenantId = requiredTenant(request);
+            if (tenantId != null && !authenticatedTenantId.equals(tenantId)) {
+                throw new ResponseStatusException(FORBIDDEN, "Cross-tenant policy audit access is not allowed");
+            }
+            effectiveTenantId = authenticatedTenantId;
+        }
+
+        Instant fromInstant = parseInstant(from, "from");
+        Instant toInstant = parseInstant(to, "to");
+        if (fromInstant != null && toInstant != null && fromInstant.isAfter(toInstant)) {
+            throw new ResponseStatusException(BAD_REQUEST, "'from' must be before or equal to 'to'");
+        }
+
+        return ResponseEntity.ok(policyAuditService.getAuditLogs(effectiveTenantId, policyId, fromInstant, toInstant));
+    }
+
+    private void ensureCanAccessTenantPolicy(HttpServletRequest request, String policyTenantId) {
+        if (isSuperAdmin(request)) {
+            return;
+        }
+        String authenticatedTenantId = requiredTenant(request);
+        if (!authenticatedTenantId.equals(policyTenantId)) {
+            throw new ResponseStatusException(FORBIDDEN, "Cross-tenant policy access is not allowed");
+        }
+    }
+
+    private boolean isSuperAdmin(HttpServletRequest request) {
+        return "SUPER_ADMIN".equals(role(request));
+    }
+
+    private String requiredTenant(HttpServletRequest request) {
+        String tenantId = (String) request.getAttribute("tenantId");
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new ResponseStatusException(FORBIDDEN, "Tenant context is required");
+        }
+        return tenantId;
+    }
+
+    private String actor(HttpServletRequest request) {
+        String username = (String) request.getAttribute("username");
+        return username == null || username.isBlank() ? "unknown" : username;
+    }
+
+    private String role(HttpServletRequest request) {
+        String role = (String) request.getAttribute("role");
+        return role == null || role.isBlank() ? "UNKNOWN" : role;
+    }
+
+    private Map<String, Object> toPolicySnapshot(InjectionPolicy policy) {
+        Map<String, Object> snapshot = new HashMap<>();
+        snapshot.put("id", policy.getId());
+        snapshot.put("tenantId", policy.getTenantId());
+        snapshot.put("processKey", policy.getProcessKey());
+        snapshot.put("activityId", policy.getActivityId());
+        snapshot.put("injectionPoint", policy.getInjectionPoint() != null ? policy.getInjectionPoint().name() : null);
+        snapshot.put("serviceKey", policy.getServiceKey());
+        snapshot.put("serviceName", policy.getServiceName());
+        snapshot.put("policyKey", policy.getPolicyKey());
+        snapshot.put("version", policy.getVersion());
+        snapshot.put("priority", policy.getPriority());
+        snapshot.put("active", policy.getActive());
+        snapshot.put("condition", policy.getCondition());
+        snapshot.put("timeoutMs", policy.getTimeoutMs());
+        snapshot.put("maxRetries", policy.getMaxRetries());
+        return snapshot;
+    }
+
+    private Instant parseInstant(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Instant.parse(value);
+        } catch (Exception e) {
+            throw new ResponseStatusException(BAD_REQUEST, "Invalid '" + fieldName + "' instant format. Use ISO-8601");
+        }
     }
 }
