@@ -19,12 +19,19 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
         format_sql: true
+        jdbc:
+          time_zone: UTC
+  jackson:
+    time-zone: UTC
 
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:admin}
     password: ${RABBITMQ_PASSWORD:admin}
+
+  cache:
+    type: caffeine
 
 jwt:
   secret: ${JWT_SECRET:your-secret-key-change-in-production-min-256-bits-long}
@@ -35,6 +42,35 @@ rats:
     base-url: ${RATS_MIDDLEWARE_BASE_URL:http://localhost:8080}
   auth:
     base-url: ${RATS_AUTH_BASE_URL:http://localhost:8085}
+
+wmc:
+  outbox:
+    publish-interval-ms: 1000
+    batch-size: 50
+    max-attempts: 8
+    base-backoff-ms: 500
+  resilience:
+    circuit:
+      failure-threshold: 5
+      open-ms: 30000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    distribution:
+      percentiles-histogram:
+        wmc.policy.lookup.total.latency: true
+        wmc.injection.execution.latency: true
+        wmc.process.instance.duration: true
+  endpoint:
+    health:
+      show-details: always
+  tracing:
+    sampling:
+      probability: 1.0
 
 logging:
   level:
