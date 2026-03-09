@@ -38,8 +38,6 @@ const navItems: NavItem[] = [
   },
   {
     to: '/diagnostics',
-    // Using simple circle icon if Activity not imported, but instructed to use Activity in plan 
-    // Wait, Sidebar doesn't import Activity. I need to add it to imports first.
     icon: <Activity className="w-5 h-5 text-red-400" />,
     label: 'Diagnostics',
   },

@@ -18,6 +18,7 @@ import { performanceMonitor } from '../utils/performanceMonitoring';
 
 const MANIFEST_VERSION = '1.0.0'; // Increment to invalidate all caches
 const CACHE_TTL = 3600000; // 1 hour
+const MANIFEST_STORAGE_KEY = 'sanrats_db_manifests';
 
 /**
  * Mock Tenant Manifests
@@ -26,7 +27,7 @@ const CACHE_TTL = 3600000; // 1 hour
  * 2. Feature Existence (Payroll page) - Feature only exists for Tenant A
  * 3. Multi-Step Workflow (Leave page) - Different workflow for Tenant A
  */
-const MOCK_MANIFESTS: Record<TenantId, TenantManifest> = {
+const DEFAULT_MANIFESTS: Record<TenantId, TenantManifest> = {
   'tenant-a': {
     tenantId: 'tenant-a',
     tenantName: 'Tech Company',
@@ -246,6 +247,40 @@ const MOCK_MANIFESTS: Record<TenantId, TenantManifest> = {
     },
   },
 };
+
+// ============================================================================
+// Persistence — load manifests from localStorage or fall back to defaults
+// ============================================================================
+function loadManifests(): Record<TenantId, TenantManifest> {
+  try {
+    const stored = localStorage.getItem(MANIFEST_STORAGE_KEY);
+    if (stored) return JSON.parse(stored);
+  } catch { /* use defaults */ }
+  return JSON.parse(JSON.stringify(DEFAULT_MANIFESTS));
+}
+
+function saveManifests(): void {
+  try {
+    localStorage.setItem(MANIFEST_STORAGE_KEY, JSON.stringify(MOCK_MANIFESTS));
+  } catch { /* silent */ }
+}
+
+/** Live mutable manifests — Admin portal mutates these, manifest service reads them */
+export const MOCK_MANIFESTS: Record<TenantId, TenantManifest> = loadManifests();
+
+/** Reset manifests back to defaults */
+export function resetManifests(): void {
+  localStorage.removeItem(MANIFEST_STORAGE_KEY);
+  for (const key of Object.keys(MOCK_MANIFESTS)) {
+    delete MOCK_MANIFESTS[key as TenantId];
+  }
+  Object.assign(MOCK_MANIFESTS, JSON.parse(JSON.stringify(DEFAULT_MANIFESTS)));
+}
+
+/** Persist current manifests (call after any admin mutation) */
+export function persistManifests(): void {
+  saveManifests();
+}
 
 /**
  * Fetches manifest from network (without cache)
