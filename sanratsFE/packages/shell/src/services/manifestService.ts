@@ -13,7 +13,6 @@
 
 import type { TenantManifest, TenantId } from '@sanrats/types';
 import { delay } from './mockData';
-import { USE_MOCK_API } from './config';
 import { dbCache } from '../utils/indexedDBCache';
 import { performanceMonitor } from '../utils/performanceMonitoring';
 
@@ -252,21 +251,14 @@ const MOCK_MANIFESTS: Record<TenantId, TenantManifest> = {
  * Fetches manifest from network (without cache)
  */
 async function fetchManifestFromNetwork(tenantId: TenantId): Promise<TenantManifest> {
-  if (USE_MOCK_API) {
-    await delay(50); // Reduced from 300ms - simulate fast API
-    const manifest = MOCK_MANIFESTS[tenantId];
-    if (!manifest) {
-      throw new Error(`Manifest not found for tenant: ${tenantId}`);
-    }
-    return manifest;
+  // Always use local manifests - they represent what the binding table would serve.
+  // In production, this would fetch from the middleware manifest endpoint.
+  await delay(50);
+  const manifest = MOCK_MANIFESTS[tenantId];
+  if (!manifest) {
+    throw new Error(`Manifest not found for tenant: ${tenantId}`);
   }
-
-  // Production: Fetch from middleware
-  const response = await fetch(`/api/manifests/${tenantId}`);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch manifest: ${response.statusText}`);
-  }
-  return response.json();
+  return manifest;
 }
 
 /**

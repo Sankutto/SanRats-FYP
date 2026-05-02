@@ -451,21 +451,95 @@ services:
       retries: 3
       start_period: 30s
 
-  # Main Frontend (if exists)
-  # frontend:
-  #   build:
-  #     context: ./sanratsFE/packages/web
-  #     dockerfile: Dockerfile
-  #   container_name: sanrats-frontend
-  #   ports:
-  #     - "3000:80"
-  #   environment:
-  #     - VITE_API_BASE_URL=http://localhost:8080
-  #   depends_on:
-  #     - middleware
-  #   networks:
-  #     - sanrats-network
-  #   restart: unless-stopped
+  # ============================================================================
+  # MAIN FRONTEND - Micro-Frontend Shell + Remotes (React / Webpack MF)
+  # ============================================================================
+
+  # Shell Application (Host)
+  fe-shell:
+    build:
+      context: ./sanratsFE
+      dockerfile: Dockerfile
+      args:
+        PACKAGE: shell
+    container_name: sanrats-fe-shell
+    ports:
+      - "3000:80"
+    depends_on:
+      - middleware
+    networks:
+      - sanrats-network
+    restart: unless-stopped
+
+  # Remote: Tech Onboarding (Tenant A - Employees page widget)
+  fe-tech-onboarding:
+    build:
+      context: ./sanratsFE
+      dockerfile: Dockerfile
+      args:
+        PACKAGE: remote-tech-onboarding
+    container_name: sanrats-fe-tech-onboarding
+    ports:
+      - "3001:80"
+    networks:
+      - sanrats-network
+    restart: unless-stopped
+
+  # Remote: Healthcare License (Tenant B - Employees page widget)
+  fe-healthcare-license:
+    build:
+      context: ./sanratsFE
+      dockerfile: Dockerfile
+      args:
+        PACKAGE: remote-healthcare-license
+    container_name: sanrats-fe-healthcare-license
+    ports:
+      - "3002:80"
+    networks:
+      - sanrats-network
+    restart: unless-stopped
+
+  # Remote: Tech Commission (Tenant A - Payroll page widget)
+  fe-tech-commission:
+    build:
+      context: ./sanratsFE
+      dockerfile: Dockerfile
+      args:
+        PACKAGE: remote-tech-commission
+    container_name: sanrats-fe-tech-commission
+    ports:
+      - "3003:80"
+    networks:
+      - sanrats-network
+    restart: unless-stopped
+
+  # Remote: Manufacturing Leave (Tenant C - Employees page widget)
+  fe-manufacturing-leave:
+    build:
+      context: ./sanratsFE
+      dockerfile: Dockerfile
+      args:
+        PACKAGE: remote-manufacturing-leave
+    container_name: sanrats-fe-manufacturing-leave
+    ports:
+      - "3004:80"
+    networks:
+      - sanrats-network
+    restart: unless-stopped
+
+  # Remote: Tech Project Approval (Tenant A - Leave page widget)
+  fe-tech-project-approval:
+    build:
+      context: ./sanratsFE
+      dockerfile: Dockerfile
+      args:
+        PACKAGE: remote-tech-project-approval
+    container_name: sanrats-fe-tech-project-approval
+    ports:
+      - "3005:80"
+    networks:
+      - sanrats-network
+    restart: unless-stopped
 
   # ============================================================================
   # WORKFLOW / WMC SERVICES (merged from sanratsWMC3.0)

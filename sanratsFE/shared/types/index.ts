@@ -82,36 +82,119 @@ export interface CreateEmployeeInput {
 
 export type UpdateEmployeeInput = Partial<CreateEmployeeInput>;
 
-// Leave Types
-export type LeaveType = 'vacation' | 'sick' | 'personal' | 'unpaid' | 'parental';
-export type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+// Leave Types - aligned with backend enum values
+export type LeaveType = 'ANNUAL' | 'SICK' | 'PERSONAL' | 'MATERNITY';
+export type LeaveStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'PENDING_NEXT_LEVEL';
 
+// Display labels for leave types (backend uses uppercase identifiers)
+export const LEAVE_TYPE_LABELS: Record<LeaveType, string> = {
+  ANNUAL: 'Annual Leave',
+  SICK: 'Sick Leave',
+  PERSONAL: 'Personal',
+  MATERNITY: 'Maternity',
+};
+
+export const LEAVE_STATUS_LABELS: Record<LeaveStatus, string> = {
+  PENDING: 'Pending',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  PENDING_NEXT_LEVEL: 'Awaiting Next Approval',
+};
+
+// Maps to backend LeaveDTO
 export interface LeaveRequest {
-  id: string;
-  employeeId: string;
-  employeeName: string;
+  id: number;
+  employeeId: number;
   leaveType: LeaveType;
   startDate: string;
   endDate: string;
-  days: number;
-  reason: string;
+  daysCount: number;
   status: LeaveStatus;
-  approvedBy?: string;
+  reason: string;
+  approvedBy?: number;
+  approvedByName?: string;
   approvedAt?: string;
   rejectionReason?: string;
+  currentApprovalLevel: number;
+  requiredApprovalLevels: number;
+  metadata?: Record<string, any>;
   createdAt: string;
-  tenantId: TenantId;
-  // For multi-step workflow (Tenant A)
-  projectApprovalRequired?: boolean;
-  projectApprovalStatus?: 'pending' | 'approved' | 'rejected';
-  projectApprovalNotes?: string;
+  updatedAt?: string;
+  // Frontend-enriched fields (not from backend, joined locally)
+  employeeName?: string;
+  tenantId?: TenantId;
 }
 
+// Maps to backend CreateLeaveRequest
 export interface CreateLeaveRequestInput {
+  employeeId: number;
   leaveType: LeaveType;
   startDate: string;
   endDate: string;
   reason: string;
+  metadata?: Record<string, any>;
+}
+
+// Maps to backend UpdateLeaveRequest
+export interface UpdateLeaveRequestInput {
+  leaveType?: LeaveType;
+  startDate?: string;
+  endDate?: string;
+  status?: LeaveStatus;
+  reason?: string;
+  metadata?: Record<string, any>;
+}
+
+// Maps to backend LeaveBalanceDTO
+export interface LeaveBalance {
+  id: number;
+  employeeId: number;
+  leaveType: string;
+  year: number;
+  entitledDays: number;
+  usedDays: number;
+  carriedOverDays: number;
+  pendingDays: number;
+  availableBalance: number;
+  totalEntitlement: number;
+}
+
+// Maps to backend LeaveApprovalRequest
+export interface LeaveApprovalRequest {
+  leaveId: number;
+  approved: boolean;
+  approverId?: number;
+  approverName?: string;
+  rejectionReason?: string;
+  comments?: string;
+}
+
+// Maps to backend LeaveApprovalResponse
+export interface LeaveApprovalResponse {
+  leaveId: number;
+  status: LeaveStatus;
+  finalApproval: boolean;
+  currentApprovalLevel: number;
+  requiredApprovalLevels: number;
+  approverName?: string;
+  approvedAt?: string;
+  rejectionReason?: string;
+  message: string;
+  metadata?: Record<string, any>;
+}
+
+// Maps to backend LeaveEligibilityResponse
+export interface LeaveEligibilityResponse {
+  eligible: boolean;
+  employeeId: number;
+  leaveType: string;
+  requestedDays: number;
+  availableBalance: number;
+  entitledDays: number;
+  usedDays: number;
+  reasons: string[];
+  warnings: string[];
+  metadata?: Record<string, any>;
 }
 
 // Attendance Types
