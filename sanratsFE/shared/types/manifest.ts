@@ -34,7 +34,7 @@ export interface TenantManifest {
 export interface RemoteModule {
   id: string;                    // Unique identifier (e.g., "tech-onboarding-v1")
   scope: string;                 // Webpack scope (e.g., "techOnboarding")
-  url: string;                   // Runtime URL (e.g., "http://localhost:3001/remoteEntry.js")
+  url: string;                   // Runtime URL (e.g., "http://localhost:4001/remoteEntry.js")
   exposedModules: string[];      // Available components (e.g., ["./OnboardingWorkflow"])
   version?: string;              // For cache busting
   customizationId?: string;      // Per-remote authorization identifier for middleware

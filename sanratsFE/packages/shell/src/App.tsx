@@ -15,6 +15,7 @@ const Leave = lazy(() => import('./pages/Leave'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Payroll = lazy(() => import('./pages/Payroll'));
 const MiddlewareDiagnostics = lazy(() => import('./pages/MiddlewareDiagnostics'));
+const Admin = lazy(() => import('./pages/Admin'));
 
 // Protected Route Component
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -183,6 +184,7 @@ const App: React.FC = () => {
                 <Route path="attendance" element={<Suspense fallback={<SkeletonDashboard />}><Attendance /></Suspense>} />
                 <Route path="payroll" element={<Suspense fallback={<SkeletonDashboard />}><Payroll /></Suspense>} />
                 <Route path="diagnostics" element={<Suspense fallback={<SkeletonDashboard />}><MiddlewareDiagnostics /></Suspense>} />
+                <Route path="admin" element={<Suspense fallback={<SkeletonDashboard />}><Admin /></Suspense>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

@@ -30,6 +30,10 @@ import {
   MOCK_PAYROLL,
   generateMockAuthResponse,
   delay,
+  persistEmployees,
+  persistLeaveRequests,
+  persistAttendance,
+  persistPayroll,
 } from './mockData';
 import { performanceMonitor } from '../utils/performanceMonitoring';
 
@@ -240,6 +244,7 @@ export const employeeService = {
         avatar: `https://api.dicebear.com/7.x/avataaars/svg?seed=${data.firstName}`,
       };
       MOCK_EMPLOYEES.push(newEmployee);
+      persistEmployees();
       return newEmployee;
     }
 
@@ -255,6 +260,7 @@ export const employeeService = {
         throw new Error('Employee not found');
       }
       MOCK_EMPLOYEES[index] = { ...MOCK_EMPLOYEES[index], ...data };
+      persistEmployees();
       return MOCK_EMPLOYEES[index];
     }
 
@@ -268,6 +274,7 @@ export const employeeService = {
       const index = MOCK_EMPLOYEES.findIndex((emp) => emp.id === id);
       if (index !== -1) {
         MOCK_EMPLOYEES.splice(index, 1);
+        persistEmployees();
       }
       return;
     }
@@ -367,6 +374,7 @@ export const leaveService = {
       tenantId,
     };
     MOCK_LEAVE_REQUESTS.push(newLeave);
+    persistLeaveRequests();
     return newLeave;
   },
 
@@ -402,7 +410,10 @@ export const leaveService = {
 
     await delay(500);
     const index = MOCK_LEAVE_REQUESTS.findIndex((l) => l.id === id);
-    if (index !== -1) MOCK_LEAVE_REQUESTS.splice(index, 1);
+    if (index !== -1) {
+      MOCK_LEAVE_REQUESTS.splice(index, 1);
+      persistLeaveRequests();
+    }
   },
 
   // POST /api/leaves/approve - Process approval with full request body
@@ -428,6 +439,7 @@ export const leaveService = {
         leave.approvedByName = request.approverName;
         leave.approvedAt = new Date().toISOString();
       }
+      persistLeaveRequests();
       return {
         leaveId: leave.id,
         status: isFinal ? 'APPROVED' : 'PENDING_NEXT_LEVEL',
@@ -441,6 +453,7 @@ export const leaveService = {
     } else {
       leave.status = 'REJECTED';
       leave.rejectionReason = request.rejectionReason;
+      persistLeaveRequests();
       return {
         leaveId: leave.id,
         status: 'REJECTED',
@@ -644,6 +657,7 @@ export const attendanceService = {
         notes: data.notes,
       };
       MOCK_ATTENDANCE.push(record);
+      persistAttendance();
       return record;
     }
 
@@ -666,6 +680,7 @@ export const attendanceService = {
         }
 
         record.notes = data.notes;
+        persistAttendance();
         return record;
       }
       throw new Error('Attendance record not found');
@@ -742,6 +757,7 @@ export const payrollService = {
       };
 
       MOCK_PAYROLL.push(record);
+      persistPayroll();
       return record;
     }
 

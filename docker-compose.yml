@@ -400,7 +400,7 @@ services:
         PACKAGE: shell
     container_name: sanrats-fe-shell
     ports:
-      - "3000:80"
+      - "4000:80"
     depends_on:
       - middleware
     networks:
@@ -416,7 +416,7 @@ services:
         PACKAGE: remote-tech-onboarding
     container_name: sanrats-fe-tech-onboarding
     ports:
-      - "3001:80"
+      - "4001:80"
     networks:
       - sanrats-network
     restart: unless-stopped
@@ -430,7 +430,7 @@ services:
         PACKAGE: remote-healthcare-license
     container_name: sanrats-fe-healthcare-license
     ports:
-      - "3002:80"
+      - "4002:80"
     networks:
       - sanrats-network
     restart: unless-stopped
@@ -444,7 +444,7 @@ services:
         PACKAGE: remote-tech-commission
     container_name: sanrats-fe-tech-commission
     ports:
-      - "3003:80"
+      - "4003:80"
     networks:
       - sanrats-network
     restart: unless-stopped
@@ -458,7 +458,7 @@ services:
         PACKAGE: remote-manufacturing-leave
     container_name: sanrats-fe-manufacturing-leave
     ports:
-      - "3004:80"
+      - "4004:80"
     networks:
       - sanrats-network
     restart: unless-stopped
@@ -472,7 +472,7 @@ services:
         PACKAGE: remote-tech-project-approval
     container_name: sanrats-fe-tech-project-approval
     ports:
-      - "3005:80"
+      - "4005:80"
     networks:
       - sanrats-network
     restart: unless-stopped

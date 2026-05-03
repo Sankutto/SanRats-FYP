@@ -25,3 +25,25 @@ logs/
 *.tmp
 *.bak
 *.temp
+
+# AI assistant artefacts
+.claude/
+.cursor/
+.aider*
+CLAUDE.md
+claude.md
+
+# Research papers, thesis, slides, speaking notes — not part of the product
+sanratsFE/RP/
+
+# Build artefacts (LaTeX, etc.)
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.lof
+*.lot
+*.out
+*.synctex.gz
+*.toc
