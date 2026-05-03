@@ -2,7 +2,7 @@ package com.workflow.customengine.model;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -38,8 +38,8 @@ public class UserTask {
     @Column(name = "variable_value", columnDefinition = "TEXT")
     private Map<String, String> variables = new HashMap<>();
     
-    private LocalDateTime createdAt = LocalDateTime.now();
-    private LocalDateTime completedAt;
+    private Instant createdAt = Instant.now();
+    private Instant completedAt;
     private String completedBy;
     
     public enum TaskState {

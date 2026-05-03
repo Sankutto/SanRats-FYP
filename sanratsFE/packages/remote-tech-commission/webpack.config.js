@@ -6,7 +6,7 @@ module.exports = {
   entry: './src/index.ts',
   mode: 'development',
   devServer: {
-    port: 3003,
+    port: 4003,
     hot: true,
     headers: {
       'Access-Control-Allow-Origin': '*',

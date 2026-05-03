@@ -14,11 +14,11 @@ import type { TenantId } from '@sanrats/types';
 // Full remote catalogue — every remote that CAN be assigned to a tenant.
 // The manifest (binding table) decides which ones are active.
 const REMOTE_CATALOGUE = [
-  { scope: 'techOnboarding', label: 'Tech Onboarding Workflow', url: 'http://localhost:3001/remoteEntry.js', module: './OnboardingWorkflow', page: 'employees', slot: 'employee-header-widget' },
-  { scope: 'healthcareLicense', label: 'Healthcare License Verification', url: 'http://localhost:3002/remoteEntry.js', module: './LicenseVerification', page: 'employees', slot: 'employee-header-widget' },
-  { scope: 'techCommission', label: 'Tech Commission Calculator', url: 'http://localhost:3003/remoteEntry.js', module: './CommissionCalculation', page: 'payroll', slot: 'payroll-calculator' },
-  { scope: 'manufacturingLeave', label: 'Manufacturing Leave Eligibility', url: 'http://localhost:3004/remoteEntry.js', module: './LeaveEligibility', page: 'employees', slot: 'employee-header-widget' },
-  { scope: 'techProjectApproval', label: 'Tech Project-Based Approval', url: 'http://localhost:3005/remoteEntry.js', module: './ProjectBasedApproval', page: 'leave', slot: 'leave-approval-workflow' },
+  { scope: 'techOnboarding', label: 'Tech Onboarding Workflow', url: 'http://localhost:4001/remoteEntry.js', module: './OnboardingWorkflow', page: 'employees', slot: 'employee-header-widget' },
+  { scope: 'healthcareLicense', label: 'Healthcare License Verification', url: 'http://localhost:4002/remoteEntry.js', module: './LicenseVerification', page: 'employees', slot: 'employee-header-widget' },
+  { scope: 'techCommission', label: 'Tech Commission Calculator', url: 'http://localhost:4003/remoteEntry.js', module: './CommissionCalculation', page: 'payroll', slot: 'payroll-calculator' },
+  { scope: 'manufacturingLeave', label: 'Manufacturing Leave Eligibility', url: 'http://localhost:4004/remoteEntry.js', module: './LeaveEligibility', page: 'employees', slot: 'employee-header-widget' },
+  { scope: 'techProjectApproval', label: 'Tech Project-Based Approval', url: 'http://localhost:4005/remoteEntry.js', module: './ProjectBasedApproval', page: 'leave', slot: 'leave-approval-workflow' },
 ] as const;
 
 const TENANT_META: Record<string, { name: string; industry: string; color: string }> = {

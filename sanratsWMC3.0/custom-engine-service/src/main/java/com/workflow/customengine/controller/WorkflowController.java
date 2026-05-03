@@ -4,14 +4,18 @@ import com.workflow.customengine.dto.ProcessInstanceDetailsResponse;
 import com.workflow.customengine.model.*;
 import com.workflow.customengine.repository.*;
 import com.workflow.customengine.service.WorkflowEngine;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
+
+import static org.springframework.http.HttpStatus.FORBIDDEN;
 
 @Slf4j
 @RestController
@@ -30,8 +34,9 @@ public class WorkflowController {
     // Tenant-based endpoints for frontend
     
     @GetMapping("/tenants/{tenantId}/processes")
-    public ResponseEntity<?> listProcesses(@PathVariable String tenantId) {
-        log.info("📋 Listing processes for tenant: {}", tenantId);
+    public ResponseEntity<?> listProcesses(@PathVariable String tenantId, HttpServletRequest request) {
+        ensureTenantAccess(tenantId, request);
+        log.info("ðŸ“‹ Listing processes for tenant: {}", tenantId);
         
         try {
             List<ProcessDefinition> processes = processDefinitionRepository.findAll()
@@ -53,11 +58,11 @@ public class WorkflowController {
                 return map;
             }).collect(Collectors.toList());
             
-            log.info("✅ Found {} processes for tenant {}", response.size(), tenantId);
+            log.info("âœ… Found {} processes for tenant {}", response.size(), tenantId);
             return ResponseEntity.ok(response);
             
         } catch (Exception e) {
-            log.error("❌ Failed to list processes", e);
+            log.error("âŒ Failed to list processes", e);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
@@ -66,9 +71,10 @@ public class WorkflowController {
     public ResponseEntity<?> startProcessForTenant(
             @PathVariable String tenantId,
             @RequestBody StartProcessRequest request,
+            HttpServletRequest httpRequest,
             @RequestAttribute(value = "username", required = false) String username) {
-        
-        log.info("🚀 Starting process {} for tenant: {}", request.getProcessKey(), tenantId);
+        ensureTenantAccess(tenantId, httpRequest);
+        log.info("ðŸš€ Starting process {} for tenant: {}", request.getProcessKey(), tenantId);
         
         try {
             String startedBy = username != null ? username : "user";
@@ -90,12 +96,12 @@ public class WorkflowController {
             response.put("tenantId", instance.getTenantId());
             response.put("startedAt", instance.getStartTime());
             
-            log.info("✅ Process instance started: {} ({})", instance.getId(), instance.getState());
+            log.info("âœ… Process instance started: {} ({})", instance.getId(), instance.getState());
             
             return ResponseEntity.ok(response);
             
         } catch (Exception e) {
-            log.error("❌ Failed to start process: {}", e.getMessage(), e);
+            log.error("âŒ Failed to start process: {}", e.getMessage(), e);
             return ResponseEntity.badRequest().body(Map.of(
                 "error", "Failed to start process",
                 "message", e.getMessage()
@@ -106,9 +112,10 @@ public class WorkflowController {
     @GetMapping("/tenants/{tenantId}/instances")
     public ResponseEntity<?> getInstancesForTenant(
             @PathVariable String tenantId,
-            @RequestParam(required = false) String status) {
-        
-        log.info("📊 Getting instances for tenant: {} with status: {}", tenantId, status);
+            @RequestParam(required = false) String status,
+            HttpServletRequest request) {
+        ensureTenantAccess(tenantId, request);
+        log.info("ðŸ“Š Getting instances for tenant: {} with status: {}", tenantId, status);
         
         try {
             List<ProcessInstance> instances = status != null ?
@@ -137,9 +144,10 @@ public class WorkflowController {
     @GetMapping("/tenants/{tenantId}/instances/{instanceId}")
     public ResponseEntity<?> getInstanceDetailsForTenant(
             @PathVariable String tenantId,
-            @PathVariable String instanceId) {
-        
-        log.info("📊 Getting instance details for: {} (tenant: {})", instanceId, tenantId);
+            @PathVariable String instanceId,
+            HttpServletRequest request) {
+        ensureTenantAccess(tenantId, request);
+        log.info("ðŸ“Š Getting instance details for: {} (tenant: {})", instanceId, tenantId);
         
         try {
             ProcessInstance instance = processInstanceRepository.findById(instanceId)
@@ -291,7 +299,7 @@ public class WorkflowController {
             if (instance.getEndTime() != null) {
                 durationMillis = Duration.between(instance.getStartTime(), instance.getEndTime()).toMillis();
             } else {
-                durationMillis = Duration.between(instance.getStartTime(), java.time.LocalDateTime.now()).toMillis();
+                durationMillis = Duration.between(instance.getStartTime(), java.time.Instant.now()).toMillis();
             }
             
             // Convert variables from Map<String, String> to Map<String, Object>
@@ -332,13 +340,13 @@ public class WorkflowController {
                 .variables(variables)
                 .build();
             
-            log.info("✅ Instance details retrieved: {} activities, {} injections", 
+            log.info("âœ… Instance details retrieved: {} activities, {} injections", 
                 activities.size(), injections.size());
             
             return ResponseEntity.ok(response);
             
         } catch (Exception e) {
-            log.error("❌ Failed to get instance details: {}", e.getMessage(), e);
+            log.error("âŒ Failed to get instance details: {}", e.getMessage(), e);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
@@ -346,9 +354,10 @@ public class WorkflowController {
     @GetMapping("/tenants/{tenantId}/tasks")
     public ResponseEntity<?> getTasksForTenant(
             @PathVariable String tenantId,
+            HttpServletRequest request,
             @RequestAttribute(value = "username", required = false) String username) {
-        
-        log.info("📝 Getting tasks for tenant: {} (user: {})", tenantId, username);
+        ensureTenantAccess(tenantId, request);
+        log.info("ðŸ“ Getting tasks for tenant: {} (user: {})", tenantId, username);
         
         try {
             // Always query by tenantId for tenant-based endpoint, not by assignee
@@ -387,7 +396,7 @@ public class WorkflowController {
                 return taskMap;
             }).collect(Collectors.toList());
             
-            log.info("✅ Found {} tasks for tenant {}", response.size(), tenantId);
+            log.info("âœ… Found {} tasks for tenant {}", response.size(), tenantId);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("Failed to get tasks", e);
@@ -400,10 +409,11 @@ public class WorkflowController {
             @PathVariable String tenantId,
             @PathVariable String taskId,
             @RequestBody(required = false) Map<String, Object> variables,
+            HttpServletRequest request,
             @RequestAttribute(value = "username", required = false) String username) {
-        
+        ensureTenantAccess(tenantId, request);
         String completedBy = username != null ? username : "user";
-        log.info("✔️ Completing task {} for tenant {} by {}", taskId, tenantId, completedBy);
+        log.info("âœ”ï¸ Completing task {} for tenant {} by {}", taskId, tenantId, completedBy);
         
         try {
             workflowEngine.completeUserTask(taskId, variables, completedBy);
@@ -479,6 +489,20 @@ public class WorkflowController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+
+    private void ensureTenantAccess(String requestedTenantId, HttpServletRequest request) {
+        String role = (String) request.getAttribute("role");
+        if ("SUPER_ADMIN".equals(role)) {
+            return;
+        }
+        String authenticatedTenantId = (String) request.getAttribute("tenantId");
+        if (authenticatedTenantId == null || authenticatedTenantId.isBlank()) {
+            throw new ResponseStatusException(FORBIDDEN, "Tenant context is required");
+        }
+        if (!authenticatedTenantId.equals(requestedTenantId)) {
+            throw new ResponseStatusException(FORBIDDEN, "Cross-tenant access is not allowed");
+        }
+    }
     
     record StartProcessRequest(
         String processDefinitionKey,
@@ -493,3 +517,4 @@ public class WorkflowController {
         }
     }
 }
+

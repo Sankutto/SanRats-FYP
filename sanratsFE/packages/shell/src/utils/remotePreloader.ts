@@ -98,15 +98,15 @@ export function preloadCriticalRemotes(remotes: RemoteModule[]): void {
 export const PAGE_REMOTE_MAP: Record<string, string[]> = {
   '/': [], // Dashboard - no specific remotes
   '/employees': [
-    'http://localhost:3001/remoteEntry.js', // Tech onboarding
-    'http://localhost:3002/remoteEntry.js', // Healthcare license
-    'http://localhost:3004/remoteEntry.js', // Manufacturing leave
+    'http://localhost:4001/remoteEntry.js', // Tech onboarding
+    'http://localhost:4002/remoteEntry.js', // Healthcare license
+    'http://localhost:4004/remoteEntry.js', // Manufacturing leave
   ],
   '/payroll': [
-    'http://localhost:3003/remoteEntry.js', // Tech commission
+    'http://localhost:4003/remoteEntry.js', // Tech commission
   ],
   '/leave': [
-    'http://localhost:3005/remoteEntry.js', // Tech project approval
+    'http://localhost:4005/remoteEntry.js', // Tech project approval
   ],
   '/attendance': [],
 };

@@ -127,7 +127,7 @@ async function loadRemoteModule(
  *   {
  *     id: 'tech-onboarding-v1',
  *     scope: 'techOnboarding',
- *     url: 'http://localhost:3001/remoteEntry.js',
+ *     url: 'http://localhost:4001/remoteEntry.js',
  *     exposedModules: ['./OnboardingWorkflow']
  *   },
  *   './OnboardingWorkflow'

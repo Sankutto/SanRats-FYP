@@ -39,7 +39,7 @@ const DEFAULT_MANIFESTS: Record<TenantId, TenantManifest> = {
       {
         id: 'tech-onboarding-v1',
         scope: 'techOnboarding',
-        url: 'http://localhost:3001/remoteEntry.js',
+        url: 'http://localhost:4001/remoteEntry.js',
         exposedModules: ['./OnboardingWorkflow'],
         version: '1.0.0',
         customizationId: 'cust-tech-onboarding-001',
@@ -48,7 +48,7 @@ const DEFAULT_MANIFESTS: Record<TenantId, TenantManifest> = {
       {
         id: 'tech-commission-v1',
         scope: 'techCommission',
-        url: 'http://localhost:3003/remoteEntry.js',
+        url: 'http://localhost:4003/remoteEntry.js',
         exposedModules: ['./CommissionCalculation'],
         version: '1.0.0',
         customizationId: 'cust-tech-commission-001',
@@ -57,7 +57,7 @@ const DEFAULT_MANIFESTS: Record<TenantId, TenantManifest> = {
       {
         id: 'tech-project-approval-v1',
         scope: 'techProjectApproval',
-        url: 'http://localhost:3005/remoteEntry.js',
+        url: 'http://localhost:4005/remoteEntry.js',
         exposedModules: ['./ProjectBasedApproval'],
         version: '1.0.0',
         customizationId: 'cust-tech-project-approval-001',
@@ -140,7 +140,7 @@ const DEFAULT_MANIFESTS: Record<TenantId, TenantManifest> = {
       {
         id: 'healthcare-license-v1',
         scope: 'healthcareLicense',
-        url: 'http://localhost:3002/remoteEntry.js',
+        url: 'http://localhost:4002/remoteEntry.js',
         exposedModules: ['./LicenseVerification'],
         version: '1.0.0',
         customizationId: 'cust-healthcare-license-001',
@@ -199,7 +199,7 @@ const DEFAULT_MANIFESTS: Record<TenantId, TenantManifest> = {
       {
         id: 'manufacturing-leave-v1',
         scope: 'manufacturingLeave',
-        url: 'http://localhost:3004/remoteEntry.js',
+        url: 'http://localhost:4004/remoteEntry.js',
         exposedModules: ['./LeaveEligibility'],
         version: '1.0.0',
         customizationId: 'cust-manufacturing-leave-001',
