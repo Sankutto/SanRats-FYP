@@ -1,0 +1,40 @@
+\chapter{Conclusions and Recommendations}
+\label{ch:a-conclusion}
+
+\section{Summary}
+
+This individual summary report presented the backend layer of the SanRats platform: eight Spring Boot 3.3 microservices implementing the four core domain capabilities (employee, leave, attendance, payroll), the binding-registry-facing TABEPM service, and three tenant-customization services. The central contribution is the \texttt{extension-point-sdk} module that implements the \texttt{@ExtensionPoint} annotation, the runtime AOP aspect, three execution modes (BEFORE, AFTER, REPLACE), and four explicit fallback policies (USE\_DEFAULT, FAIL, RETRY, SKIP).
+
+Empirical evaluation on the loan-approval case study confirms that 100\% of tenant-specific conditional logic in the backend is replaced by 10 declarative annotations, with steady-state aspect overhead below 2~ms. JSONB-based schema extension combined with a type-safe projection layer offers per-tenant attribute extensibility without per-tenant database migrations. Application-layer tenant filtering rejects six tested cross-tenant attack vectors; RLS at the database layer is a recommended defence-in-depth enhancement.
+
+The backend layer realises principle P1 (shared artefact, varying policy) at the business-logic tier: every domain service is a single shared codebase, and tenant-specific behaviour is carried entirely in the binding registry and in tenant-owned extension services.
+
+\section{Contributions Recap}
+
+\begin{enumerate}[leftmargin=*]
+  \item Eight Spring Boot microservices with uniform tenant-aware data-access patterns.
+  \item The \texttt{@ExtensionPoint} annotation, the AOP aspect, and the runtime binding-resolution logic.
+  \item Three execution modes (BEFORE, AFTER, REPLACE) with deterministic dispatch semantics.
+  \item Four explicit fallback policies (USE\_DEFAULT, FAIL, RETRY, SKIP) declared at the annotation site.
+  \item JSONB-based \texttt{entity\_extensions} schema with type-safe projection layer.
+  \item RabbitMQ asynchronous event substrate with tenant-scoped routing keys.
+  \item Co-authorship of RP1 (architecture).
+\end{enumerate}
+
+\section{Recommendations}
+
+Future work should extend the present design in five directions.
+
+\textit{R1: Extension-service sandboxing.} Today's design assumes trusted tenant extension services. For untrusted-tenant deployments, sandboxing (e.g., WASM-based runtime), per-tenant resource quotas, and behavioural-contract verification are necessary.
+
+\textit{R2: Row-level security.} Add PostgreSQL row-level security policies as a defence-in-depth check beneath the application-layer tenant filter. The two layers should be genuinely independent; a bug in either should not produce cross-tenant leakage.
+
+\textit{R3: Hybrid JSONB-projection schema.} For dense or hot-queried per-tenant attributes, support automatic projection from JSONB documents to per-tenant materialised columns or views. The choice between sparse JSONB and dense projection should be a runtime parameter informed by query patterns.
+
+\textit{R4: Event-carried state transfer.} Some long-running extensions are better served by asynchronous event-carried state transfer than by synchronous request-response dispatch. Extending the framework to support both patterns through a uniform binding-registry surface is a clear next step.
+
+\textit{R5: Cache pre-warming.} Add a startup hook that pre-loads the most-active tenant bindings into the binding cache, avoiding cold-start latency spikes for the first requests after a service deployment.
+
+\section{Closing Remark}
+
+The backend is where multi-tenancy earns or loses its trust. Every cross-tenant bug in the backend is a potential data breach; every tenant-specific branch in shared code is a maintenance debt that compounds over years. The discipline that keeps both risks bounded is a shared codebase whose tenant-specific behaviour is resolved through a shared registry, with explicit failure semantics declared at every join point. The annotation, the aspect, and the registry, together, are the discipline.

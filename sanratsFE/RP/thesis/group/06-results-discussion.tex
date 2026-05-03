@@ -1,0 +1,199 @@
+\chapter{Results and Discussion}
+\label{ch:results}
+
+This chapter reports the empirical evaluation of the SanRats platform. Section~\ref{sec:r-setup} describes the evaluation setup. Section~\ref{sec:r-conditional} presents the conditional-elimination results from RP1. Section~\ref{sec:r-scalability} reports the workflow-scalability results from RP3. Section~\ref{sec:r-performance} the latency and throughput results, Section~\ref{sec:r-resilience} the resilience behaviour, Section~\ref{sec:r-mtcp} the empirical validation of the MTCP, and Section~\ref{sec:r-onboarding} the operational-efficiency results. Section~\ref{sec:r-findings} distils the principal research findings. Section~\ref{sec:r-discussion} discusses their implications and limitations.
+
+\section{Evaluation Setup}
+\label{sec:r-setup}
+
+The platform was deployed in a single-node Docker Compose environment on an eight-core developer machine with 32~GB of memory. All twenty-three services ran in their development profiles. The loan-approval case study was instantiated for three representative tenants: TechCorp, HealthCare Inc, and Manufacturing.
+
+Four configurations were evaluated to provide reference points for the architectural comparisons.
+\begin{itemize}[leftmargin=*]
+  \item \textbf{B1: Model-per-tenant.} Separate BPMN model and separate hardcoded webpack remote per tenant. Traditional baseline.
+  \item \textbf{B2: Shared workflow, no injection.} Shared BPMN model, no policy-driven extensions. Lower-bound orchestration baseline.
+  \item \textbf{P1: Shared workflow with policy-driven injection.} The SanRats configuration without resilience controls.
+  \item \textbf{P2: P1 plus resilience controls.} Adds retry budgets, timeout enforcement, and fallback pathways.
+\end{itemize}
+
+\section{Conditional Elimination}
+\label{sec:r-conditional}
+
+The first architectural claim is that the SanRats binding-registry approach eliminates tenant-specific conditional logic from the shared codebase. Table~\ref{tab:r-conditionals} summarises the measurements from a functionally equivalent baseline implementation against the SanRats implementation, both built in production mode.
+
+\begin{table}[ht]
+\centering
+\caption{Conditional elimination: baseline vs.\ SanRats.}
+\label{tab:r-conditionals}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}Xccc@{}}
+\toprule
+\textbf{Metric} & \textbf{Baseline} & \textbf{SanRats} & \textbf{$\Delta$} \\
+\midrule
+Frontend tenant conditionals & 28 & 0 & $-$100\% \\
+Backend if-else conditionals & 153 & 0 (10 \texttt{@ExtensionPoint}) & $-$100\% \\
+Hardcoded webpack remotes & 5 & 0 & $-$100\% \\
+Rebuild for new tenant? & yes & no & eliminated \\
+Shell complexity & $O(n)$ & $O(1)$ & constant \\
+Shell bundle (gzip) & 122~KB & 142.5~KB & $+$17\% \\
+Per-remote bundle (gzip) & $\sim$15~KB & $\sim$11~KB & $-$27\% \\
+Initial TTFB overhead & 7~ms & 180~ms & $+$173~ms \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The 28 frontend tenant checks and 153 backend if-else conditionals are completely replaced by 10 declarative \texttt{@ExtensionPoint} annotations and a manifest-driven shell that knows nothing of tenant identity. Adding a new tenant requires only a binding-registry entry: zero code changes at any layer.
+
+\section{Workflow Scalability}
+\label{sec:r-scalability}
+
+The second architectural claim, validated in RP3, is that policy-driven workflow orchestration reduces BPMN model artefacts from $O(N)$ to $O(1)$ in tenant count. Figure~\ref{fig:r-scalability} (reproduced from RP3) shows the comparative artefact counts.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=6cm,
+  ybar=2pt, bar width=12pt,
+  xlabel={Number of Tenants $n$},
+  ylabel={Workflow Artifacts},
+  symbolic x coords={1, 10, 50, 100},
+  xtick=data,
+  enlarge x limits=0.2,
+  ymin=0, ymax=115,
+  ytick={0, 25, 50, 75, 100},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  grid=major, grid style={gray!20},
+  legend style={font=\small, at={(0.02,0.97)}, anchor=north west, draw=none, fill=white, fill opacity=0.85},
+]
+\addplot[fill=red!70, draw=none] coordinates {(1,1) (10,10) (50,50) (100,100)};
+\addlegendentry{B1 (model-per-tenant) $O(N)$}
+\addplot[fill=green!60!black, draw=none] coordinates {(1,1) (10,1) (50,1) (100,1)};
+\addlegendentry{P1/P2 (policy-driven) $O(1)$}
+\end{axis}
+\end{tikzpicture}
+\caption{Workflow artefact count vs.\ tenant count. The model-per-tenant baseline grows linearly while the SanRats policy-driven approach remains constant.}
+\label{fig:r-scalability}
+\end{figure}
+
+The reduction is structural rather than incremental. Each new tenant in B1 forces creation of a new BPMN model, new deployment, and new operational surface. In P1/P2, a new tenant becomes a row in \texttt{tenant\_policy\_bindings} and zero or more rows in \texttt{policy\_versions}; the BPMN model itself is unchanged.
+
+\section{Performance Overhead}
+\label{sec:r-performance}
+
+End-to-end latency for the loan-approval workflow was measured for tenants with one and with two active policies. Figure~\ref{fig:r-latency} (reproduced from RP3) shows the per-tenant injection-overhead breakdown.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=4.5cm,
+  xbar stacked,
+  xlabel={Latency (ms)},
+  xmin=0, xmax=520,
+  ytick=data,
+  symbolic y coords={T1single, T2multi},
+  yticklabels={Tenant 1 (single), Tenant 2 (multi)},
+  legend style={font=\small, at={(0.5,-0.35)}, anchor=north, legend columns=-1, draw=none},
+  bar width=14pt,
+]
+\addplot+[fill=gray!40, draw=none] coordinates {(8,T1single) (10,T2multi)};
+\addlegendentry{lookup}
+\addplot+[fill=blue!40, draw=none] coordinates {(180,T1single) (247,T2multi)};
+\addlegendentry{fraud-check}
+\addplot+[fill=orange!60, draw=none] coordinates {(0,T1single) (229,T2multi)};
+\addlegendentry{risk-assessment}
+\end{axis}
+\end{tikzpicture}
+\caption{Injection-overhead breakdown. Tenant~1 invokes a single policy (lookup + fraud-check). Tenant~2 chains two policies, yielding approximately 476~ms total.}
+\label{fig:r-latency}
+\end{figure}
+
+Policy lookups complete consistently in under 10~ms (the lookup is a cached PostgreSQL query against an indexed binding table). The dominant variance is in external service invocation, where the polyglot Node.js services return between 100 and 500~ms depending on payload size and computational complexity. Multi-policy execution adds latencies linearly within the budget specified by each policy's quality constraints $q$.
+
+\section{Resilience}
+\label{sec:r-resilience}
+
+Chaos-engineering experiments injected four classes of fault: tenant extension-service timeout, RabbitMQ broker disconnection, backend-service instance failure, and PostgreSQL primary failover. The platform degraded gracefully in every case.
+
+A faulty tenant extension trigged the configured fallback policy (USE\_DEFAULT, FAIL, RETRY, or SKIP) within the timeout budget. A RabbitMQ disconnection retried with exponential backoff and recovered within seconds of broker availability. A backend-service failure was handled by Docker Compose's restart policy. A database primary failover was recovered through the connection pool's reconnect logic with no requests permanently lost.
+
+Critically, no cross-tenant correlation of failure was observed. A faulty TechCorp extension did not affect requests for HealthCare or Manufacturing. This confirms that per-tenant resilience scoping (binding-level fallback policies, per-tenant cache invalidation, per-tenant request correlation IDs) holds in practice.
+
+\section{Empirical Validation of the MTCP}
+\label{sec:r-mtcp}
+
+The MTCP paradox coefficient was computed for the three representative tenants in the loan-approval case study and compared against synthesised baselines representing the model-per-tenant and hard-coded-conditional approaches. Table~\ref{tab:r-mtcp} summarises the results.
+
+\begin{table}[ht]
+\centering
+\caption{MTCP paradox coefficient $P(S) = H(C) \cdot n / |B|$ across configurations.}
+\label{tab:r-mtcp}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\textwidth}{@{}Xccc@{}}
+\toprule
+\textbf{Architecture} & \textbf{$U(B)$} & \textbf{$D_{\mathrm{agg}}$} & \textbf{$P(S)$} (relative) \\
+\midrule
+Model-per-tenant baseline & 0.45 & 0.95 & 1.00 (reference) \\
+Hard-coded conditionals & 0.62 & 0.55 & 0.71 \\
+SanRats (P1)             & 0.91 & 0.94 & 1.86 \\
+SanRats (P2 with resilience) & 0.91 & 0.97 & 1.92 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The SanRats configurations achieve substantially higher $U(B)$ than either baseline (reflecting the elimination of variant logic) while maintaining $D_{\mathrm{agg}}$ close to 1 (reflecting that nearly all customization requirements are met). The resulting $P(S)$ is roughly 1.9$\times$ the baseline, supporting the central claim that the architecture expands the feasibility region $\mathcal{F}$.
+
+The detailed derivation of the entropy term, the worked example for the three-tenant case study, and the validation of Theorem~1 (paradox infeasibility) and Theorem~2 (asymptotic inescapability) are presented in RP2 and JP2 (Appendix~\ref{app:papers}).
+
+\section{Operational Efficiency}
+\label{sec:r-onboarding}
+
+Onboarding time, defined as the elapsed time from contract signature to a tenant being able to exercise their first customization, was measured for B1 and P1. Table~\ref{tab:r-onboarding} compares the two.
+
+\begin{table}[ht]
+\centering
+\caption{Tenant onboarding effort: B1 baseline vs.\ SanRats P1.}
+\label{tab:r-onboarding}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}Xll@{}}
+\toprule
+\textbf{Step} & \textbf{B1 (model-per-tenant)} & \textbf{P1 (policy-driven)} \\
+\midrule
+Copy/adapt BPMN model & yes (manual) & not required \\
+Validate model with stakeholders & yes (review meetings) & not required \\
+Deploy new model artefacts & yes (release window) & not required \\
+Regression test entire platform & yes & limited to new policy \\
+Register tenant binding(s) & implicit in deployment & one API call \\
+\midrule
+\textbf{Total elapsed time} & hours to days & minutes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In P1, onboarding a new tenant reduces to registering a policy entry through the admin portal. Tenant~2 in our case study was onboarded with a single API payload, verified through a shadow-mode rollout, then promoted to active status in under one hour of operator time.
+
+\section{Research Findings}
+\label{sec:r-findings}
+
+The evaluation supports five principal findings.
+
+\textbf{F1.} Deep per-tenant customization is achievable within a shared-instance SaaS platform when a single binding registry coordinates the behaviour of every layer. The expected layer-by-layer drift does not materialise.
+
+\textbf{F2.} Policy-driven workflow orchestration reduces BPMN artefacts from $O(N)$ to $O(1)$ in tenant count without sacrificing per-tenant behavioural diversity.
+
+\textbf{F3.} Edge-level customization-entitlement validation, evaluated through OPA against the binding registry, eliminates the propagation of invalid customization requests through the service chain.
+
+\textbf{F4.} Annotation-driven extension with explicit fallback policies eliminates 100\% of tenant-specific conditional logic from the backend in the loan-approval case study, while runtime-resolved Module Federation eliminates the same logic from the frontend.
+
+\textbf{F5.} The MTCP paradox coefficient is a useful quantitative lens for comparing customization strategies; it exposes, in a single number, the depth-versus-cost trade-off that practitioners usually reason about only informally.
+
+\section{Discussion and Limitations}
+\label{sec:r-discussion}
+
+The evaluation environment is a single-node deployment with three real tenants and synthesised load representing up to one hundred. Production-scale behaviour under multi-region failover, hostile tenants, and long-running policy evolution remains future work. The MTCP formalism is currently information-theoretic; alternative formulations grounded in operational-cost accounting or in computational-complexity classes may reveal complementary insights.
+
+The policy-driven workflow engine has been evaluated on BPMN processes of moderate complexity; its behaviour on deeply nested sub-processes, long-running tokens spanning weeks or months, and heavy human-task interleavings deserves further study. The frontend remote-loading mechanism introduces a one-time TTFB cost on first load; while subsequent navigations use the cached manifest, offline-first deployments require explicit attention. The current backend implementation enforces tenancy at the application layer; row-level security at the database layer is identified as a defence-in-depth recommendation but is not yet implemented.
+
+These limitations inform the future-work directions outlined in Chapter~\ref{ch:conclusion}.

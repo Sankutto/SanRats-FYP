@@ -1,0 +1,51 @@
+\chapter{Conclusions and Recommendations}
+\label{ch:conclusion}
+
+\section{Summary of Contributions}
+
+This dissertation has presented SanRats, an end-to-end multi-tenant SaaS architecture that supports deep tenant-level customization across the frontend, middleware, workflow, and backend layers, and that does so within a unified theoretical framework. The specific contributions are summarised in Table~\ref{tab:c-contributions}.
+
+\begin{table}[ht]
+\centering
+\caption{Summary of contributions across theoretical, architectural, and empirical layers.}
+\label{tab:c-contributions}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Layer} & \textbf{Contribution} & \textbf{Validation} \\
+\midrule
+Theoretical    & MTCP framework, Paradox Coefficient $P(S)$, Feasibility Region $\mathcal{F}$, $\alpha(B)$ & RP2, JP2 \\
+Architectural  & Four-layer reference architecture with shared binding registry & RP1 \\
+Workflow       & Policy-driven orchestration with $O(1)$ artefact scaling & RP3 \\
+Implementation & Reference platform: 8 Spring Boot services, Go middleware, Flowable engine, MF shell, admin portal & Source code, case study \\
+Operational    & Tenant-onboarding compression from days to minutes & Onboarding-effort table \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Conclusions}
+
+The dissertation's central conclusion is that the apparent trade-off between customization depth and operational scalability is an artefact of particular architectural choices, not a law of nature. When every layer of a multi-tenant platform reads from a single binding registry and defers tenant-specific behaviour to external extensions governed by declarative policies, both properties, deep customization and low operational cost, are simultaneously achievable. The MTCP paradox coefficient, which rises sharply from baseline architectures to the SanRats design, quantifies this claim.
+
+Equally important, the dissertation demonstrates that the principles underlying this architecture are portable. Each layer's design is valuable in isolation: the annotation-driven middleware aspect can be retrofitted onto existing Spring Boot backends, the policy-driven workflow engine can replace duplicated process models in existing Flowable deployments, and the manifest-driven shell can be adopted as a gateway for an existing micro-frontend portfolio. Together, these components constitute a coherent platform; separately, they are pragmatic migration paths for teams that cannot rebuild everything at once.
+
+\section{Recommendations and Future Work}
+
+Several directions extend the present work.
+
+\textit{Theory.} The MTCP formalism treats customization depth as an information-theoretic quantity. Alternative formulations grounded in computational-complexity classes, in operational-cost accounting, or in game-theoretic models of tenant-provider incentives, would complement the present treatment. A longitudinal study of how the paradox coefficient evolves over a platform's lifetime, as tenants join, leave, and evolve, would illuminate the dynamic properties of the architecture.
+
+\textit{Architecture.} The binding registry is currently a single PostgreSQL table cluster with TTL- and pub/sub-based reads. A federated registry that synchronises across geographic regions, a registry-as-code variant backed by Git, and a runtime policy hot-reload protocol with formal consistency guarantees in the presence of in-flight requests are open directions.
+
+\textit{Workflow.} The policy-driven engine has been evaluated on moderately complex BPMN processes. Extensions to long-running tokens, deeply nested sub-processes, and heavy human-task interleavings are promising directions. Integration with DMN decision tables and with process-mining pipelines would close the loop between design-time modelling and runtime behaviour.
+
+\textit{Security.} Every extension service is tenant-owned code running in the platform's trust boundary. Sandboxing, tenant-scoped resource quotas, and runtime verification of extension-service contracts are necessary for untrusted-tenant deployments. A formal threat model, complementary to the present functional validation, is future work. Row-level security at the database layer, identified as a defence-in-depth recommendation in Chapter~\ref{ch:methodology}, is a near-term implementation priority.
+
+\textit{Operations.} The platform was evaluated in a single-node Docker Compose environment. Production-scale evaluation under one hundred or more concurrent tenants in a multi-region Kubernetes deployment would substantiate the scalability claims more rigorously. Tail-latency analysis under sustained load and capacity-curve characterisation under heterogeneous workloads are explicit follow-up activities.
+
+\textit{Commercialization.} The go-to-market path outlined in Chapter~\ref{ch:commercialization} is a proposal, not a delivered outcome. Execution of the design-partner pilot phase, with two or three customers, is the immediate next step in moving the platform from research prototype to commercial product. The companion research papers position the team well for academic engagement; converting that academic credibility into commercial design-partner relationships is the primary go-to-market task.
+
+\section{Closing Remark}
+
+The research described in this dissertation occupied the final year of the team's undergraduate programme. It integrates four students' efforts across four architectural layers, three published research papers, and one reference implementation comprising twenty-three coordinated services. The platform is released under a permissive licence in the expectation that other teams, in industry and in academia, will extend it in directions none of us can yet foresee. The deepest customization, after all, is the one we leave for others to imagine.

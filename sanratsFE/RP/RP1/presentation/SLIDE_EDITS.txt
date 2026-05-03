@@ -1,0 +1,80 @@
+
+SLIDE EDITS - COPY PASTE REPLACEMENTS
+======================================
+
+
+------------------------------------------------------------
+SLIDE: Definition / Sub Problem
+------------------------------------------------------------
+
+Multi-tenant SaaS frontends embed tenant-specific conditionals throughout the codebase, creating complexity that grows linearly with tenant count [1]. Existing approaches scale poorly, compromise isolation, or require separate deployment paths [2]. No approach achieves zero tenant-conditional rendering via runtime composition from a single metadata source.
+
+
+------------------------------------------------------------
+SLIDE: Limitations
+------------------------------------------------------------
+
+Template-based (SAP Cloud): Predefined variants only, no arbitrary customization
+Feature flags: Scales O(n) with tenants, creates toggle debt [3]
+Conditional rendering: 28 if-else branches in our baseline, grows per tenant
+Build-time variations: Separate builds per segment, defeats multi-tenancy
+Plugin architectures: Requires pre-exposed extension points, security risks
+
+
+------------------------------------------------------------
+SLIDE: Novel Solution
+------------------------------------------------------------
+
+Manifest-Driven Runtime UI Composition
+
+Shell has zero hardcoded remotes (remotes: {}). A manifest from the binding table determines which components load per tenant, per page, per slot.
+
+* WidgetSlot: Generic slot in any page—loads whatever manifest assigns, zero tenant logic
+* useDynamicRemote: Injects remote scripts at runtime, shares React as singleton
+* Manifest: Maps tenant > page > slot > remote module, same binding table as MW/BE
+
+New tenant = new manifest entry. Zero code changes.
+
+
+------------------------------------------------------------
+SLIDE: The Comparison
+------------------------------------------------------------
+
+Two parallel implementations to validate:
+
+* Baseline: Standard micro-frontend—28 conditionals, 5 hardcoded remotes
+* Ours: Manifest-driven runtime composition—zero conditionals, zero hardcoded remotes
+
+
+------------------------------------------------------------
+SLIDE: The Metrics
+------------------------------------------------------------
+
+Metric                  Baseline      Ours          Change
+Tenant conditionals     28            0             -100%
+Hardcoded remotes       5             0             -100%
+Shell complexity        O(n)          O(1)          Constant
+Per-remote bundle       ~15 KB        ~11 KB        -27%
+Rebuild for tenant      Yes           No            Eliminated
+Deployment              Full redeploy Independent   Zero-downtime
+
+Trade-offs:
+Shell bundle            122 KB        142.5 KB      +17%
+TTFB first load         7 ms          180 ms        +173 ms (cached after)
+
+
+------------------------------------------------------------
+SLIDE: References
+------------------------------------------------------------
+
+[1] Bezemer & Zaidman, "Multi-Tenant SaaS Applications: Maintenance Dream or Nightmare?," CSMR, 2010.
+[2] Chong & Carraro, "Architecture Strategies for Catching the Long Tail," Microsoft, 2006.
+[3] Mahdavi-Hezaveh et al., "Software Development with Feature Toggles," Empirical SE, 2021.
+[4] Peltonen et al., "Motivations, Benefits, and Issues for Adopting Micro-Frontends," IST, 2021.
+[5] Fedytskyi, "Scaling Secure Fintech Applications with Micro Frontends," IEEE Access, 2025.
+[6] Walraven et al., "Middleware for Flexible Multi-Tenant Applications," ACM Middleware, 2011.
+
+
+============================================================
+END
+============================================================

@@ -301,5 +301,76 @@ COMMIT;
 		fmt.Println("Database tables already exist, skipping migration")
 	}
 
+	// Idempotent: ensures the customization-binding tables exist regardless of when
+	// the deployment was first bootstrapped. The handler at /api/cache/refresh and
+	// the customization validator both depend on these two tables.
+	bindingSchemaSQL := `
+BEGIN;
+
+CREATE TABLE IF NOT EXISTS customizations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    customization_id VARCHAR(255) UNIQUE NOT NULL,
+    tenant_id VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    type VARCHAR(100),
+    status VARCHAR(50) DEFAULT 'Pending',
+    config JSONB DEFAULT '{}'::jsonb,
+    version VARCHAR(50),
+    created_at TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'UTC'),
+    updated_at TIMESTAMP DEFAULT (NOW() AT TIME ZONE 'UTC'),
+    approved_at TIMESTAMP,
+    approved_by VARCHAR(255)
+);
+
+CREATE INDEX IF NOT EXISTS idx_customizations_tenant_id ON customizations(tenant_id);
+CREATE INDEX IF NOT EXISTS idx_customizations_status ON customizations(status);
+
+CREATE TABLE IF NOT EXISTS customization_version_bindings (
+    id SERIAL PRIMARY KEY,
+    tenant_id VARCHAR(255) NOT NULL,
+    customization_id VARCHAR(255) NOT NULL,
+    expected_version VARCHAR(50) NOT NULL,
+    binding_source VARCHAR(50) NOT NULL,
+    confidence DECIMAL(5,2) DEFAULT 1.0,
+    is_active BOOLEAN DEFAULT TRUE,
+    expires_at TIMESTAMP,
+    last_verified TIMESTAMP,
+    verification_data JSONB,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP,
+    UNIQUE(tenant_id, customization_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_cvb_tenant_customization ON customization_version_bindings(tenant_id, customization_id);
+CREATE INDEX IF NOT EXISTS idx_cvb_is_active ON customization_version_bindings(is_active);
+CREATE INDEX IF NOT EXISTS idx_cvb_deleted_at ON customization_version_bindings(deleted_at);
+
+INSERT INTO tenant_configs (tenant_id, tenant_name, tier, status, created_by, updated_by)
+VALUES ('manufacturing', 'Manufacturing', 'enterprise', 'active', 'system', 'system')
+ON CONFLICT (tenant_id) DO NOTHING;
+
+INSERT INTO customizations (customization_id, tenant_id, name, description, type, status, version)
+VALUES
+    ('TC-001', 'techcorp', 'TechCorp SSO Integration', 'Enterprise SSO via SAML', 'Integration', 'Approved', '1.0.0'),
+    ('HC-001', 'healthco', 'HIPAA Audit Logger', 'Custom audit logging for HIPAA compliance', 'Security', 'Approved', '1.0.0'),
+    ('MFG-001', 'manufacturing', 'Shift-Based Attendance', 'Three-shift rotational attendance rules', 'Business Logic', 'Approved', '1.0.0')
+ON CONFLICT (customization_id) DO NOTHING;
+
+INSERT INTO customization_version_bindings (tenant_id, customization_id, expected_version, binding_source, confidence, is_active, last_verified)
+VALUES
+    ('techcorp', 'TC-001', '1.0.0', 'manual', 1.0, TRUE, NOW()),
+    ('healthco', 'HC-001', '1.0.0', 'manual', 1.0, TRUE, NOW()),
+    ('manufacturing', 'MFG-001', '1.0.0', 'manual', 1.0, TRUE, NOW())
+ON CONFLICT (tenant_id, customization_id) DO NOTHING;
+
+COMMIT;
+`
+	if err := db.Exec(bindingSchemaSQL).Error; err != nil {
+		return fmt.Errorf("failed to ensure customization binding schema: %w", err)
+	}
+	fmt.Println("✓ Customization binding schema ensured")
+
 	return nil
 }

@@ -1,0 +1,9 @@
+\thispagestyle{fancy}
+\addcontentsline{toc}{chapter}{Abstract}
+\abstractheading
+\begin{abstractbody}
+This individual summary report presents the middleware layer of the SanRats multi-tenant SaaS platform and the theoretical framework, the Multi-Tenant Customization Paradox (MTCP), that underpins its design. The middleware is a Go (Gin) gateway with embedded Open Policy Agent. Every inbound request is classified as either standard (no active customizations) or extended; extended requests are evaluated against a formal validation function $V(R) = A \wedge M \wedge K$ composed of authorisation, applicability, and version-compatibility predicates. Invalid requests are rejected at the network edge, eliminating their propagation through the service chain and saving approximately 73\% of the wasted compute per invalid request relative to a deep-rejection baseline. Shadow-mode evaluation and deterministic gradual-rollout mechanisms support safe customization-policy promotion. The MTCP framework formalises the previously informal trade-off between codebase unity and customization depth as an information-theoretic paradox coefficient and derives two architectural design principles (shared artefact with varying policy; edge rejection) that guide the platform's layered design. Empirical validation on the loan-approval case study confirms that the SanRats architecture raises the paradox coefficient by approximately 1.9$\times$ over baseline architectures, supporting the claim that deep customization and high codebase unity can coexist when every layer reads from a shared binding registry.
+
+\vspace{6pt}
+\noindent\textbf{Keywords:} Multi-tenancy; policy-as-code; middleware; Open Policy Agent; MTCP; SaaS customization.
+\end{abstractbody}

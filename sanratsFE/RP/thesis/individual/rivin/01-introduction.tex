@@ -1,0 +1,33 @@
+\chapter{Introduction}
+\label{ch:r-introduction}
+
+\section{Background}
+
+Multi-tenant Software-as-a-Service (SaaS) platforms serve many independent organisations from a single shared codebase. The economic argument for SaaS, that one codebase change reaches every customer, depends on the codebase remaining genuinely shared. Enterprise tenants, however, demand per-tenant customization not only of business logic but of the user interface: different tenants expect different page layouts, different widgets in the same logical page, different themes, and different navigation models that reflect their domain vocabulary.
+
+Traditional micro-frontend deployments resolve this by configuring remote-module endpoints at build time. When a tenant-specific micro-frontend is added, the host's webpack configuration is updated, the host is rebuilt, and the new bundle is deployed. The first few times this works fine. The hundredth time, it has reintroduced exactly the per-tenant artefact explosion that motivates a shared instance in the first place. Build-time coupling is the silent killer of multi-tenant micro-frontend deployments.
+
+\section{Research Gap}
+
+Published micro-frontend work~\cite{peltonen2021, fedytskyi2025} identifies the runtime composition challenge but stops short of integrating runtime composition with a centralised binding registry that serves as the cross-layer source of truth. The Force.com platform~\cite{weissman2009} achieves runtime UI composition through a metadata-driven model, but at the cost of vendor lock-in to a proprietary platform language (Apex) and proprietary storage. An open-source, standards-based equivalent that combines Webpack Module Federation with a shared multi-tenant binding registry has not, to our knowledge, been published.
+
+\section{Research Problem}
+
+How can a single shell application deliver deep per-tenant UI variation at runtime, sharing state and design-system primitives with tenant-owned remotes, without hard-coding tenant references in the host's webpack configuration and without rebuilding the host per tenant?
+
+\section{Research Objectives}
+
+The author's specific objectives within the SanRats team project were:
+
+\begin{enumerate}[leftmargin=*]
+  \item Design a manifest protocol backed by the shared binding registry that resolves per-tenant slot-to-remote mappings.
+  \item Implement a shell application whose webpack configuration declares no hardcoded remotes; remote endpoints are resolved at runtime through the manifest.
+  \item Implement the \texttt{useDynamicRemote} React hook that performs the runtime import via Webpack's low-level Module Federation APIs, including caching, error boundaries, and observability instrumentation.
+  \item Define a versioned host-API contract for authentication, theming, routing, and shared utilities, exposed to remotes through a React context.
+  \item Integrate the shell with the admin portal so that policy-management actions taken in the portal are visible to tenant users within seconds.
+  \item Evaluate the implementation on a loan-approval case study with three representative tenants (TechCorp, HealthCare Inc, Manufacturing) and five tenant-specific remotes.
+\end{enumerate}
+
+\section{Significance}
+
+The frontend layer is the user's window on the entire multi-tenant platform. If the window is honest, that is, if every pixel shown to the tenant corresponds to a deliberate, audited binding in the shared registry, then the platform's deeper customization mechanisms (middleware policies, backend extensions, workflow injections) gain a coherent UI surface. If the window is dishonest, then no amount of policy rigour at deeper layers compensates for tenants seeing UI that contradicts what the registry actually grants them.

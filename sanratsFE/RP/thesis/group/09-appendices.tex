@@ -1,0 +1,98 @@
+\chapter{Architecture Diagrams}
+\label{app:diagrams}
+
+This appendix collects the full-page architecture diagrams referenced in the main text.
+
+\section{Four-Layer System Overview}
+
+The four-layer architecture sketched in Figure~\ref{fig:m-arch} of Chapter~\ref{ch:methodology} is reproduced here at full scale for reference; an enlarged version showing the cross-layer data flow is included in the supplementary materials shipped with the source release.
+
+\section{Binding Registry Schema}
+
+The PostgreSQL schema underlying the binding registry comprises three core tables (\texttt{policy\_templates}, \texttt{policy\_versions}, \texttt{tenant\_policy\_bindings}). Their full DDL appears in the deployment guide (Appendix~\ref{app:deploy}); a short excerpt of the most important columns is reproduced inline in Table~\ref{tab:m-registry} of Chapter~\ref{ch:methodology}.
+
+\section{Validation Decision Flow}
+
+The validation decision flow at the middleware (the implementation of $V(R) = A \wedge M \wedge K$) is presented in detail in RP1 (Appendix~\ref{app:papers}). The flow short-circuits at the first failed predicate, yielding HTTP responses with explicit denial codes (\texttt{CUSTOMIZATION\_ID\_REQUIRED}, \texttt{INVALID\_CUSTOMIZATION\_ID}, \texttt{CUSTOMIZATION\_NOT\_SUPPORTED}).
+
+\chapter{API and Interface Specifications}
+\label{app:api}
+
+This appendix would, in the printed final submission, contain the full OpenAPI 3.0 specifications for each public service. The interface inventory is summarised below; the full YAML files ship with the source release.
+
+\section{Middleware API}
+\begin{itemize}[leftmargin=*]
+  \item \texttt{POST /v1/decide} -- evaluate $V(R)$ for a candidate request
+  \item \texttt{GET /v1/manifest/\{tenantId\}} -- derive the runtime UI manifest from the binding registry
+  \item \texttt{POST /v1/policies} -- register a new policy version (admin)
+  \item \texttt{POST /v1/policies/\{id\}/promote} -- promote a shadow policy to active (admin)
+\end{itemize}
+
+\section{TABEPM API}
+\begin{itemize}[leftmargin=*]
+  \item \texttt{GET /v1/extensions} -- list registered extension points
+  \item \texttt{GET /v1/bindings/\{tenantId\}} -- list active bindings for a tenant
+  \item \texttt{POST /v1/bindings} -- create a new tenant binding
+  \item \texttt{PATCH /v1/bindings/\{id\}} -- update a binding (status, parameters)
+\end{itemize}
+
+\section{Domain Service APIs}
+The four core domain services (employee, leave, attendance, payroll) expose conventional REST interfaces; their endpoints follow standard CRUD conventions.
+
+\chapter{Selected Code Listings}
+\label{app:code}
+
+This appendix reproduces selected code listings whose detail is important to the contributions of the dissertation.
+
+\section{The \texttt{useDynamicRemote} Hook}
+The frontend hook responsible for runtime Module Federation imports lives in [sanratsFE/packages/shell/src/hooks/useDynamicRemote.ts](sanratsFE/packages/shell/src/hooks/useDynamicRemote.ts) and is approximately 220 lines. Its core, including the script injection, container initialisation, and error-boundary wrapping, is described in Chapter~\ref{ch:methodology}.
+
+\section{The \texttt{@ExtensionPoint} Annotation and Aspect}
+The annotation definition (Listing~\ref{lst:extpoint}) and the core aspect dispatch (Listing~\ref{lst:aspect}) are reproduced inline in Chapters~\ref{ch:methodology} and \ref{ch:testing} respectively.
+
+\section{Representative Rego Policy}
+Listing~\ref{lst:rego-customization} of Chapter~\ref{ch:methodology} reproduces the customization-entitlement policy in its entirety. The full policy bundle, including \texttt{route.customization} and \texttt{customization.approval} packages, ships with the source release.
+
+\section{BPMN Process Definition}
+The \texttt{policyDrivenApproval} BPMN model is at \texttt{sanratsWMC3.0/sample-bpmn/policy-driven-approval.bpmn20.xml}. Its activities and injection-point annotations are summarised in Chapter~\ref{ch:methodology}.
+
+\chapter{Deployment and Operations Guide}
+\label{app:deploy}
+
+This appendix provides deployment instructions for the reference implementation.
+
+\section{Local Development}
+\begin{enumerate}[leftmargin=*]
+  \item Clone the SanRats repository.
+  \item Ensure Docker Engine 24+ and Docker Compose 2.20+ are installed.
+  \item From the repository root, run \texttt{docker compose up -d}.
+  \item Wait approximately 90 seconds for all 23 services to reach a healthy state.
+  \item Open \texttt{http://localhost:4000} for the tenant-facing shell and \texttt{http://localhost:5927} for the admin portal.
+\end{enumerate}
+
+\section{Database Migrations}
+Migrations are managed with Flyway and execute automatically on each Spring Boot service's startup. The PostgreSQL schema is fully recreated by re-running the bootstrap process; no destructive schema rewrite is needed during normal operation.
+
+\section{Environment Configuration}
+Each service reads configuration from environment variables. The complete environment-variable inventory is provided in the repository's \texttt{.env.example} file. Production deployments override sensitive values (database credentials, JWT signing keys) through the orchestrator's secrets management.
+
+\chapter{Extended Test Results}
+\label{app:tests}
+
+This appendix would, in the printed final submission, contain the complete numerical results of the load and chaos-engineering experiments summarised in Chapter~\ref{ch:results}, including per-request latency distributions, per-fault-class recovery times, and per-tenant throughput measurements.
+
+The integration test harness \texttt{test\_tenant\_flows\_clean.ps1} drives eight scenarios; pass/fail status with explicit denial-code assertions is reported in the harness's own structured output. The full output of a representative run (approximately 80 lines of structured log) is included in the supplementary materials.
+
+\chapter{Companion Research Papers}
+\label{app:papers}
+
+This appendix reproduces the three peer-reviewed companion research papers in their submitted forms:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{RP1.} ``An Annotation-Driven Extension Architecture for Deep Customization in Multi-Tenant Software-as-a-Service Platforms'' (IEEE conference, 6 pages).
+  \item \textbf{RP2.} ``The Multi-Tenant Customization Paradox: Formalising the Intrinsic Conflict Between Scalable Shared Codebases and Tenant-Specific Operational Customization'' (IEEE conference, 6 pages).
+  \item \textbf{JP2.} ``The Multi-Tenant Customization Paradox'' (ACM TOSEM journal, $\sim$15 pages, expanded version of RP2).
+  \item \textbf{RP3.} ``Policy-Driven Service Orchestration for Multi-Tenant Workflow Platforms: A Runtime Injection Approach'' (IEEE conference, 6 pages).
+\end{itemize}
+
+The PDFs are bundled with the dissertation submission package; their LaTeX sources reside in \texttt{sanratsFE/RP/RP1/}, \texttt{sanratsFE/RP/RP2/}, and \texttt{sanratsFE/RP/RP3/} of the project repository.

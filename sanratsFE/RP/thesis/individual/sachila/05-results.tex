@@ -1,0 +1,106 @@
+\chapter{Results and Discussion}
+\label{ch:s-results}
+
+This chapter reports the empirical results of the workflow engine's evaluation. Section~\ref{sec:s-scale} presents the scalability results. Section~\ref{sec:s-latency} the latency overhead. Section~\ref{sec:s-onboarding} the onboarding effort. Section~\ref{sec:s-find} consolidates findings; Section~\ref{sec:s-disc} discusses limitations.
+
+\section{Scalability}
+\label{sec:s-scale}
+
+The number of BPMN model artefacts is one regardless of tenant count. Policy artefacts scale with tenant-specific customization depth, but policies are small, versioned, and governed independently of the model. Figure~\ref{fig:s-scale} compares model-artefact counts across three architectures.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=5cm,
+  ybar=2pt, bar width=10pt,
+  xlabel={Number of Tenants $n$},
+  ylabel={Workflow model artefacts},
+  symbolic x coords={1, 10, 50, 100},
+  xtick=data,
+  enlarge x limits=0.18,
+  ymin=0, ymax=115,
+  ytick={0,25,50,75,100},
+  nodes near coords, nodes near coords style={font=\tiny},
+  grid=major, grid style={gray!20},
+  legend style={font=\scriptsize, at={(0.02,0.97)}, anchor=north west, draw=none, fill=white, fill opacity=0.85},
+]
+\addplot[fill=red!70, draw=none] coordinates {(1,1) (10,10) (50,50) (100,100)};
+\addlegendentry{B1 model-per-tenant $O(N)$}
+\addplot[fill=orange!70, draw=none] coordinates {(1,1) (10,1) (50,1) (100,1)};
+\addlegendentry{Configurable BPMN $O(1)$}
+\addplot[fill=green!60!black, draw=none] coordinates {(1,1) (10,1) (50,1) (100,1)};
+\addlegendentry{SanRats P1/P2 $O(1)$}
+\end{axis}
+\end{tikzpicture}
+\caption{Workflow model-artefact count vs.\ tenant count across three architectures. Configurable BPMN and SanRats both achieve $O(1)$, but configurable BPMN binds variants at design time while SanRats binds at runtime.}
+\label{fig:s-scale}
+\end{figure}
+
+The reduction is structural rather than incremental. Each new tenant in B1 forces creation of a new BPMN model, a new deployment, and a new operational surface. In SanRats, a new tenant becomes a row in the policy registry; the BPMN model itself is unchanged.
+
+\section{Latency Overhead}
+\label{sec:s-latency}
+
+Runtime policy injection introduces predictable, decomposable overhead. The decomposition is
+\[
+T_{\mathrm{activity}} = T_{\mathrm{base}} + T_{\mathrm{lookup}} + \sum_{k=1}^{m} T_{\mathrm{inject}}(k)
+\]
+where $m$ is the number of applicable policies. Figure~\ref{fig:s-latency} shows the per-tenant injection-overhead breakdown for the case study.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=4.5cm,
+  xbar stacked,
+  xlabel={Latency (ms)},
+  xmin=0, xmax=520,
+  ytick=data,
+  symbolic y coords={T1single, T2multi},
+  yticklabels={Tenant 1 (single policy), Tenant 2 (multi-policy)},
+  legend style={font=\scriptsize, at={(0.5,-0.35)}, anchor=north, legend columns=-1, draw=none},
+  bar width=14pt,
+]
+\addplot+[fill=gray!40, draw=none] coordinates {(8,T1single) (10,T2multi)};
+\addlegendentry{policy lookup}
+\addplot+[fill=blue!40, draw=none] coordinates {(180,T1single) (247,T2multi)};
+\addlegendentry{fraud-check}
+\addplot+[fill=orange!60, draw=none] coordinates {(0,T1single) (229,T2multi)};
+\addlegendentry{risk-assessment}
+\end{axis}
+\end{tikzpicture}
+\caption{Injection-overhead breakdown. Tenant~1 invokes a single policy (lookup + fraud-check). Tenant~2 chains two policies for a total injection time of approximately 476~ms.}
+\label{fig:s-latency}
+\end{figure}
+
+Policy lookups complete consistently in under 10~ms (a cached PostgreSQL query against an indexed registry). The dominant variance is in external service invocation, where latency ranges from 100 to 500~ms depending on payload size and computational complexity.
+
+\section{Onboarding Effort}
+\label{sec:s-onboarding}
+
+In the model-per-tenant baseline, onboarding a new tenant with specialised validation logic requires copying and adapting a BPMN model, validating it with stakeholders, redeploying, and regression-testing the entire platform. The process spans hours to days. In SanRats, onboarding reduces to registering a single policy entry through the admin portal: the operator selects the target process and activity, declares the injection point, names the action endpoint, and sets the quality-of-service parameters (timeout, retry budget, fallback). Tenant~2 in the case study was onboarded via one such submission. End-to-end elapsed time, from API submission to first successful end-to-end execution carrying the new policy, was under five minutes.
+
+\section{Findings}
+\label{sec:s-find}
+
+The evaluation supports five findings.
+
+\textbf{F1.} Separating model governance from policy governance is the key architectural move that unlocks $O(1)$ model artefacts with unbounded customization depth. Policies and models evolve at independent cadences with independent audit trails.
+
+\textbf{F2.} ON\_ERROR policies are first-class design elements, not merely exception handlers. Tenants frequently express custom compensation logic (rolling back partial state, escalating to specific roles, dispatching tenant-specific notifications) that belongs in ON\_ERROR rather than in a generic exception path.
+
+\textbf{F3.} Per-tenant circuit breakers and bulkheads are necessary to prevent cross-tenant failure correlation. Without per-tenant scoping, one tenant's misbehaving extension can drag down platform throughput for unrelated tenants.
+
+\textbf{F4.} Deterministic policy resolution (stable sort over priority, specificity, version, id) is critical for stable production behaviour. Non-deterministic ordering produces unpredictable latency and makes debugging effectively impossible.
+
+\textbf{F5.} The per-injection execution ledger is more than an audit artefact: operators rely on it during incident investigation to identify exactly which policy failed, on which tenant, at which activity, with what input and output. Treating it as a first-class architectural component rather than a post-hoc log was correct.
+
+\section{Discussion and Limitations}
+\label{sec:s-disc}
+
+The evaluation covers BPMN processes of moderate complexity. Long-running tokens (process instances spanning days to weeks), deeply nested sub-processes, and heavy human-task interleavings remain to be studied systematically. Policy hot-reload with formal consistency guarantees in the presence of in-flight process instances is an open question; the present implementation delegates this question to a per-policy migration plan.
+
+Integration with DMN-based decision tables would close the loop between process modelling and decision modelling. Today, decisions encoded in tenant policies operate in a parallel universe to decisions encoded in DMN tables; a unified policy-and-decision substrate would simplify governance and reduce drift.
+
+Policy composition (combining multiple tenant policies on a shared template) for tenant federations (e.g., a parent organisation with multiple subsidiaries) is identified as a near-term enhancement.

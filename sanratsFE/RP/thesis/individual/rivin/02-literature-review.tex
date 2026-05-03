@@ -1,0 +1,41 @@
+\chapter{Literature Review}
+\label{ch:r-literature}
+
+This chapter surveys prior work in the four areas most directly relevant to the frontend contribution: micro-frontend architectures, Module Federation as a runtime composition mechanism, runtime UI composition through metadata registries, and shared state and design-system coordination across federated user interfaces.
+
+\section{Micro-Frontend Architectures}
+
+Peltonen et al.~\cite{peltonen2021} provide a multivocal literature review of the micro-frontend movement. They identify three principal motivations: independent team ownership of frontend modules, independent deployment pipelines, and the ability to mix multiple frontend frameworks in a single application without forcing monolithic upgrades. Modular composition introduces coordination costs around shared state, design systems, and cross-module routing, and the survey catalogues the resulting trade-offs.
+
+Empirical work on micro-frontends in regulated environments~\cite{fedytskyi2025} reports concrete deployment-time and resource-consumption benefits, particularly when the host shell remains stable while individual remotes evolve at independent cadences. The same study, however, observes that build-time coupling between host and remotes reintroduces deployment friction whenever the host's manifest of registered remotes changes.
+
+\section{Module Federation as a Runtime Composition Mechanism}
+
+Webpack Module Federation~\cite{fedytskyi2025} is the de facto standard mechanism for runtime composition in JavaScript-based micro-frontend deployments. Its conceptual model treats each remote module as a self-contained bundle that exposes named entry points and shares a designated set of singleton libraries (typically React, the router, and design-system primitives) with its host.
+
+Most published Module Federation deployments configure the set of remotes in the host's webpack configuration at build time. This produces a deployment-time coupling between the host and every remote: adding a new remote requires touching the host's configuration, rebuilding the host, and redeploying it. Three published variations have attempted to reduce this coupling, but each retains a residual build-time dependency: \textit{pluggable manifests} (where the manifest of remotes is loaded at runtime but the available remote names are fixed at build time), \textit{remote-discovery proxies} (where a server-side proxy proxies remote bundle URLs but the host still hardcodes proxy endpoints), and \textit{micro-frontend-as-a-service platforms} (which abstract over the federation layer but introduce platform-level lock-in).
+
+\section{Runtime UI Composition through Metadata Registries}
+
+The Force.com platform~\cite{weissman2009} demonstrates that a metadata-driven runtime composition model can deliver deep per-tenant UI variability without per-tenant builds. The platform's universal data dictionary, page-layout metadata, and component registry combine to produce a tenant-specific UI from a single shared platform image.
+
+Force.com's commercial success validates the architectural idea but at the cost of three forms of vendor lock-in: language lock-in (custom logic in the platform-specific Apex language), storage lock-in (closed metadata storage format), and runtime lock-in (closed cloud runtime). These costs are acceptable for some buyers but unacceptable for others, particularly those with regulatory constraints, sovereignty requirements, or large existing investments in open-source toolchains. An open-source, standards-based equivalent has been an unmet need for some years.
+
+\section{Shared State and Design-System Coordination}
+
+When multiple remotes participate in a single shell, they must agree on a contract for shared state (authentication, current user, theme, locale) and on a shared design-system vocabulary (button shapes, form layouts, navigation primitives). The micro-frontend literature treats this contract under several names: ``host API'', ``shell contract'', ``platform context'', or simply ``the shared state singleton''. Recent work~\cite{peltonen2021} highlights that drift in this contract is a leading cause of subtle integration failures in production federated deployments.
+
+The remedy proposed in the literature is some combination of: (i)~explicit versioning of the shared-state schema, (ii)~load-time compatibility checks that reject incompatible host-remote pairs, (iii)~singleton enforcement for shared libraries (one React tree, one router, one design-system instance), and (iv)~observability instrumentation that exposes contract violations to operators rather than letting them surface as opaque runtime errors.
+
+\section{Gap Addressed by This Report}
+
+The specific gap addressed in this report is the absence of a manifest-driven, registry-backed runtime composition mechanism for Webpack Module Federation that:
+
+\begin{itemize}[leftmargin=*]
+  \item declares zero hardcoded remotes in the host's webpack configuration,
+  \item resolves the host-remote contract at runtime through a metadata service backed by the shared multi-tenant binding registry,
+  \item enforces an explicit, versioned host-API contract with load-time compatibility checks,
+  \item and accomplishes all of this with non-proprietary, open-source components.
+\end{itemize}
+
+The implementation described in subsequent chapters fills exactly this gap.

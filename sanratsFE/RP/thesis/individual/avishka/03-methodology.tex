@@ -1,0 +1,152 @@
+\chapter{Methodology}
+\label{ch:a-methodology}
+
+This chapter presents the design of the SanRats backend. Section~\ref{sec:a-mesh} sketches the service mesh. Section~\ref{sec:a-annot} defines the \texttt{@ExtensionPoint} annotation. Section~\ref{sec:a-modes} formalises the three execution modes. Section~\ref{sec:a-fallback} treats the four fallback policies. Section~\ref{sec:a-data} covers data isolation and JSONB-based schema extension. Section~\ref{sec:a-events} describes the asynchronous event substrate.
+
+\section{Service Mesh}
+\label{sec:a-mesh}
+
+The backend is decomposed into eight Spring Boot 3.3 microservices on JDK 23. Figure~\ref{fig:a-mesh} sketches their relationships and the cross-cutting flows.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 0.7cm,
+  svc/.style={draw, rounded corners=3pt, fill=#1, minimum width=2.0cm, minimum height=0.6cm, font=\scriptsize, align=center, thick},
+  arr/.style={->, semithick, >=Stealth, gray!70},
+]
+\node[svc=red!12] (tab) {TABEPM\\:8085};
+\node[svc=blue!12, below left=0.6cm and 1.2cm of tab] (emp) {employee\\:8081};
+\node[svc=blue!12, below=0.6cm of tab, xshift=-1.0cm] (lv) {leave\\:8082};
+\node[svc=blue!12, below=0.6cm of tab, xshift=1.0cm] (att) {attendance\\:8083};
+\node[svc=blue!12, below right=0.6cm and 1.2cm of tab] (pay) {payroll\\:8084};
+\node[svc=orange!18, below=2.0cm of emp] (tc) {techcorp-cust\\:8091};
+\node[svc=green!15, below=2.0cm of lv, xshift=0.5cm] (hc) {healthcare-cust\\:8092};
+\node[svc=yellow!22, below=2.0cm of att, xshift=-0.5cm] (mfg) {manufacturing-cust\\:8093};
+\node[svc=gray!18, below=2.0cm of pay] (mq) {RabbitMQ};
+
+\draw[arr] (emp) -- (tab) node[midway, left, font=\tiny]{bind?};
+\draw[arr] (lv) -- (tab);
+\draw[arr] (att) -- (tab);
+\draw[arr] (pay) -- (tab);
+\draw[arr] (emp) -- (tc);
+\draw[arr] (lv) -- (hc);
+\draw[arr] (lv) -- (mfg);
+\draw[arr] (pay) -- (tc);
+\draw[arr, dashed] (emp.south east) -- (mq.north west);
+\draw[arr, dashed] (lv.south east) -- (mq);
+\draw[arr, dashed] (pay) -- (mq);
+\end{tikzpicture}
+\caption{Backend service mesh. Four core services (employee, leave, attendance, payroll) consult TABEPM for binding lookups and dispatch to tenant-customization services. RabbitMQ carries asynchronous events.}
+\label{fig:a-mesh}
+\end{figure}
+
+TABEPM (Tenant \& Extension Policy Engine Platform) is the binding-registry-facing service. The four core domain services (employee, leave, attendance, payroll) consult TABEPM via a cached client at \texttt{@ExtensionPoint} interception. The three tenant-customization services (techcorp, healthcare, manufacturing) implement the per-tenant logic invoked through the extension framework.
+
+\section{The \texttt{@ExtensionPoint} Annotation}
+\label{sec:a-annot}
+
+Methods eligible for tenant-specific override carry the \texttt{@ExtensionPoint} annotation. Listing~\ref{lst:a-annotation} reproduces the annotation's full definition.
+
+\begin{lstlisting}[language=Java, caption={The \texttt{@ExtensionPoint} annotation.}, label={lst:a-annotation}]
+@Target(ElementType.METHOD)
+@Retention(RetentionPolicy.RUNTIME)
+public @interface ExtensionPoint {
+    /** Unique key, e.g., "leave.approval.workflow". */
+    String key();
+    /** Default execution mode (overridable per binding). */
+    ExecutionMode mode() default ExecutionMode.BEFORE;
+    /** Behaviour when the tenant service fails. */
+    FallbackPolicy fallbackPolicy() default FallbackPolicy.USE_DEFAULT;
+    /** Per-call timeout in milliseconds (0 = framework default). */
+    int timeoutMs() default 0;
+    /** Human-readable description for the binding-registry UI. */
+    String description() default "";
+}
+\end{lstlisting}
+
+Ten extension points are declared across the domain services in the case study, including \texttt{employee.validation.rules}, \texttt{employee.onboarding.workflow}, \texttt{leave.balance.calculation}, \texttt{leave.approval.workflow}, and \texttt{leave.eligibility.check}.
+
+\section{Three Execution Modes}
+\label{sec:a-modes}
+
+Figure~\ref{fig:a-modes} visualises the three modes. In all three, the AOP aspect resolves the binding for the current tenant and dispatches accordingly.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.4cm and 0.7cm,
+  step/.style={draw, rounded corners=2pt, fill=#1, minimum width=2.4cm, minimum height=0.7cm, font=\scriptsize, align=center, thick},
+  arr/.style={->, semithick, >=Stealth},
+  title/.style={font=\small\bfseries},
+]
+% BEFORE
+\node[title] (tb) {BEFORE};
+\node[step=blue!18, below=0.3cm of tb] (b1) {Tenant\\service};
+\node[step=green!18, below=of b1] (b2) {Default\\method};
+\node[step=gray!12, below=of b2] (b3) {Result};
+\draw[arr] (b1) -- (b2) node[midway, right, font=\tiny]{enriched args};
+\draw[arr] (b2) -- (b3);
+
+% AFTER
+\node[title, right=2.4cm of tb] (ta) {AFTER};
+\node[step=green!18, below=0.3cm of ta] (a1) {Default\\method};
+\node[step=blue!18, below=of a1] (a2) {Tenant\\service};
+\node[step=gray!12, below=of a2] (a3) {Result};
+\draw[arr] (a1) -- (a2) node[midway, right, font=\tiny]{result};
+\draw[arr] (a2) -- (a3);
+
+% REPLACE
+\node[title, right=2.4cm of ta] (tr) {REPLACE};
+\node[step=blue!18, below=0.3cm of tr] (r1) {Tenant\\service};
+\node[step=gray!10, draw=gray!50, below=of r1, text=gray!50] (r2) {Default\\method};
+\draw[red!50, very thick] (r2.south west) -- (r2.north east);
+\node[step=gray!12, below=of r2] (r3) {Result};
+\draw[arr] (r1) -- (r3.north) node[midway, right, font=\tiny]{direct};
+\end{tikzpicture}
+\caption{Three execution modes: BEFORE enriches input; AFTER transforms output; REPLACE bypasses the default entirely.}
+\label{fig:a-modes}
+\end{figure}
+
+The binding-registry uniqueness constraint on (\texttt{tenant\_id}, \texttt{extension\_key}) ensures at most one binding applies per extension point per tenant, eliminating execution-ordering ambiguity. The mode declared on the annotation is the default; a binding may override the mode per tenant.
+
+\section{Four Fallback Policies}
+\label{sec:a-fallback}
+
+When the tenant extension service is unreachable, slow, or returns an error, the aspect applies the annotation's declared fallback policy. Table~\ref{tab:a-fallback} summarises the four policies.
+
+\begin{table}[ht]
+\centering
+\caption{Four fallback policies.}
+\label{tab:a-fallback}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Policy} & \textbf{Behaviour on failure} & \textbf{Use case} \\
+\midrule
+\texttt{USE\_DEFAULT} & Run the default method as if no binding existed & Common case; safe degradation \\
+\texttt{FAIL}         & Throw \texttt{ExtensionPointException}; propagate to caller & Critical compliance flows \\
+\texttt{RETRY}        & Retry once with exponential backoff before falling back to default & Transient-failure-prone tenants \\
+\texttt{SKIP}         & Return null (objects) or the type's default primitive value & Pure side-effect extensions \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Fallback policy is an annotation-site concern (declared by the extension-point author) rather than a hidden behaviour of the framework. Operators reading a service's source code see at the join point exactly what happens when the tenant extension fails.
+
+\section{Tenant Data Isolation and Schema Extension}
+\label{sec:a-data}
+
+\subsection{Tenant filtering}
+Every domain table carries a \texttt{tenant\_id} discriminator column. A tenant-aware base repository (Spring Data JPA) appends \texttt{tenant\_id = ?} to every query automatically, drawing the value from the request's \texttt{X-Tenant-ID} header propagated through Spring's MDC (Mapped Diagnostic Context). Row-level security at the database layer is identified as a defence-in-depth recommendation; the present implementation enforces tenancy at the application layer.
+
+\subsection{Schema extension via JSONB}
+Per-tenant attributes that do not warrant a column on a core table are stored in an \texttt{entity\_extensions} table keyed by (\texttt{tenant\_id}, \texttt{entity\_type}, \texttt{entity\_id}) with a JSONB body column carrying the tenant-specific attributes. The table is indexed both on the composite key (for direct lookups) and via a GIN index on the body (for queries that filter on extension-attribute values). A type-safe repository projects JSONB documents into Java classes registered per tenant: the projection layer uses Jackson's \texttt{ObjectMapper} with a tenant-keyed registry of target types, so per-tenant extensions appear to the rest of the service code as ordinary domain attributes rather than as JSONB blobs.
+
+\section{Asynchronous Event Substrate}
+\label{sec:a-events}
+
+Domain events flow between services through RabbitMQ topic exchanges. Routing keys embed the tenant identifier (e.g., \texttt{tenant.acme.leave.approved}); every consumer validates that the message's tenant context matches the current request, dead-lettering mismatches with a clear diagnostic.
+
+The choice between synchronous (REST) and asynchronous (RabbitMQ) extension dispatch is a per-binding decision. BEFORE-mode and AFTER-mode bindings are typically synchronous (the caller awaits the tenant service's response). REPLACE-mode bindings on long-running operations may be asynchronous, with the tenant service publishing the result event when ready.

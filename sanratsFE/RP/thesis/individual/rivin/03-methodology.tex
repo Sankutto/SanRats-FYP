@@ -1,0 +1,156 @@
+\chapter{Methodology}
+\label{ch:r-methodology}
+
+This chapter presents the design of the SanRats frontend layer. Section~\ref{sec:r-arch} sketches the high-level architecture. Section~\ref{sec:r-bootstrap} details the shell bootstrap sequence. Section~\ref{sec:r-hook} presents the dynamic remote-resolution hook. Section~\ref{sec:r-host} describes the host-API contract. Section~\ref{sec:r-admin} explains the admin-portal integration.
+
+\section{Architecture Overview}
+\label{sec:r-arch}
+
+Figure~\ref{fig:r-arch} shows the frontend's runtime topology. A single shell application, deployed once per environment, federates with a variable number of tenant-specific remotes. The shell discovers remotes at runtime through a manifest endpoint served by the middleware (which itself derives the manifest from the shared binding registry).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.7cm,
+  shell/.style={draw, rounded corners=3pt, fill=orange!18, minimum width=3.6cm, minimum height=1.0cm, font=\small, align=center, thick},
+  rem/.style={draw, rounded corners=3pt, fill=blue!10, minimum width=2.6cm, minimum height=0.7cm, font=\scriptsize, align=center, thick},
+  api/.style={draw, rounded corners=3pt, fill=green!12, minimum width=3.4cm, minimum height=0.7cm, font=\scriptsize, align=center, thick},
+  arr/.style={->, semithick, >=Stealth},
+]
+\node[shell] (shell) {SanRats Shell\\port 4000};
+\node[api, above=0.7cm of shell] (mw) {Middleware (Go) :8080\\manifest endpoint};
+\node[rem, below=0.6cm of shell, xshift=-4.2cm] (r1) {tech-onboarding\\:4001};
+\node[rem, below=0.6cm of shell, xshift=-2.1cm] (r2) {healthcare-license\\:4002};
+\node[rem, below=0.6cm of shell] (r3) {tech-commission\\:4003};
+\node[rem, below=0.6cm of shell, xshift=2.1cm] (r4) {manufacturing-leave\\:4004};
+\node[rem, below=0.6cm of shell, xshift=4.2cm] (r5) {tech-project-approval\\:4005};
+\draw[arr] (shell) -- (mw) node[midway, right, font=\tiny]{GET manifest};
+\draw[arr] (shell) -- (r1);
+\draw[arr] (shell) -- (r2);
+\draw[arr] (shell) -- (r3);
+\draw[arr] (shell) -- (r4);
+\draw[arr] (shell) -- (r5);
+\end{tikzpicture}
+\caption{Frontend runtime topology. The shell federates with five tenant remotes; the manifest-resolution path goes through the middleware.}
+\label{fig:r-arch}
+\end{figure}
+
+\section{Shell Bootstrap Sequence}
+\label{sec:r-bootstrap}
+
+Figure~\ref{fig:r-bootstrap} traces the shell's bootstrap sequence as a timeline of interactions between the user, the shell, the middleware, and the relevant remote.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.4cm and 1.6cm,
+  actor/.style={font=\small\bfseries},
+  msg/.style={->, semithick, >=Stealth},
+  rmsg/.style={<-, semithick, >=Stealth},
+  lbl/.style={font=\scriptsize, midway, above, sloped},
+]
+\node[actor] (u) {User};
+\node[actor, right=of u] (s) {Shell};
+\node[actor, right=of s] (m) {Middleware};
+\node[actor, right=of m] (r) {Remote};
+\foreach \n/\t in {u/U, s/S, m/M, r/R} {
+  \draw[gray!50] (\n) -- ++(0,-6.0);
+}
+\coordinate (u1) at ($(u)+(0,-0.5)$);
+\coordinate (s1) at ($(s)+(0,-0.5)$);
+\coordinate (m1) at ($(m)+(0,-0.5)$);
+\coordinate (r1) at ($(r)+(0,-0.5)$);
+
+\draw[msg] (u1) -- (s1) node[lbl]{open URL};
+\coordinate (s2) at ($(s)+(0,-1.4)$);
+\coordinate (m2) at ($(m)+(0,-1.4)$);
+\draw[msg] (s2) -- (m2) node[lbl]{auth (JWT)};
+\coordinate (s3) at ($(s)+(0,-2.3)$);
+\coordinate (m3) at ($(m)+(0,-2.3)$);
+\draw[rmsg] (s3) -- (m3) node[lbl]{tenantId, scopes};
+\coordinate (s4) at ($(s)+(0,-3.2)$);
+\coordinate (m4) at ($(m)+(0,-3.2)$);
+\draw[msg] (s4) -- (m4) node[lbl]{GET manifest/\{t\}};
+\coordinate (s5) at ($(s)+(0,-4.1)$);
+\coordinate (m5) at ($(m)+(0,-4.1)$);
+\draw[rmsg] (s5) -- (m5) node[lbl]{slot $\to$ remote URL map};
+\coordinate (s6) at ($(s)+(0,-5.0)$);
+\coordinate (r6) at ($(r)+(0,-5.0)$);
+\draw[msg] (s6) -- (r6) node[lbl]{fetch remoteEntry.js};
+\coordinate (s7) at ($(s)+(0,-5.7)$);
+\coordinate (r7) at ($(r)+(0,-5.7)$);
+\draw[rmsg] (s7) -- (r7) node[lbl]{container init};
+\end{tikzpicture}
+\caption{Shell bootstrap sequence: authenticate, resolve tenant, fetch manifest, lazy-load remotes per slot.}
+\label{fig:r-bootstrap}
+\end{figure}
+
+The bootstrap completes once the shell has the manifest cached. From this point on, slot navigation triggers \texttt{useDynamicRemote} calls for any remote not yet loaded; the manifest is consulted from the local cache, not from a fresh middleware call.
+
+\section{Dynamic Remote Resolution: \texttt{useDynamicRemote}}
+\label{sec:r-hook}
+
+The hook \texttt{useDynamicRemote} encapsulates the runtime import. Listing~\ref{lst:r-hook} sketches its core logic.
+
+\begin{lstlisting}[language=JavaScript, caption={Excerpt of \texttt{useDynamicRemote}: dynamic script injection and Module Federation container initialisation.}, label={lst:r-hook}]
+async function loadRemote(url, scope, exposed) {
+  // 1. Inject the remote's entry script
+  if (!scriptCache.has(url)) {
+    const el = document.createElement('script');
+    el.src = url; el.type = 'text/javascript'; el.async = true;
+    const loaded = new Promise((res, rej) => {
+      el.onload = res; el.onerror = rej;
+    });
+    document.head.appendChild(el);
+    scriptCache.set(url, loaded);
+  }
+  await scriptCache.get(url);
+
+  // 2. Initialise Module Federation sharing
+  await __webpack_init_sharing__('default');
+  const container = window[scope];
+  await container.init(__webpack_share_scopes__.default);
+
+  // 3. Resolve the exposed component
+  const factory = await container.get(exposed);
+  return factory();
+}
+\end{lstlisting}
+
+The hook layers three caches above this primitive: a \textit{script cache} (keyed by remote-entry URL, prevents duplicate \texttt{<script>} injection), a \textit{container cache} (keyed by container scope, prevents redundant \texttt{init} calls), and a \textit{component cache} (keyed by \texttt{(scope, exposedPath)}, returns the same React component reference across re-renders so React's reconciliation is preserved).
+
+Failure modes are handled explicitly. A failed script load triggers an exponential-backoff retry up to a configurable budget. A failed \texttt{container.get} (typically because the remote does not export the requested component path) raises a typed error caught by the slot's error boundary, which renders a fallback component and emits an observability event. A host-API version mismatch (detected by inspecting the remote's manifest metadata at container-init time) raises an explicit \texttt{HostApiIncompatibleError}.
+
+\section{Host-API Contract}
+\label{sec:r-host}
+
+Remotes consume the host-API through a versioned React context. Table~\ref{tab:r-host} enumerates the contract's surface.
+
+\begin{table}[ht]
+\centering
+\caption{Host-API contract: surface exposed by the shell to remotes.}
+\label{tab:r-host}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Surface} & \textbf{Description} & \textbf{Stability} \\
+\midrule
+\texttt{useTenant()}      & Returns \texttt{\{tenantId, name, industry, features[]\}} & v1 stable \\
+\texttt{useUser()}        & Returns the authenticated user record & v1 stable \\
+\texttt{useTheme()}       & Returns the current theme tokens & v1 stable \\
+\texttt{useNavigation()}  & Returns programmatic navigation helpers & v1 stable \\
+\texttt{useApi(serviceName)} & Returns a pre-authenticated REST client & v1 stable \\
+\texttt{useFeatureFlag(key)} & Reads a feature flag from the shared registry & v1 experimental \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Each remote declares its supported host-API version range in its Module Federation \texttt{exposes} metadata. The shell rejects incompatible combinations at \texttt{container.init} time, raising a clear error rather than allowing the remote to render against an unsupported API.
+
+\section{Admin Portal Integration}
+\label{sec:r-admin}
+
+The admin portal (\texttt{sanrats-admin/}, port 5927) is a separate Vite + React 19 + Ant Design 5 application built for platform operators. It is not federated with the tenant shell; rather, it consumes the same middleware REST surface used by tenant applications and writes directly to the binding registry.
+
+The portal's policy-management screens use Monaco Editor for Rego authoring and React Query for server-state management. Operations supported include policy template authoring, policy version creation and approval, tenant binding lifecycle management, shadow-mode evaluation dashboards, and gradual percentage-based rollout. When an operator activates a new binding for a tenant, the change propagates to the tenant shell through the manifest invalidation channel: the shell's manifest cache is invalidated, the next slot render triggers a manifest refresh, and the new remote (if any) is loaded on demand.

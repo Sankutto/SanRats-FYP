@@ -1,0 +1,39 @@
+\chapter{Conclusions and Recommendations}
+\label{ch:t-conclusion}
+
+\section{Summary}
+
+This individual summary report presented the middleware layer of the SanRats platform and the Multi-Tenant Customization Paradox (MTCP) theoretical framework that underpins the platform's architecture. The middleware is a Go (Gin) gateway with embedded Open Policy Agent. Every inbound request is classified as standard (no active customizations, $O(1)$ pass-through) or extended (subject to the validation function $V(R) = A \wedge M \wedge K$). Invalid extended requests are rejected at the edge with explicit denial codes, saving approximately 73\% of the wasted compute per invalid request relative to a deep-rejection baseline.
+
+The MTCP framework formalises the trade-off between codebase unity and customization depth. The Paradox Coefficient $P(S) = H(C) \cdot n / |B|$ provides a single-number lens through which architectural choices can be compared. The Feasibility Region $\mathcal{F} = \{(u, d) : u + d \leq 1 + \alpha(B)\}$ captures the trade-off frontier governed by the architectural sophistication $\alpha(B)$. Two design principles, P1 (shared artefact, varying policy) and P2 (edge rejection), follow directly from the framework and guide every layer of SanRats.
+
+Empirical validation on the loan-approval case study confirms that the SanRats configurations achieve roughly 1.9$\times$ the paradox coefficient of a model-per-tenant baseline, supporting the claim that deep customization and high codebase unity can coexist when every layer reads from a shared binding registry.
+
+\section{Contributions Recap}
+
+\begin{enumerate}[leftmargin=*]
+  \item Formal definition and Go implementation of the validation function $V(R) = A \wedge M \wedge K$ at the gateway.
+  \item Integration of Open Policy Agent with hot-reloadable Rego policies, organised into three packages with explicit denial-reason rules.
+  \item Shadow-mode evaluation and deterministic gradual-rollout mechanisms for safe customization-policy promotion.
+  \item Information-theoretic formalism of the MTCP, including Definitions 1--5, Theorems 1--2, and the Paradox Coefficient.
+  \item Empirical validation of the MTCP on a three-tenant case study, demonstrating roughly 1.9$\times$ paradox-coefficient improvement over baselines.
+  \item Authorship of the companion research papers RP2 (IEEE conference) and JP2 (ACM TOSEM journal).
+\end{enumerate}
+
+\section{Recommendations}
+
+Future work should extend the present design in five directions.
+
+\textit{R1: Safety predicates.} Extend $V(R)$ with a fourth predicate over extension-service contracts (signature schemas, behavioural assertions, fault budgets). Today the framework guarantees entitlement; tomorrow it should also guarantee that an entitled binding will not cause a runtime catastrophe.
+
+\textit{R2: Complementary MTCP formulations.} Investigate operational-cost accounting (dollars per tenant-month per customization), complexity-class formulations, and game-theoretic models. Each lens illuminates different aspects of the depth-versus-cost trade-off.
+
+\textit{R3: Longitudinal paradox studies.} Study how $P(S)$ evolves over a platform's lifetime as tenants join, leave, and modify their customization portfolios. Do well-architected platforms drift toward higher $P(S)$ or lower? What interventions correct adverse drift?
+
+\textit{R4: Federated policy deployment.} Deploy the OPA evaluator across multiple geographic regions with formal consistency guarantees on policy versions. Multi-region failover and policy hot-swap during partial outages are open implementation problems.
+
+\textit{R5: Per-tenant rollout dials.} Replace the current per-policy rollout percentage with a per-tenant cohort mechanism, enabling fine-grained promotion of new policies to selected design-partner tenants before broader rollout.
+
+\section{Closing Remark}
+
+The middleware is the platform's first and last line of correctness. Rejecting at the edge is not only an efficiency story; it is an assertion that the shared registry is the single source of truth, and that no downstream service should carry the burden of re-verifying what the edge has already decided. The MTCP framework gives this assertion a quantitative grounding: every edge decision contributes to the Paradox Coefficient, and every architectural choice that respects the framework expands the achievable trade-off frontier. The combination, formal theory plus declarative enforcement, is what distinguishes a platform that scales from a fleet of one-off deployments dressed in the same clothes.

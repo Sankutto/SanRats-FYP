@@ -1,0 +1,9 @@
+\thispagestyle{fancy}
+\addcontentsline{toc}{chapter}{Abstract}
+\abstractheading
+\begin{abstractbody}
+This individual summary report presents the frontend layer of the SanRats multi-tenant SaaS platform, contributed by the author as part of a four-member team. The frontend layer comprises a single shell application and a federation of tenant-specific micro-frontends composed at runtime through Webpack Module Federation. A runtime manifest, derived from the platform's central binding registry, determines which remote modules each tenant loads into which page slots, eliminating the need for per-tenant application rebuilds and for hard-coded tenant references in the host's webpack configuration. The shell exposes a documented and versioned host-API contract for authentication, theming, routing, and state sharing, permitting remotes to remain independent of one another while participating in a coherent user experience. The implementation is evaluated on a loan-approval case study with three representative tenants (TechCorp, HealthCare Inc, Manufacturing) and confirms the central architectural claim: the number of shell deployments is independent of tenant count, while UI customization depth remains unbounded. End-to-end onboarding wall-clock time falls from approximately two hours under a hardcoded-remote baseline to under five minutes under the manifest-driven design.
+
+\vspace{6pt}
+\noindent\textbf{Keywords:} Multi-tenancy; micro-frontends; Module Federation; runtime composition; SaaS customization.
+\end{abstractbody}

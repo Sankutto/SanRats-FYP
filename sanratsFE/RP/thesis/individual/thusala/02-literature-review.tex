@@ -1,0 +1,41 @@
+\chapter{Literature Review}
+\label{ch:t-literature}
+
+This chapter surveys the research areas most directly relevant to the middleware contribution and to the MTCP theoretical framework: policy-as-code engines, edge validation in API gateways, theoretical formulations of software variability, and information-theoretic models of architectural complexity.
+
+\section{Policy-as-Code and Open Policy Agent}
+
+Balint introduces Open Policy Agent and its Rego language as a general-purpose mechanism for decoupling authorisation decisions from application code~\cite{balint2018}. The Cloud Native Computing Foundation has positioned OPA as a graduated project, and major cloud providers integrate it into their service-mesh and API-gateway offerings. The strengths of OPA include declarative policy definition, version-controlled policy bundles, hot-reloadable updates without restarting the host, and a sandboxed evaluation engine that prevents policy code from compromising the host process.
+
+Mao et al.~\cite{mao2025} demonstrate OPA-based tenant-aware access control at industrial scale, with a five-layer security policy chain processing fourteen million decisions per day. Their work establishes that OPA can serve as the authorisation backbone of a multi-tenant gateway without becoming a performance bottleneck, provided the policy bundles are organised hierarchically and decision caches are tuned correctly.
+
+\section{API Gateways and Edge Validation}
+
+Recent work positions the API gateway as a policy enforcement point rather than as a passive request router~\cite{mao2025}. Typical gateway-level policies cover authentication (token validation), rate limiting, and identity-based authorisation. The application of gateway-level policy machinery to customization entitlement, that is, deciding whether a tenant may activate a specific behavioural override, has not been systematically studied.
+
+The architectural argument for edge rejection is straightforward. If an invalid request must traverse $n$ downstream services before being rejected, each consuming time $t_i$, the total wasted compute is $\sum_{i=1}^{n} t_i$. Edge rejection collapses this to a single cached lookup, $t_{\mathrm{cache}}$, which is typically two to three orders of magnitude smaller. The savings compound across high-volume traffic where a non-trivial fraction of requests carry stale or unauthorised customization identifiers.
+
+\section{Theoretical Formulations of Software Variability}
+
+Software Product Line Engineering (SPLE) has formalised variability for two decades through feature models, configurable architectures, and variability-aware code generation~\cite{kabbedijk2011, mietzner2009}. SPLE's commonality-versus-variability trade-off bears a family resemblance to the MTCP, but SPLE assumes design-time or deployment-time binding of variants across separate product instances. The MTCP operates under a fundamentally different constraint: runtime variability within a single shared deployment. The shared-instance constraint eliminates the isolation boundary that SPLE exploits to manage variant proliferation.
+
+Bezemer and Zaidman~\cite{bezemer2010} document the maintenance-overhead consequences of unmanaged variability in multi-tenant SaaS, showing empirically that tenant-specific code paths accumulate into a maintenance tax proportional to tenant count. Mahdavi-Hezavehi et al.~\cite{mahdavi2021} extend this with a study of feature-toggle practices, finding that toggle maintenance cost grows linearly with feature count and creates fragile interdependencies.
+
+\section{Information-Theoretic Models of Architectural Complexity}
+
+Information-theoretic measures have a long history in software engineering. McCabe's cyclomatic complexity counts independent paths through a control-flow graph; Halstead's volume measures program size in operator-operand counts; Shannon entropy has been applied to characterise code change distributions, defect distributions, and module coupling.
+
+The application of Shannon entropy to multi-tenant customization is, to our knowledge, novel. The intuition is that when many tenants converge on common requirements (low entropy in the customization-requirement distribution), the architectural tension is mild. When tenants diverge maximally (high entropy), the tension is severe. This intuition is formalised in the MTCP's paradox coefficient $P(S) = H(C) \cdot n / |B|$.
+
+\section{Gap Addressed by This Report}
+
+The specific gaps addressed by this report are:
+
+\begin{itemize}[leftmargin=*]
+  \item No prior work applies OPA-based policy evaluation to customization-entitlement decisions.
+  \item No prior work integrates customization-entitlement validation with a shared multi-tenant binding registry that also drives backend, workflow, and frontend behaviour.
+  \item No prior work provides an information-theoretic formalism for the codebase-unity-versus-customization-depth trade-off.
+  \item No prior work derives architectural design principles from such a formalism and demonstrates their application to a complete reference platform.
+\end{itemize}
+
+The middleware design and the MTCP framework presented in subsequent chapters address these gaps.

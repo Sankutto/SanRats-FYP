@@ -1,0 +1,9 @@
+\thispagestyle{fancy}
+\addcontentsline{toc}{chapter}{Abstract}
+\abstractheading
+\begin{abstractbody}
+This individual summary report presents the workflow engine of the SanRats multi-tenant SaaS platform. The engine, built atop Flowable~7 in embedded mode, parameterises a single shared BPMN process model with tenant-scoped policies formalised as tuples $\langle s, t, g, a, q, f, v \rangle$ covering selector, trigger, guard, action, quality constraint, fallback, and version. Policies are injected at well-defined points around activity boundaries (BEFORE, AFTER, ON\_ERROR) and are governed independently of the BPMN model itself, enabling separate audit trails, rollbacks, and lifecycle management for the model and the policies that adapt it. The design supplants both per-tenant model duplication, which produces $O(N)$ artefacts in tenant count, and hard-coded conditional gateways, which cap customization depth at design time, with a single shared model that scales to $O(1)$ artefacts regardless of tenant count. Per-tenant resilience patterns (Resilience4j circuit breakers and bulkheads scoped per tenant action; retries with exponential backoff; declarative fallback policies) prevent cross-tenant failure correlation. Empirical evaluation on the loan-approval case study with up to one hundred simulated tenants confirms the scalability claim, the predictability of per-injection latency overhead, and the absence of cross-tenant blast radius under fault injection.
+
+\vspace{6pt}
+\noindent\textbf{Keywords:} BPMN; workflow orchestration; policy-driven; Flowable; multi-tenant SaaS; resilience.
+\end{abstractbody}

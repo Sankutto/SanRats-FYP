@@ -1,0 +1,41 @@
+\chapter{Introduction}
+\label{ch:a-introduction}
+
+\section{Background}
+
+The backend is the heart of a multi-tenant Software-as-a-Service (SaaS) platform. It owns the business rules, the persistent data, and the side effects that connect the platform to the outside world (notifications, integrations, regulatory reporting). Tenants disagree about all three: they want different rules, different fields on core entities, and different downstream integrations driven by their regulatory and operational context.
+
+Traditional backends embed this divergence as conditional code (\texttt{if (tenant == "X") \{ ... \}}) and as per-tenant database migrations (separate columns, separate tables, separate schemas). Both choices erode the shared-codebase economics that motivate SaaS in the first place. Conditional code accumulates indefinitely; per-tenant migrations multiply schema-drift risk.
+
+Aspect-Oriented Programming (AOP) was introduced two decades ago by Kiczales et al.~\cite{kiczales1997} as a mechanism for separating cross-cutting concerns from core business logic. Its three advice types (BEFORE, AFTER, AROUND) map naturally to three execution modes for tenant customization: enrich the input before the default method runs, transform the output after it runs, or replace the default behaviour entirely. The application of AOP to multi-tenant customization with these three modes resolved at runtime against a shared binding registry, however, has not been systematically explored.
+
+\section{Research Gap}
+
+Three related gaps motivate this report.
+
+\textit{First}, AOP has been used in multi-tenant systems primarily for cross-cutting concerns such as logging and audit, not for tenant-specific business-logic substitution.
+
+\textit{Second}, the failure semantics of tenant extension calls (what happens when the tenant service is unreachable, slow, or returns an error?) are typically implicit in the framework. No published work treats fallback policy as an annotation-level concern visible to extension authors.
+
+\textit{Third}, schema extension for per-tenant attributes is typically handled either through per-tenant tables (which destroy the shared schema) or through fully proprietary metadata-driven storage (which destroys the open-source story). A pragmatic open-source alternative based on JSONB columns with type-safe projection is underexplored.
+
+\section{Research Problem}
+
+How can a shared Spring Boot backend support deep per-tenant customization of business logic and schema, without embedding tenant identifiers in code and without maintaining per-tenant database migrations, while making failure semantics of tenant extensions explicit and configurable per extension point?
+
+\section{Research Objectives}
+
+The author's individual objectives within the SanRats team project were:
+
+\begin{enumerate}[leftmargin=*]
+  \item Implement the eight Spring Boot microservices that constitute the backend tier (TABEPM, employee, leave, attendance, payroll, plus three tenant-customization services), with a uniform tenant-aware data-access pattern.
+  \item Design and implement the \texttt{@ExtensionPoint} annotation, the AOP aspect that intercepts annotated methods, and the runtime resolution against the shared binding registry.
+  \item Define and implement three execution modes (BEFORE, AFTER, REPLACE) and four fallback policies (USE\_DEFAULT, FAIL, RETRY, SKIP), making each choice explicit at the annotation site.
+  \item Implement the JSONB-based \texttt{entity\_extensions} schema and the type-safe projection layer that exposes per-tenant fields to the rest of the service code as ordinary domain attributes.
+  \item Implement the asynchronous messaging layer (RabbitMQ) with tenant-scoped routing keys.
+  \item Co-author the companion research paper RP1 on the architecture.
+\end{enumerate}
+
+\section{Significance}
+
+The backend is where multi-tenancy earns or loses its trust. Every cross-tenant bug in the backend is potentially a data breach; every tenant-specific branch in shared code is a maintenance debt. A shared codebase with per-tenant behaviour resolved through a shared registry is the discipline that keeps both risks bounded. The backend contribution to SanRats is the substrate on which the other three layers' guarantees stand or fall.

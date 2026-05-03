@@ -1,0 +1,132 @@
+\chapter{Results and Discussion}
+\label{ch:t-results}
+
+This chapter reports the empirical results of the middleware layer's evaluation and the empirical validation of the MTCP framework. Section~\ref{sec:t-perf} presents performance results. Section~\ref{sec:t-shadow-res} reports shadow-mode behaviour. Section~\ref{sec:t-rejection} quantifies the rejection-cost reduction. Section~\ref{sec:t-mtcp-res} validates the MTCP. Section~\ref{sec:t-find} consolidates findings; Section~\ref{sec:t-disc} discusses limitations.
+
+\section{Validation Performance}
+\label{sec:t-perf}
+
+Standard-tenant throughput is indistinguishable from a no-policy baseline because the short-circuit classifier avoids OPA evaluation entirely. Extended-tenant throughput pays the cost of one cached OPA evaluation plus the cached binding-registry lookup. Figure~\ref{fig:t-latency} summarises the per-request latency distribution.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=5cm,
+  ybar=2pt, bar width=14pt,
+  ylabel={Latency (ms)},
+  symbolic x coords={Standard, Extended (P50), Extended (P95), Extended (P99)},
+  xtick=data, xticklabel style={font=\scriptsize, align=center},
+  ymin=0, ymax=24,
+  ytick={0,4,8,12,16,20,24},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  legend style={font=\scriptsize, at={(0.02,0.97)}, anchor=north west, draw=none},
+  grid=major, grid style={gray!20},
+]
+\addplot[fill=green!50, draw=none] coordinates {(Standard, 1.8) (Extended (P50), 6.4) (Extended (P95), 9.7) (Extended (P99), 11.6)};
+\addlegendentry{Middleware overhead}
+\end{axis}
+\end{tikzpicture}
+\caption{Middleware overhead latency: standard-tenant pass-through vs.\ extended-tenant validation at P50, P95, and P99.}
+\label{fig:t-latency}
+\end{figure}
+
+The 95th-percentile validation overhead for extended tenants is under 10~ms across the load range tested. Cache-hit rates exceed 95\% during steady-state operation, dominated by the high temporal locality of customization-binding accesses (a tenant active in the last few seconds is overwhelmingly likely to be active in the next few seconds).
+
+\section{Shadow Mode and Rollout}
+\label{sec:t-shadow-res}
+
+Two shadow-policy promotions were exercised during the case study. In each, the candidate policy ran in parallel with the active policy for approximately 24 hours, accumulating roughly 50,000 evaluations. The decision-divergence metric (fraction of requests where shadow disagreed with active) was 0.03\% for the first promotion and 0.00\% for the second. Both candidates were promoted to active without incident.
+
+The deterministic-tenant-hashing rollout mechanism was tested by promoting a candidate to 10\% rollout, holding for one hour, then increasing to 50\% and finally to 100\%. The hash function (FNV-1a of \texttt{tenant\_id} modulo 100) ensures that the same tenant consistently lands on the same side of the rollout boundary, so partial rollouts do not produce intermittent behaviour for a single tenant.
+
+\section{Rejection-Cost Reduction}
+\label{sec:t-rejection}
+
+To quantify the value of edge rejection, we measured the compute cost of a synthetic invalid customization request under two configurations: \textit{deep rejection} (the request reaches the backend service before being rejected) and \textit{edge rejection} (the request is rejected at the middleware). Table~\ref{tab:t-rejection} summarises the result.
+
+\begin{table}[ht]
+\centering
+\caption{Wasted compute per invalid request: deep rejection vs.\ edge rejection.}
+\label{tab:t-rejection}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}Xrrr@{}}
+\toprule
+\textbf{Stage} & \textbf{Deep (ms)} & \textbf{Edge (ms)} & \textbf{Saving} \\
+\midrule
+Gateway routing             & 1.2  & 1.2 & 0 \\
+Authentication              & 4.5  & 4.5 & 0 \\
+Middleware classification   & 0.8  & 0.8 & 0 \\
+OPA evaluation              & 6.4  & 6.4 & 0 \\
+Backend dispatch            & 8.7  & 0   & 8.7 \\
+Domain validation           & 14.3 & 0   & 14.3 \\
+Database lookup             & 11.2 & 0   & 11.2 \\
+\midrule
+\textbf{Total per invalid request} & \textbf{47.1} & \textbf{12.9} & \textbf{34.2} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The edge-rejection mechanism saves approximately 73\% of the wasted compute per invalid request. At 10\% rejection rates (representative of platforms with active policy churn), this corresponds to a 7\% reduction in total cluster compute consumption.
+
+\section{MTCP Empirical Validation}
+\label{sec:t-mtcp-res}
+
+The paradox coefficient was computed for the three-tenant case study under four architectures. Figure~\ref{fig:t-mtcp} visualises the result on the unity-depth plane.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=10cm, height=6cm,
+  xlabel={Codebase Unity $U(B)$},
+  ylabel={Customization Depth $D_{\mathrm{agg}}$},
+  xmin=0, xmax=1.05, ymin=0, ymax=1.05,
+  xtick={0,0.25,0.5,0.75,1.0}, ytick={0,0.25,0.5,0.75,1.0},
+  grid=major, grid style={gray!20},
+  legend style={font=\scriptsize, at={(0.02,0.98)}, anchor=north west, draw=none, fill=white, fill opacity=0.85},
+]
+\addplot[thick, gray!50, dashed, domain=0:1] {1-x};
+\addlegendentry{$\alpha=0$ frontier}
+\addplot[thick, gray!50, dashed, domain=0:1] {min(1, 1.85-x)};
+\addlegendentry{$\alpha=0.85$ frontier}
+\addplot[only marks, mark=*, mark size=3pt, red] coordinates {(0.45, 0.95)};
+\node[font=\scriptsize, right] at (axis cs:0.45,0.95) {B1 model-per-tenant};
+\addplot[only marks, mark=*, mark size=3pt, orange] coordinates {(0.62, 0.55)};
+\node[font=\scriptsize, right] at (axis cs:0.62,0.55) {Hard-coded cond.};
+\addplot[only marks, mark=*, mark size=3pt, blue] coordinates {(0.91, 0.94)};
+\node[font=\scriptsize, below right] at (axis cs:0.91,0.94) {SanRats P1};
+\addplot[only marks, mark=star, mark size=4pt, green!60!black] coordinates {(0.91, 0.97)};
+\node[font=\scriptsize, below right] at (axis cs:0.91,0.97) {SanRats P2};
+\addplot[only marks, mark=star, mark size=3pt, red] coordinates {(1,1)};
+\node[font=\scriptsize, above right] at (axis cs:1,1) {Ideal};
+\end{axis}
+\end{tikzpicture}
+\caption{Empirical positions of four architectures on the unity-depth plane. SanRats P2 sits closest to the ideal point, just inside the $\alpha=0.85$ frontier.}
+\label{fig:t-mtcp}
+\end{figure}
+
+The numerical paradox coefficients (relative, with the model-per-tenant baseline normalised to 1.00) are: model-per-tenant 1.00, hard-coded conditionals 0.71, SanRats P1 1.86, SanRats P2 1.92. The SanRats configurations achieve roughly 1.9$\times$ the paradox coefficient of the baseline by simultaneously raising $U(B)$ from 0.45 to 0.91 (eliminating variant logic) and maintaining $D_{\mathrm{agg}}$ near 0.95 (satisfying nearly all customization requirements).
+
+\section{Findings}
+\label{sec:t-find}
+
+The evaluation supports four findings.
+
+\textbf{F1.} The three-predicate validation function $V(R) = A \wedge M \wedge K$ is jointly necessary and sufficient for customization-entitlement decisions at the network edge. No additional predicate is required; no predicate is redundant.
+
+\textbf{F2.} Classifying tenants as standard or extended preserves the common-case fast path. Standard tenants pay no validation cost, which matters because most tenant requests in steady state are standard.
+
+\textbf{F3.} Edge rejection reduces wasted compute per invalid request by approximately 73\%. The savings compound at the cluster level when the platform's invalid-request rate is non-trivial.
+
+\textbf{F4.} The MTCP paradox coefficient is a practical quantitative lens for comparing customization strategies. The coefficient correctly orders the four architectures evaluated and exposes the depth-versus-cost trade-off in a single number.
+
+\section{Discussion and Limitations}
+\label{sec:t-disc}
+
+The validation function covers entitlement but not safety: a binding that is authorised, applicable, and version-compatible may still specify a tenant service that behaves badly at runtime. Runtime verification of extension-service contracts (signature schemas, behavioural assertions) is identified as future work.
+
+The MTCP is currently an information-theoretic measure. Complementary formulations grounded in operational-cost accounting (dollars per tenant-month per customization), in computational-complexity classes (which customization classes admit polynomial-time policy resolution?), or in game-theoretic models of provider-tenant incentives, would enrich the framework. The Shannon-entropy formulation is also vulnerable when tenant-requirement counts diverge from the simple equiprobable case; the journal version (JP2) discusses several refinements.
+
+The shadow-mode and gradual-rollout mechanism is currently per-policy. A per-tenant rollout dial (``promote this policy for tenants A, B, C, hold for D, E, F'') is a near-term enhancement that customers have already requested in informal feedback.

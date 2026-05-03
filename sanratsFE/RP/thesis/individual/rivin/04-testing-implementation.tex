@@ -1,0 +1,88 @@
+\chapter{Testing and Implementation}
+\label{ch:r-testing}
+
+This chapter describes the implementation and testing of the frontend layer. Section~\ref{sec:r-impl} catalogues the implementation artefacts. Section~\ref{sec:r-build} details the build and deployment pipeline. Section~\ref{sec:r-perfmon} describes the observability instrumentation. Section~\ref{sec:r-test} covers the testing strategy across unit, integration, contract, and chaos levels.
+
+\section{Implementation Artefacts}
+\label{sec:r-impl}
+
+The frontend code is organised as a pnpm monorepo under \texttt{sanratsFE/}. Table~\ref{tab:r-impl} lists the principal packages and their roles.
+
+\begin{table}[ht]
+\centering
+\caption{Frontend implementation packages.}
+\label{tab:r-impl}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Package} & \textbf{Role} & \textbf{Port} \\
+\midrule
+\texttt{packages/shell} & Module Federation host shell & 4000 \\
+\texttt{packages/remote-tech-onboarding} & Equipment-provisioning remote (TechCorp) & 4001 \\
+\texttt{packages/remote-healthcare-license} & Medical-license remote (HealthCare) & 4002 \\
+\texttt{packages/remote-tech-commission} & Commission widget remote (TechCorp) & 4003 \\
+\texttt{packages/remote-manufacturing-leave} & Leave-eligibility remote (Manufacturing) & 4004 \\
+\texttt{packages/remote-tech-project-approval} & Project-approval remote (TechCorp) & 4005 \\
+\texttt{packages/types} & Shared TypeScript types (singletons) & n/a \\
+\texttt{packages/utils} & Shared utility functions (singletons) & n/a \\
+\addlinespace
+\texttt{sanrats-admin} (separate) & Admin/policy portal (Vite + Ant Design) & 5927 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Every package is a TypeScript 5 + React 18 application built with Webpack 5. The shell and remotes share React, React-DOM, React-Router-DOM, the design-system library, and the shared types/utils packages as Module Federation singletons.
+
+\section{Build and Deployment}
+\label{sec:r-build}
+
+The shell is built and deployed once per environment. Remotes are built and deployed independently per tenant (or per tenant cohort, when several tenants share a remote). CI is configured so that a change to a remote rebuilds and re-uploads only that remote; the shell rebuilds only when its own source or the host-API contract changes.
+
+In production, remotes are served from a CDN with cache-busting query parameters carrying each remote's content hash. The manifest endpoint references the hashed URL, ensuring that the shell always loads the version of the remote that the binding registry expects.
+
+\section{Observability and Performance Monitoring}
+\label{sec:r-perfmon}
+
+Every \texttt{useDynamicRemote} call records four metrics through a \texttt{performanceMonitor.trackRemoteLoad} probe: the remote URL, the elapsed time from script-injection to component-resolution, the cache state (cold vs.\ warm), and the success or failure outcome with error class. Aggregate metrics (P50/P95/P99 load latency per remote, failure rate per remote, host-API mismatch rate) are visible in the platform observability stack.
+
+A second probe instruments host-API calls: the shell tags every \texttt{useApi(serviceName)} request with the calling remote's identity, so that operators can correlate backend latency to specific remotes during incident investigation.
+
+\section{Testing Strategy}
+\label{sec:r-test}
+
+Testing was conducted at four levels.
+
+\subsection{Unit testing}
+Jest 29 plus React Testing Library cover the core hooks (\texttt{useDynamicRemote}, \texttt{useTenant}, \texttt{useApi}), the host-API context provider, and individual remote entry components. Coverage targets are 80\% line and 70\% branch on the shell's core modules.
+
+\subsection{Integration testing}
+Playwright drives end-to-end flows for each of the three representative tenants against a containerised stack (shell, middleware, backend, database, all five remotes). The flows include login, navigation through multiple slots, policy-driven UI variation (a slot that is empty for some tenants and populated for others), and the documented denial paths (\texttt{INVALID\_CUSTOMIZATION\_ID}, host-API version mismatch, remote-load failure).
+
+\subsection{Contract testing}
+Pact-based contract tests verify the host-API contract between the shell and each remote. Each remote ships a Pact specification of the host-API surface it consumes; CI fails any change that breaks the contract. Visual-regression tests via Chromatic capture per-tenant theming and layout differences, alerting reviewers to unintended visual changes.
+
+\subsection{Chaos testing}
+A dedicated chaos harness simulates remote-load failures (slow network, malformed bundle, missing exposed component, host-API mismatch). The expected behaviour is that error boundaries activate, fallback components render in the affected slot, and the shell continues to function for unrelated slots without cross-slot blast radius.
+
+Table~\ref{tab:r-faults} summarises the four fault classes injected and the corresponding shell behaviour.
+
+\begin{table}[ht]
+\centering
+\caption{Chaos injection: fault classes and observed shell behaviour.}
+\label{tab:r-faults}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Fault class} & \textbf{Shell behaviour} & \textbf{Outcome} \\
+\midrule
+Slow remote-entry (10s+) & Spinner with timeout-bounded retry & graceful \\
+Malformed remote bundle & Error boundary, fallback render & graceful \\
+Missing exposed component & Typed error, fallback render & graceful \\
+Host-API version mismatch & Load-time reject, fallback, log warning & graceful \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In every case the shell continued to serve unrelated slots correctly; no fault produced cross-slot blast radius.

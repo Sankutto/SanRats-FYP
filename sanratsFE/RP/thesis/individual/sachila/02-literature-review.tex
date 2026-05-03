@@ -1,0 +1,38 @@
+\chapter{Literature Review}
+\label{ch:s-literature}
+
+This chapter surveys prior work in the four research areas most directly relevant to the workflow contribution: workflow patterns and process flexibility, multi-tenant workflow orchestration, runtime adaptation in service-oriented systems, and resilience patterns for orchestrated extensions.
+
+\section{Workflow Patterns and Process Flexibility}
+
+Foundational studies on workflow patterns~\cite{aalst2003, rinderle2004} demonstrated that different workflow systems vary significantly in their ability to represent control-flow requirements, directly affecting maintainability and reuse. Subsequent research on process flexibility and dynamic change~\cite{weber2008} established that introducing runtime changes to workflows requires balancing adaptability against correctness guarantees.
+
+Russell et al.\ catalogue workflow exception patterns and emphasise that robust failure handling must be modelled systematically rather than added as ad-hoc logic. These findings collectively motivate architectures that separate stable control-flow (the BPMN model) from variable, runtime-resolved behaviour (the tenant-scoped policies).
+
+\section{Multi-Tenant Workflow Orchestration}
+
+Pathirage et al.\ and Walraven et al.~\cite{walraven2014} observe that model-level tenant customization satisfies functional needs but creates artefact proliferation as tenant count grows. La Rosa et al.~\cite{rosa2017} survey configurable BPMN, C-YAWL, and Provop approaches; these bind variability at design time rather than at runtime per activity.
+
+Comparative studies~\cite{makki2018} indicate that model-per-tenant approaches introduce quality and scalability trade-offs, particularly in maintenance effort and governance consistency. Service-line approaches~\cite{walraven2014} address artefact sprawl through reusable service compositions but retain deployment-time binding. Ochei et al.~\cite{ochei2022} provide a cross-case analysis of tenant-isolation choices in cloud-hosted services, illuminating the per-service variation in isolation strategy.
+
+\section{Runtime Adaptation in Service-Oriented Systems}
+
+Variability-driven service adaptation~\cite{alferez2014} improves responsiveness to changing requirements. The Rainbow framework~\cite{garlan2004} establishes architecture-based self-adaptation with reusable policy-driven infrastructure, providing a conceptual foundation for runtime service composition.
+
+More recent systematic mapping studies of microservice architectures highlight the need for stronger orchestration and observability practices. Recent work advocates workflow engines as a principled approach to microservice orchestration, favouring declarative composition over ad-hoc coordination. The combination of a workflow engine with tenant-scoped policy injection at activity boundaries, however, remains underexplored.
+
+\section{Resilience Patterns for Orchestrated Extensions}
+
+Newman~\cite{newman2015}, Richardson~\cite{richardson2018}, and Garlan et al.~\cite{garlan2004} catalogue resilience patterns (circuit breakers, bulkheads, retries with exponential backoff, timeouts, and fallbacks). These patterns are typically applied at the service-call level using libraries such as Hystrix or Resilience4j; their integration into a multi-tenant policy-driven workflow framework, in which different tenants may impose different resilience requirements on the same activity boundary, is less well-studied.
+
+The literature on noisy-neighbour mitigation~\cite{ochei2022} addresses cross-tenant resource correlation from a resource-allocation perspective, but not from a policy-driven extension-invocation perspective. A per-tenant bulkhead at the workflow injection point, scoped to a particular policy, is a comparatively novel application.
+
+\section{Gap Addressed by This Report}
+
+The specific gaps addressed by this report are:
+
+\begin{itemize}[leftmargin=*]
+  \item No prior workflow framework separates a single shared BPMN model from tenant-scoped policy tuples that inject BEFORE/AFTER/ON\_ERROR behaviour at explicit injection points.
+  \item No prior framework provides per-injection audit trails that record every policy invocation with status, duration, and response metadata for governance and observability.
+  \item No prior work integrates per-tenant resilience patterns (circuit breakers scoped per tenant, bulkheads per tenant, fallback policies declared per binding) into a unified workflow-injection framework.
+\end{itemize}

@@ -1,0 +1,35 @@
+\chapter{Introduction}
+\label{ch:s-introduction}
+
+\section{Background}
+
+Business Process Model and Notation (BPMN) engines such as Flowable, Camunda, and Activiti are standard infrastructure for enterprise process automation. They formalise long-running workflows as graphs of activities (service tasks, user tasks, gateways) and provide runtime engines that orchestrate the graph through token-based execution.
+
+In multi-tenant SaaS deployments, different tenants require different variants of the same abstract process. A loan-approval workflow may need a fraud-check step for some tenants but not for others; the approval-threshold gateway may favour different routing rules per tenant; the post-approval notification may dispatch through different channels per tenant. Current practice handles this either by deploying one BPMN model per tenant (resulting in $O(N)$ artefacts and onboarding measured in hours-to-days) or by embedding conditional gateways inside a shared model (capping customization at the depth anticipated at design time, and producing a brittle model that fights every new tenant).
+
+\section{Research Gap}
+
+The literature on configurable process models~\cite{rosa2017} provides structural machinery for capturing variability at design time but does not separate tenant-scoped policy governance from BPMN model governance, nor treat the two as independently deployable artefacts. Garlan et al.~\cite{garlan2004} present the Rainbow framework for architecture-based self-adaptation, but Rainbow operates at the architectural level rather than at the workflow-activity level, and lacks per-injection auditability and tenant-scoped policy resolution.
+
+A principled mechanism for parameterising a single shared BPMN model with tenant-scoped policy tuples that can be added, modified, audited, and rolled back independently of the model itself, while preserving $O(1)$ model artefacts in tenant count, has not, to our knowledge, been published.
+
+\section{Research Problem}
+
+How can a single BPMN model exhibit per-tenant behaviour through external policies that are declared, versioned, audited, and rolled back independently of the model itself, while preserving deterministic execution ordering, providing per-injection auditability, and supporting per-tenant resilience patterns?
+
+\section{Research Objectives}
+
+The author's individual objectives within the SanRats team project were:
+
+\begin{enumerate}[leftmargin=*]
+  \item Formalise the policy tuple $\langle s, t, g, a, q, f, v \rangle$ and its semantics at each injection point.
+  \item Design and implement three injection points (BEFORE, AFTER, ON\_ERROR) on Flowable's service-task and event-listener boundaries.
+  \item Implement the policy registry, the deterministic resolution logic, the protocol-aware service invoker, and the per-injection execution ledger.
+  \item Layer per-tenant resilience patterns (circuit breakers, bulkheads, retries with exponential backoff, timeouts, and fallback policies) on every extension invocation.
+  \item Evaluate scalability, performance, operational efficiency, and resilience on the loan-approval case study with up to 100 simulated tenants.
+  \item Author the companion research paper RP3 (IEEE conference) on policy-driven service orchestration.
+\end{enumerate}
+
+\section{Significance}
+
+A shared workflow model is valuable precisely because it exposes the common structure beneath tenant-specific business processes. Policies are how that common structure bends to particular needs without breaking. Designing policies as first-class artefacts, rather than as code comments, BPMN gateway conditions, or model variants, is the difference between a platform that scales and a fleet of one-off deployments dressed in the same clothes.

@@ -1,0 +1,35 @@
+\chapter{Introduction}
+\label{ch:t-introduction}
+
+\section{Background}
+
+Multi-tenant Software-as-a-Service (SaaS) platforms must enforce tenant-specific authorisation, customization entitlement, and API-version compatibility on every inbound request. Traditional architectures perform these checks deep inside backend services, where invalid requests have already consumed gateway, authentication, and routing resources. The cost of this late rejection scales with the depth of the call chain: an invalid customization identifier that must traverse five microservices before being rejected wastes ten times the compute of one that is rejected at the gateway.
+
+The literature on policy-as-code engines, particularly Open Policy Agent (OPA) and the Rego policy language, demonstrates that authorisation logic can be decoupled from application code through declarative policies evaluated at the network edge~\cite{balint2018, mao2025}. OPA-based gateways have been deployed at scale, processing tens of millions of decisions per day in industrial settings.
+
+A related but less developed body of work concerns the underlying \textit{theoretical} tension that motivates customization in the first place. Researchers have observed informally for two decades that codebase unity (the SaaS provider's objective) and tenant customization depth (the tenants' collective objective) appear to vary inversely. No quantitative formalism has, to our knowledge, captured this tension. Architects design customization mechanisms on intuition, without a measurable success criterion, and without a theoretical lens that explains why some architectures expand the achievable trade-off frontier while others do not.
+
+\section{Research Gap}
+
+Two related gaps motivate this report.
+
+\textit{First}, policy-as-code engines such as OPA have not been systematically applied to \textit{customization-entitlement} decisions, namely, the question of whether a given tenant is authorised for a specific behavioural override on a specific endpoint at a specific API version. Existing OPA deployments focus on identity-based access control (RBAC and ABAC).
+
+\textit{Second}, the trade-off between codebase unity and customization depth lacks a quantitative framework. Architects cannot answer the question ``does this proposed change improve our customization economics or worsen it?'' with a number. They answer it with intuition.
+
+\section{Research Problem}
+
+How can a middleware layer reject invalid customization requests at the network edge using declarative policies backed by a shared binding registry, while providing a theoretical framework that quantifies the depth-versus-unity trade-off and explains why some architectures expand the feasibility frontier while others do not?
+
+\section{Research Objectives}
+
+The author's individual objectives within the SanRats team project were:
+
+\begin{enumerate}[leftmargin=*]
+  \item Define and implement the validation function $V(R) = A \wedge M \wedge K$ at the gateway, where $A$, $M$, and $K$ are authorisation, applicability, and version-compatibility predicates.
+  \item Integrate Open Policy Agent as the runtime policy-evaluation engine, with hot-reloadable Rego policies and an explicit shadow-mode-and-rollout mechanism.
+  \item Formalise the Multi-Tenant Customization Paradox (MTCP) as a measurable quantity, including the Paradox Coefficient $P(S)$, a five-dimensional customization taxonomy, and the Feasibility Region $\mathcal{F}$ governed by an architectural sophistication parameter $\alpha(B)$.
+  \item Derive design principles from the MTCP that guide the full SanRats platform design.
+  \item Author the companion research papers RP2 (IEEE conference) and JP2 (ACM TOSEM journal).
+  \item Evaluate the middleware on the loan-approval case study, measuring rejection-cost reductions, OPA evaluation latencies, shadow-mode divergence rates, and the empirical paradox coefficients of representative tenant configurations.
+\end{enumerate}

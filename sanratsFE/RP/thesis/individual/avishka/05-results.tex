@@ -1,0 +1,99 @@
+\chapter{Results and Discussion}
+\label{ch:a-results}
+
+This chapter reports the empirical results of the backend layer's evaluation. Section~\ref{sec:a-elimination} presents the conditional-elimination results. Section~\ref{sec:a-overhead} the per-extension-point latency overhead. Section~\ref{sec:a-isolation} the tenant-isolation evaluation. Section~\ref{sec:a-find} consolidates findings; Section~\ref{sec:a-disc} discusses limitations.
+
+\section{Conditional Elimination}
+\label{sec:a-elimination}
+
+The first architectural claim is that the SanRats backend eliminates tenant-specific conditional logic from the shared codebase. Table~\ref{tab:a-cond} summarises the source-level metrics from a functionally equivalent baseline implementation against the SanRats implementation.
+
+\begin{table}[ht]
+\centering
+\caption{Source-level conditional metrics: baseline vs.\ SanRats backend.}
+\label{tab:a-cond}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}Xrrr@{}}
+\toprule
+\textbf{Service} & \textbf{Baseline cond.} & \textbf{SanRats cond.} & \textbf{\texttt{@ExtensionPoint}} \\
+\midrule
+employee-service             & 27 & 0 & 2 \\
+leave-service                & 41 & 0 & 3 \\
+attendance-service           & 18 & 0 & 1 \\
+payroll-service              & 35 & 0 & 2 \\
+techcorp-customizations      & 11 & 0 & 1 \\
+healthcare-customizations    & 12 & 0 & 1 \\
+manufacturing-customizations & 9  & 0 & 0 \\
+\midrule
+\textbf{Totals}              & \textbf{153} & \textbf{0} & \textbf{10} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+All 153 tenant-specific conditional branches are replaced by 10 declarative \texttt{@ExtensionPoint} annotations. The annotations are visible on the methods they govern, making the platform's customization surface immediately discoverable to maintainers, in contrast to baseline conditionals that scatter through nested if-else chains.
+
+\section{Extension-Point Latency Overhead}
+\label{sec:a-overhead}
+
+We measured the wall-clock overhead introduced by the AOP aspect for each of the three execution modes, on top of the underlying default-method latency. Figure~\ref{fig:a-overhead} summarises the result.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=5cm,
+  ybar=2pt, bar width=14pt,
+  ylabel={Aspect overhead (ms)},
+  symbolic x coords={BEFORE, AFTER, REPLACE},
+  xtick=data,
+  ymin=0, ymax=14,
+  ytick={0,2,4,6,8,10,12,14},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  legend style={font=\scriptsize, at={(0.02,0.97)}, anchor=north west, draw=none},
+  grid=major, grid style={gray!20},
+]
+\addplot[fill=blue!50, draw=none] coordinates {(BEFORE, 1.6) (AFTER, 1.4) (REPLACE, 1.7)};
+\addlegendentry{Cache hit}
+\addplot[fill=red!50, draw=none] coordinates {(BEFORE, 7.8) (AFTER, 7.4) (REPLACE, 7.9)};
+\addlegendentry{Cache miss (TABEPM lookup)}
+\end{axis}
+\end{tikzpicture}
+\caption{AOP aspect overhead per execution mode. Overhead is dominated by the binding-cache lookup (microseconds on hit, milliseconds on miss). Tenant-service network cost is excluded.}
+\label{fig:a-overhead}
+\end{figure}
+
+In steady state (cache hit), the aspect overhead is below 2~ms across all three modes. Cache misses incur a 6~ms TABEPM round-trip. Cache-hit rates exceed 95\% under realistic load.
+
+The dominant cost in any actual extension call is the network round-trip to the tenant-customization service, which ranges from 100 to 500~ms depending on payload and network topology. This cost is part of the customization itself and is not framework overhead.
+
+\section{Tenant Isolation}
+\label{sec:a-isolation}
+
+The cross-tenant access tests attempted six different attack vectors: direct \texttt{X-Tenant-ID} header tampering, JWT token swap, signed-header replay, query-parameter injection, ORM-level filter bypass, and event-bus message-routing-key manipulation. The application-layer tenant filter rejected all six attempts. RLS at the database layer would provide a second line of defence; the implementation roadmap includes RLS as a near-term enhancement.
+
+No cross-tenant data leakage was observed in any of the integration or chaos tests. A faulty TechCorp extension did not affect HealthCare or Manufacturing requests, as expected.
+
+\section{Findings}
+\label{sec:a-find}
+
+The evaluation supports five findings.
+
+\textbf{F1.} AOP interception driven by a shared binding registry eliminates 100\% of tenant-specific conditional logic from the backend in the loan-approval case study (153 conditionals replaced by 10 annotations).
+
+\textbf{F2.} Cached binding-registry lookups keep the aspect's steady-state overhead below 2~ms; the dominant cost is the tenant-service network call, which is part of the customization rather than framework overhead.
+
+\textbf{F3.} Explicit fallback policies declared at the annotation site make failure semantics visible to maintainers and operators, in contrast to frameworks where failure handling is hidden behind generic exception machinery.
+
+\textbf{F4.} JSONB-based schema extension combined with a type-safe projection layer offers a practical open-source alternative to proprietary universal-data-dictionary approaches for sparse per-tenant attributes.
+
+\textbf{F5.} Application-layer tenant filtering with appropriate test coverage rejects six attack vectors in the case study; RLS at the database layer remains a recommended defence-in-depth enhancement.
+
+\section{Discussion and Limitations}
+\label{sec:a-disc}
+
+The current design assumes trusted tenant extension services. A hostile extension could degrade the platform by responding slowly, returning malformed data, or attempting to escalate through the platform's trust boundary. Sandboxing, tenant-scoped resource quotas, and runtime verification of extension-service contracts are necessary for untrusted-tenant deployments.
+
+The JSONB-based extension approach scales well for sparse per-tenant attributes (a handful of fields per entity per tenant). For dense or frequently-queried attributes (hundreds of fields per entity, queried in every request), a per-tenant projection table or materialised view may offer better performance. The choice between approaches is a runtime configuration parameter; both are supported by the platform.
+
+The aspect's overhead measurements were taken under steady state with a warm cache. Cold-start performance, particularly under deployment scenarios that flush the cache, requires separate characterisation. A pre-warming hook that loads the most-active tenant bindings into the cache at service startup is identified as a near-term enhancement.

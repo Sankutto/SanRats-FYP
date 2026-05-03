@@ -1,0 +1,9 @@
+\thispagestyle{fancy}
+\addcontentsline{toc}{chapter}{Abstract}
+\abstractheading
+\begin{abstractbody}
+This individual summary report presents the backend layer of the SanRats multi-tenant SaaS platform. The backend is a mesh of eight Spring Boot 3.3 microservices on JDK 23, communicating through synchronous REST and asynchronous RabbitMQ events, backed by PostgreSQL with a JSONB-based schema-extension mechanism for per-tenant attributes. The core novelty is an annotation-driven extension framework: methods eligible for tenant-specific overrides carry an \texttt{@ExtensionPoint} annotation; at runtime, an aspect-oriented programming aspect resolves the binding for the current tenant from the shared registry and dispatches in one of three modes (BEFORE, AFTER, REPLACE) with one of four explicit fallback policies (USE\_DEFAULT, FAIL, RETRY, SKIP). The framework eliminates tenant-specific conditional branches from the shared codebase and makes failure semantics visible at the annotation site rather than implicit in the framework. Evaluation on the loan-approval case study confirms that 153 tenant-specific conditional branches in a baseline implementation are replaced by 10 declarative annotations, with steady-state aspect overhead below 2~ms and graceful degradation under four classes of injected fault.
+
+\vspace{6pt}
+\noindent\textbf{Keywords:} Multi-tenancy; Spring Boot; aspect-oriented programming; annotation-driven extension; data isolation; JSONB schema extension.
+\end{abstractbody}

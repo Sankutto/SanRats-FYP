@@ -1,0 +1,142 @@
+\chapter{Methodology}
+\label{ch:s-methodology}
+
+This chapter presents the design of the SanRats workflow engine. Section~\ref{sec:s-arch} sketches the architecture. Section~\ref{sec:s-bpmn} describes the shared BPMN model. Section~\ref{sec:s-policy} formalises the policy tuple. Section~\ref{sec:s-injection} details the three injection points. Section~\ref{sec:s-resolution} presents the deterministic resolution logic. Section~\ref{sec:s-resilience} treats the resilience patterns.
+
+\section{Workflow-Engine Architecture}
+\label{sec:s-arch}
+
+Figure~\ref{fig:s-arch} sketches the workflow-engine components and their interactions.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 0.6cm,
+  comp/.style={draw, rounded corners=3pt, fill=#1, minimum width=2.4cm, minimum height=0.7cm, font=\scriptsize, align=center, thick},
+  arr/.style={->, semithick, >=Stealth},
+]
+\node[comp=blue!12] (engine) {Flowable\\engine};
+\node[comp=orange!18, right=of engine] (pm) {Policy\\manager};
+\node[comp=purple!15, right=of pm] (inv) {Service\\invoker};
+\node[comp=red!10, right=of inv] (ext) {Tenant\\service};
+\node[comp=green!15, below=0.8cm of pm] (reg) {Service\\registry};
+\node[comp=yellow!18, below=0.8cm of inv] (led) {Execution\\ledger};
+\draw[arr] (engine) -- (pm) node[midway, above, font=\tiny]{resolve};
+\draw[arr] (pm) -- (inv) node[midway, above, font=\tiny]{dispatch};
+\draw[arr] (inv) -- (ext) node[midway, above, font=\tiny]{invoke};
+\draw[arr, dashed] (pm.south) -- (reg.north);
+\draw[arr, dashed] (inv.south) -- (led.north);
+\draw[arr, dashed, gray] (ext.south west) -- (reg.east);
+\end{tikzpicture}
+\caption{Workflow-engine architecture. The engine resolves policies via the policy manager; the manager dispatches to tenant services through the invoker; the ledger records every dispatch.}
+\label{fig:s-arch}
+\end{figure}
+
+The engine executes a shared BPMN process. At each activity boundary, the engine constructs an injection context $c = (\tau, \pi, \alpha, \iota)$ and queries the policy manager. The manager resolves applicable policies, the invoker executes them against tenant services discovered through the registry, and the ledger records each invocation with status, duration, and response metadata.
+
+\section{Shared BPMN Model}
+\label{sec:s-bpmn}
+
+The primary BPMN process is \texttt{policyDrivenApproval}, a generic loan-approval workflow. Figure~\ref{fig:s-bpmn} sketches its activities.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.4cm and 0.6cm,
+  start/.style={draw, circle, fill=green!18, minimum size=0.55cm, font=\tiny},
+  endev/.style={draw, circle, fill=red!18, minimum size=0.55cm, font=\tiny, line width=1pt},
+  task/.style={draw, rounded corners=3pt, fill=#1, minimum width=1.9cm, minimum height=0.7cm, font=\tiny, align=center, thick},
+  task/.default={blue!12},
+  gate/.style={draw, diamond, fill=yellow!22, inner sep=1pt, font=\tiny, align=center},
+  arr/.style={->, semithick, >=Stealth},
+]
+\node[start] (s) {};
+\node[task=blue!12, right=of s] (pv) {preValidation\\\textbf{[BEFORE]}};
+\node[task=orange!18, right=of pv] (mr) {managerReview\\(user task)};
+\node[gate, right=of mr] (g) {Approved?};
+\node[task=green!15, above right=0.0cm and 0.7cm of g] (fa) {finalizeApproval\\\textbf{[AFTER]}};
+\node[task=red!12, below right=0.0cm and 0.7cm of g] (fr) {finalizeRejection\\\textbf{[AFTER]}};
+\node[endev, right=of fa] (ea) {};
+\node[endev, right=of fr] (er) {};
+\draw[arr] (s) -- (pv);
+\draw[arr] (pv) -- (mr);
+\draw[arr] (mr) -- (g);
+\draw[arr] (g) -- node[above, font=\tiny]{yes} (fa);
+\draw[arr] (g) -- node[below, font=\tiny]{no} (fr);
+\draw[arr] (fa) -- (ea);
+\draw[arr] (fr) -- (er);
+\end{tikzpicture}
+\caption{The \texttt{policyDrivenApproval} BPMN process. Three activities (\texttt{preValidation}, \texttt{finalizeApproval}, \texttt{finalizeRejection}) carry policy-injection points indicated in bold.}
+\label{fig:s-bpmn}
+\end{figure}
+
+The model is a single shared artefact. All tenants execute the same model; per-tenant behaviour is carried entirely in policies registered against the model's injection points.
+
+\section{Formal Policy Model}
+\label{sec:s-policy}
+
+\textbf{Definition (Injection Context).} An injection context is a tuple $c = (\tau, \pi, \alpha, \iota)$, where $\tau$ is a tenant identifier, $\pi$ a process key, $\alpha$ an activity identifier, and $\iota \in \{\texttt{BEFORE}, \texttt{AFTER}, \texttt{ON\_ERROR}\}$ an injection point.
+
+\textbf{Definition (Policy).} A policy is a tuple
+\begin{equation}
+P = \langle s, t, g, a, q, f, v \rangle
+\end{equation}
+where $s$ is the scope (which $(\tau, \pi, \alpha)$ tuples the policy applies to), $t$ is the trigger ($\iota$), $g$ is the guard (a boolean predicate over process variables), $a$ is the action (the tenant service to invoke), $q$ is the quality constraint (timeout and retry budget), $f$ is the failure action (fallback strategy), and $v$ is the policy version.
+
+\textbf{Definition (Applicability).} A policy $P$ is applicable to a context $c$ iff $s$ matches $(c.\tau, c.\pi, c.\alpha)$, $t = c.\iota$, and $g(c) = \mathrm{true}$.
+
+\textbf{Concrete example.} The policy binding the fraud-check service to TechCorp's loan approval is
+\[
+P_{\mathrm{fraud}} = \langle (\mathrm{techcorp}, \mathtt{policyDrivenApproval}, \mathtt{preValidation}),\ \texttt{BEFORE},\ \mathrm{amount}>10\mathrm{k},\ \mathrm{fraud\text{-}check},\ q_{5\mathrm{s},3},\ f_{\mathrm{default}},\ 1.0 \rangle.
+\]
+This policy activates on loans above \$10\,k for TechCorp, with a 5~s timeout, three retries, and a default fallback.
+
+\section{Three Injection Points}
+\label{sec:s-injection}
+
+Figure~\ref{fig:s-injection} visualises the three injection points around an activity body.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.45cm and 1.0cm,
+  body/.style={draw, rounded corners=3pt, fill=blue!10, minimum width=3.0cm, minimum height=0.8cm, font=\small, align=center, thick},
+  inj/.style={draw, rounded corners=3pt, fill=#1, minimum width=2.3cm, minimum height=0.7cm, font=\scriptsize, align=center, thick},
+  arr/.style={->, semithick, >=Stealth},
+  rerr/.style={->, semithick, >=Stealth, red!70},
+]
+\node[inj=green!18] (b) {BEFORE\\policies};
+\node[body, right=of b] (act) {Activity body};
+\node[inj=orange!18, right=of act] (a) {AFTER\\policies};
+\node[inj=red!18, below=0.8cm of act] (e) {ON\_ERROR\\policies};
+\draw[arr] (b) -- (act);
+\draw[arr] (act) -- (a);
+\draw[rerr] (act.south) -- (e.north) node[midway, right, font=\tiny, text=red!70]{exception};
+\end{tikzpicture}
+\caption{Three injection points around an activity body: BEFORE policies (pre-validation, enrichment), AFTER policies (post-processing, notification), and ON\_ERROR policies (compensation, alerting).}
+\label{fig:s-injection}
+\end{figure}
+
+\textbf{BEFORE} executes prior to the activity body, typically for pre-validation or data enrichment. \textbf{AFTER} executes after successful completion, typically for notification or post-processing. \textbf{ON\_ERROR} executes when the activity body throws, typically for compensation or alerting.
+
+A single activity may have multiple policies across different injection points. They are resolved deterministically as described in Section~\ref{sec:s-resolution}.
+
+\section{Deterministic Resolution}
+\label{sec:s-resolution}
+
+When multiple policies are applicable to a context, they are evaluated in deterministic order defined by a stable sort over (\texttt{priority}, \texttt{specificity}, \texttt{version}, \texttt{id}). Narrower scopes win ties: a tenant-specific policy overrides an organisation-wide default. This ordering is critical because non-deterministic policy ordering produces unstable latency and behaviour profiles.
+
+Variable propagation is explicit: an injected service's outputs update the workflow's process variables through normalised merge logic, so that downstream gateways and tasks see the effects of the injection. The merge logic is documented and version-controlled per policy.
+
+\section{Resilience Patterns}
+\label{sec:s-resilience}
+
+Every policy action is wrapped in three layers of resilience.
+
+\textbf{Circuit breaker.} A Resilience4j circuit breaker is scoped per (tenant, action). Repeated failures trip the breaker, short-circuiting subsequent calls until a configured cooldown elapses. This prevents one tenant's misbehaving extension from dragging down platform throughput indefinitely.
+
+\textbf{Bulkhead.} A bulkhead limits the concurrent in-flight calls to a tenant action. Excess calls are rejected immediately with the configured fallback, preventing one tenant's retry storm from starving the platform's thread budget.
+
+\textbf{Retry with exponential backoff.} Transient failures (HTTP 5xx, network errors) are retried within the budget specified by the policy's quality constraint $q$. Backoff is exponential with jitter to avoid synchronised retry storms.
+
+\textbf{Fallback.} On final failure, the policy's declared fallback $f$ executes. Fallbacks include using a default value, returning the activity's existing variables unchanged, raising an exception, or skipping the injection entirely.

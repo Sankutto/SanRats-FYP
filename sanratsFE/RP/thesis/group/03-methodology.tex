@@ -1,0 +1,185 @@
+\chapter{Methodology}
+\label{ch:methodology}
+
+This chapter presents the methodology followed throughout the SanRats project. Section~\ref{sec:m-theory} introduces the theoretical framework, the Multi-Tenant Customization Paradox (MTCP), that underpins every architectural decision. Section~\ref{sec:m-overall} describes the overall system architecture. Sections~\ref{sec:m-frontend} through~\ref{sec:m-backend} detail the per-layer designs for the frontend, middleware, workflow engine, and backend respectively. Section~\ref{sec:m-binding} describes the shared binding registry that ties the layers together. Section~\ref{sec:m-process} summarises the engineering and research process.
+
+\section{Theoretical Framework: The Multi-Tenant Customization Paradox}
+\label{sec:m-theory}
+
+The MTCP formalises the previously informal tension between customization depth and operational scalability. The framework is presented in full in the companion papers RP2 (conference) and JP2 (journal); this section gives the working definitions used by the rest of the methodology.
+
+\subsection{Core definitions}
+
+Let $S$ be a multi-tenant SaaS system, $T = \{t_1, \dots, t_n\}$ be the set of tenants, $B$ be the shared codebase, and $C_i$ be the customization-requirement set for tenant $t_i$.
+
+\textbf{Codebase Unity.} $U(B) = 1 - V(B)/|B|$, where $V(B)$ is the volume of variant logic (tenant-specific branches, conditionals, behaviourally distinct metadata rules) and $|B|$ is the total system logic. $U(B) \in [0, 1]$, with $U=1$ representing zero tenant-specific logic.
+
+\textbf{Customization Depth.} $D(t_i) = |C_i^{\mathrm{sat}}|/|C_i|$, the fraction of tenant $t_i$'s requirements that the system satisfies. Aggregated across tenants, $D_{\mathrm{agg}}(T) = (1/n)\sum_i D(t_i)$.
+
+\textbf{Paradox Coefficient.} $P(S) = H(C) \cdot n / |B|$, where $H(C)$ is the Shannon entropy of the customization-requirement distribution. $P(S)$ is low when tenants converge on common requirements (low entropy) or when the codebase is large relative to tenant count, and high when tenants diverge or the tenant count grows.
+
+\textbf{Theorem (informal).} For any multi-tenant system with at least two tenants whose customization requirements differ, $U(B)=1 \wedge D_{\mathrm{agg}}=1$ is infeasible. Any architecture must therefore choose its trade-off point on a feasibility frontier $\mathcal{F}$ whose shape is governed by an architectural sophistication parameter $\alpha(B) \in [0,1]$.
+
+\subsection{Design principles}
+
+Two architectural principles follow directly from the MTCP analysis.
+
+\textbf{P1: Shared artefact, varying policy.} Prefer a single shared artefact (one BPMN model, one backend service, one shell application) parameterised by per-tenant policy over one artefact per tenant. This keeps $V(B)$ low while permitting $D_{\mathrm{agg}}$ to grow.
+
+\textbf{P2: Edge rejection.} Reject invalid customization requests as close to the network edge as possible. This minimises the cost of failed dispatch and prevents propagation of stale or unauthorised customization identifiers through the service chain.
+
+Every component of SanRats is designed against these two principles. Their joint application defines the SanRats architectural sophistication $\alpha(B)$.
+
+\section{Overall System Architecture}
+\label{sec:m-overall}
+
+SanRats adopts a four-layer architecture with a shared binding registry. Figure~\ref{fig:m-arch} sketches the high-level component relationships.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 0.7cm,
+  tier/.style={draw, rounded corners=3pt, fill=#1, minimum width=11.6cm, minimum height=1.2cm, font=\small, align=left, thick},
+  reg/.style={draw, rounded corners=3pt, fill=yellow!18, minimum width=4.0cm, minimum height=0.8cm, font=\small, align=center, thick},
+  arr/.style={->, semithick, >=Stealth},
+]
+\node[tier=orange!12] (fe) {\textbf{Frontend Layer.} Module Federation shell + 5 tenant remotes; admin portal};
+\node[tier=blue!12, below=of fe] (mw) {\textbf{Middleware Layer.} Go (Gin) + Open Policy Agent; binding cache};
+\node[tier=green!10, below=of mw] (wf) {\textbf{Workflow Layer.} Flowable BPMN engine + policy injection};
+\node[tier=red!10, below=of wf] (be) {\textbf{Backend Layer.} 8 Spring Boot services + AOP \texttt{@ExtensionPoint}};
+\node[reg, right=0.8cm of mw, yshift=-1.0cm] (br) {Binding Registry\\PostgreSQL};
+\draw[arr, dashed, gray] (br.west) -- ++(-0.3,0) |- (fe.east);
+\draw[arr, dashed, gray] (br.west) -- (mw.east);
+\draw[arr, dashed, gray] (br.west) -- ++(-0.3,0) |- (wf.east);
+\draw[arr, dashed, gray] (br.west) -- ++(-0.3,0) |- (be.east);
+\end{tikzpicture}
+\caption{Four-layer SanRats architecture with shared binding registry. Every layer reads from the same registry; no layer maintains independent customization state.}
+\label{fig:m-arch}
+\end{figure}
+
+The frontend resolves a tenant identifier from the authenticated session, queries the manifest endpoint (a view over the binding registry), and dynamically imports tenant-specific Module Federation remotes. The middleware terminates inbound HTTP, evaluates customization-entitlement policies through OPA, and forwards validated requests with signed context headers. The workflow layer executes a single shared BPMN model and injects tenant-specific service calls at well-defined activity boundaries. The backend services intercept method calls annotated as extension points and dispatch to tenant extension services according to the binding registry.
+
+\section{Frontend Layer: Module Federation and Runtime Composition}
+\label{sec:m-frontend}
+
+The frontend layer is designed against principle P1: rather than build one application per tenant, a single shell application loads tenant-specific remotes at runtime. The webpack configuration of the shell declares \textit{no} hardcoded remotes; remote endpoints are discovered at runtime via a manifest API.
+
+\subsection{Shell bootstrap}
+
+When the shell mounts, it (i)~authenticates the user, (ii)~resolves the tenant identifier from the JWT, (iii)~fetches the manifest from \texttt{GET /v1/manifest/\{tenantId\}}, and (iv)~hands the manifest to a React context. Routes and slot components consume the manifest through a custom hook.
+
+\subsection{Dynamic remote resolution}
+
+The hook \texttt{useDynamicRemote} encapsulates the runtime import. Given a manifest entry, it injects a \texttt{<script>} tag for the remote's \texttt{remoteEntry.js}, awaits container initialisation through Webpack's low-level Module Federation APIs (\texttt{\_\_webpack\_init\_sharing\_\_} and \texttt{\_\_webpack\_share\_scopes\_\_.default}), and returns a lazy-loaded React component wrapped in an error boundary. Two caches (script cache, container cache) avoid redundant downloads. Failures are reported to the observability pipeline; a fallback component renders in the slot if the remote cannot be loaded.
+
+\subsection{Host-API contract}
+
+Remotes are independent of one another but must share authentication state, theme preferences, the router, and a small set of cross-cutting utilities. The shell exposes these through a versioned React context, the \textit{host API}. Remotes declare the host-API versions they support in their Module Federation metadata; the shell rejects incompatible combinations at load time.
+
+\subsection{Admin portal}
+
+A separate Vite + React + Ant Design application (the \textit{admin portal}) provides administrative access to the binding registry. It supports policy template authoring with a Monaco-based Rego editor, tenant-policy binding management, policy approval workflows, shadow-mode evaluation, and gradual percentage-based rollout. The portal communicates with the middleware over the same authenticated REST surface used by tenant applications.
+
+\section{Middleware Layer: Edge Validation and Policy-as-Code}
+\label{sec:m-middleware}
+
+The middleware realises principle P2: every inbound request is evaluated against the binding registry at the network edge before any backend service is called.
+
+\subsection{Implementation stack}
+
+The middleware is implemented in Go 1.25 with the Gin web framework. Open Policy Agent is integrated through the OPA SDK v1, with policy files watched via fsnotify for hot-reload. The binding registry is accessed through a cached PostgreSQL connection with TTL- and pub/sub-based invalidation.
+
+\subsection{Validation predicates}
+
+Every inbound request carries a tenant identifier $T_{id}$, a customization identifier $C_{id}$ (optional for non-customized requests), the requested endpoint $E_p$, and a system version $V_s$. The middleware evaluates
+\[
+V(R) = A(T_{id}, C_{id}) \wedge M(C_{id}, E_p) \wedge K(C_{id}, V_s)
+\]
+where $A$, $M$, and $K$ are authorisation, applicability, and version-compatibility predicates respectively. These three predicates are jointly sufficient for customization-entitlement decisions; orthogonal concerns such as quotas and rate limiting are handled by separate gateway components.
+
+\subsection{Three policy domains}
+
+Three Rego policy packages encode the predicates. The \texttt{tenant.customization} package implements $A$ and the tenant-side of $M$, returning \textsc{allow} when the requested \texttt{customization\_id} appears in the tenant's enabled-extensions list. The \texttt{route.customization} package handles the route-level component of $M$ using glob-pattern matching against the requested endpoint. The \texttt{customization.approval} package implements $K$, returning \textsc{allow} only when the binding's \texttt{approval\_status} is \texttt{approved} and its \texttt{enabled} flag is true. Each package additionally exposes a typed \texttt{denial\_reason} rule (e.g., \texttt{CUSTOMIZATION\_ID\_REQUIRED}, \texttt{INVALID\_CUSTOMIZATION\_ID}) so the gateway can return a precise diagnostic on rejection. The full Rego sources are reproduced in Appendix~\ref{app:code}.
+
+\subsection{Shadow mode and gradual rollout}
+
+Each policy version carries flags \texttt{is\_shadow} and \texttt{rollout\_percentage}. Shadow policies execute in parallel with the active policy; their decisions are recorded but do not affect the dispatched request. Operators monitor the \texttt{decision\_divergence} metric, the fraction of requests on which the shadow disagrees with the active policy, before promoting the candidate. Gradual rollout deterministically routes a configurable percentage of tenants through the new policy, ramping from 10\% through 50\% to 100\% as confidence accumulates.
+
+\section{Workflow Layer: Policy-Driven Orchestration}
+\label{sec:m-workflow}
+
+The workflow layer applies principle P1 to long-running business processes. A single shared BPMN model exposes well-defined injection points. Tenant-specific behaviour is carried in policies, not in model variants.
+
+\subsection{Engine choice}
+
+The platform uses Flowable~7 for BPMN execution. Flowable's open-source licence, embedded operating mode (the engine runs in-process with a Spring Boot service), and stable Java API made it a better fit for the prototype than the cloud-native Zeebe alternative.
+
+\subsection{Injection points}
+
+Three injection points formalise how tenant-specific logic integrates with the workflow skeleton: \textbf{BEFORE} (executes prior to the activity logic, e.g., pre-validation, data enrichment), \textbf{AFTER} (executes after successful activity completion, e.g., notification, post-processing), and \textbf{ON\_ERROR} (executes when an activity fails, e.g., compensation, alerting). These are analogous to AOP advice types but applied at the workflow-activity level.
+
+\subsection{Policy tuple}
+
+A tenant-scoped policy is a tuple $P = \langle s, t, g, a, q, f, v \rangle$, where $s$ is the scope ($(\tau, \pi, \alpha)$ identifying the tenants, processes, and activities the policy applies to), $t$ is the trigger (BEFORE / AFTER / ON\_ERROR), $g$ is the guard (a boolean predicate over process variables), $a$ is the action (the tenant extension service to invoke), $q$ is the quality constraint (timeout and retry budget), $f$ is the failure action (fallback strategy), and $v$ is the policy version.
+
+A policy is applicable to a context $c = (\tau, \pi, \alpha, \iota)$ iff $s$ matches $(c.\tau, c.\pi, c.\alpha)$, $t = c.\iota$, and $g(c) = \mathrm{true}$. The applicable set is evaluated in deterministic order defined by a stable sort over (priority, specificity, version, id).
+
+\section{Backend Layer: Annotation-Driven Extension}
+\label{sec:m-backend}
+
+The backend realises principle P1 at the business-logic tier. Methods eligible for tenant override carry an \texttt{@ExtensionPoint} annotation; an aspect resolves the binding for the current tenant and dispatches accordingly.
+
+\subsection{The annotation}
+
+The annotation has five fields. \texttt{key} is a unique identifier such as \texttt{leave.approval.workflow}. \texttt{mode} is the default execution mode (BEFORE, AFTER, or REPLACE) and may be overridden per binding. \texttt{fallbackPolicy} declares the failure-handling strategy (USE\_DEFAULT, FAIL, RETRY, or SKIP). \texttt{timeoutMs} specifies the per-call budget. \texttt{description} carries a human-readable string used by the admin portal. The full Java declaration is reproduced in Appendix~\ref{app:code}.
+
+\subsection{Three execution modes}
+
+\textbf{BEFORE} invokes the tenant service first, using its return value as the (possibly refined) argument set for the default method, unless the tenant service signals \texttt{skipDefault}. \textbf{AFTER} runs the default first, then forwards its return value to the tenant service for transformation. \textbf{REPLACE} skips the default entirely, returning the tenant service's response directly. The binding-registry uniqueness constraint on (\texttt{tenant\_id}, \texttt{extension\_key}) ensures at most one binding applies per extension point per tenant, eliminating ordering ambiguity.
+
+\subsection{Four fallback policies}
+
+When the tenant extension service is unreachable, slow, or returns an error, the aspect applies the annotation's declared fallback policy: \textbf{USE\_DEFAULT} (run the default method as if no binding existed), \textbf{FAIL} (throw \texttt{ExtensionPointException}), \textbf{RETRY} (retry once with backoff before falling back to default), or \textbf{SKIP} (return null or the type's default primitive value). This makes failure semantics explicit at the annotation site rather than implicit in the framework.
+
+\subsection{Tenant data isolation}
+
+Every domain table carries a \texttt{tenant\_id} discriminator. Spring Data JPA repositories append the tenant predicate via a tenant-aware base class. Tenant context propagates through Spring's MDC (Mapped Diagnostic Context), populated by an interceptor that reads the signed \texttt{X-Tenant-ID} header set by the middleware. Row-level security at the database layer is identified as a defence-in-depth recommendation; the present implementation enforces tenancy at the application layer only.
+
+\subsection{Schema extension via JSONB}
+
+Per-tenant attributes that do not warrant a column on a core table are stored in an \texttt{entity\_extensions} table indexed by (\texttt{tenant\_id}, \texttt{entity\_type}, \texttt{entity\_id}) with a JSONB document body. A type-safe repository projects these JSONB documents into Java classes registered per tenant.
+
+\section{The Shared Binding Registry}
+\label{sec:m-binding}
+
+The shared binding registry is the keystone of the architecture. It is implemented as three core PostgreSQL tables.
+
+\begin{table}[ht]
+\centering
+\caption{Core tables of the binding registry.}
+\label{tab:m-registry}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Table} & \textbf{Purpose and key columns} \\
+\midrule
+\texttt{policy\_templates} & Reusable policy definitions: \texttt{name}, \texttt{category}, \texttt{template\_content} (Rego), \texttt{parameter\_schema} (JSONB), \texttt{example\_parameters}, \texttt{tags}, \texttt{is\_system\_defined}. \\
+\addlinespace
+\texttt{policy\_versions} & Concrete policy versions: \texttt{name}, \texttt{version}, \texttt{rego\_content}, \texttt{author}, \texttt{changelog}, \texttt{approval\_status} (draft/pending/approved/rejected), \texttt{is\_active}, \texttt{is\_shadow}, \texttt{rollout\_percentage}, \texttt{evaluation\_count}, \texttt{decision\_divergence}. \\
+\addlinespace
+\texttt{tenant\_policy\_bindings} & Tenant-scoped activation: \texttt{tenant\_id}, \texttt{policy\_template\_id}, \texttt{customization\_id}, \texttt{parameters} (JSONB), \texttt{binding\_name}, \texttt{priority}, \texttt{is\_active}, \texttt{auto\_regenerate}, \texttt{is\_default}, \texttt{generation\_status}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The middleware reads from \texttt{tenant\_policy\_bindings} on every validated request. The backend AOP aspect reads from the same table when an annotated method is intercepted. The frontend manifest endpoint produces a derived view of \texttt{tenant\_policy\_bindings} filtered to UI-relevant bindings. The workflow engine reads policies, also stored as bindings, when an injection point is reached. Pub/sub invalidation channels ensure that binding changes propagate to all four readers within seconds.
+
+\section{Engineering and Research Process}
+\label{sec:m-process}
+
+The project followed an iterative engineering process overlaid on a design-science research methodology. Each iteration produced a working increment of the platform, a set of measurements against the MTCP paradox coefficient, and, where novel, a research contribution suitable for peer-reviewed publication.
+
+Version control was Git on GitHub, with feature branches and pull-request reviews. Continuous integration ran on GitHub Actions. Container builds for every service were pushed to the local container registry described in Chapter~\ref{ch:testing}. The loan-approval case study, instantiated for three representative tenants (TechCorp, HealthCare Inc, Manufacturing), served as the primary evaluation vehicle throughout.
+
+Three companion research papers were produced and submitted: RP1 on the annotation-driven architecture (IEEE conference), RP2 and JP2 on the MTCP theoretical framework (IEEE conference and ACM TOSEM journal), and RP3 on policy-driven workflow orchestration (IEEE conference). These papers are reproduced in Appendix~\ref{app:papers} and constitute external, peer-reviewed validation of the methodological claims made in this dissertation.

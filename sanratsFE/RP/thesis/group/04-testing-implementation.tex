@@ -1,0 +1,122 @@
+\chapter{Testing and Implementation}
+\label{ch:testing}
+
+This chapter describes the implementation of the SanRats platform and the testing strategy used to validate it. Section~\ref{sec:i-stack} summarises the technology stack and the deployment topology. Sections~\ref{sec:i-frontend} through~\ref{sec:i-workflow} describe the implementation of each layer in detail. Section~\ref{sec:i-case} presents the loan-approval case study used as the primary evaluation workload. Section~\ref{sec:i-testing} details the testing strategy.
+
+\section{Technology Stack and Deployment Topology}
+\label{sec:i-stack}
+
+The platform is implemented as a set of containerised services orchestrated through Docker Compose. Twenty-three services collaborate at runtime; Table~\ref{tab:i-services} enumerates them by layer and port.
+
+\begin{table}[ht]
+\centering
+\caption{Deployment topology: services, ports, and roles.}
+\label{tab:i-services}
+\renewcommand{\arraystretch}{1.1}
+\small
+\begin{tabularx}{\textwidth}{@{}lllX@{}}
+\toprule
+\textbf{Layer} & \textbf{Service} & \textbf{Port} & \textbf{Role} \\
+\midrule
+Infrastructure & \texttt{postgres:16-alpine} & 5432 & Shared relational store: binding registry, domain data \\
+                & \texttt{redis:7-alpine} & 6379 & Cache: OPA decision cache, manifest cache \\
+\addlinespace
+Middleware & \texttt{middleware} & 8080 & Go (Gin) API gateway with embedded OPA \\
+\addlinespace
+Backend & \texttt{tabepm-service} & 8085 & Tenant \& Extension Policy Engine Platform: binding management \\
+                & \texttt{employee-service} & 8081 & Employee onboarding and validation \\
+                & \texttt{leave-service} & 8082 & Leave eligibility, balance, approval \\
+                & \texttt{attendance-service} & 8083 & Attendance tracking and reporting \\
+                & \texttt{payroll-service} & 8084 & Payroll calculation \\
+                & \texttt{techcorp-customizations} & 8091 & TechCorp tenant extensions \\
+                & \texttt{healthcare-customizations} & 8092 & HealthCare tenant extensions \\
+                & \texttt{manufacturing-customizations} & 8093 & Manufacturing tenant extensions \\
+\addlinespace
+Frontend & \texttt{fe-shell} & 4000 & Module Federation host shell \\
+                & \texttt{fe-tech-onboarding} & 4001 & Equipment provisioning remote (TechCorp) \\
+                & \texttt{fe-healthcare-license} & 4002 & License verification remote (HealthCare) \\
+                & \texttt{fe-tech-commission} & 4003 & Commission widget remote (TechCorp) \\
+                & \texttt{fe-manufacturing-leave} & 4004 & Leave-eligibility remote (Manufacturing) \\
+                & \texttt{fe-tech-project-approval} & 4005 & Project-based approval remote (TechCorp) \\
+                & \texttt{admin-ui} & 5927 & Policy-management portal \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The repository is a polyglot monorepo. The shell, remotes, and admin portal live under \texttt{sanratsFE/} (TypeScript and React). The middleware lives under \texttt{middleware/} (Go). The backend services and the workflow engine live under \texttt{sanratsbe/} and \texttt{sanratsWMC3.0/} (Java and Spring Boot). Tenant extension microservices used in the loan-approval case study (validation, fraud-check, risk-assessment, compliance-check, notification) are implemented in Node.js to demonstrate polyglot extension capability.
+
+\section{Frontend Implementation}
+\label{sec:i-frontend}
+
+The shell application lives in \texttt{sanratsFE/packages/shell}. Its webpack configuration declares no hardcoded remotes; the webpack \texttt{ModuleFederationPlugin} entry instead lists shared singletons (React, React-DOM, React-Router-DOM, \texttt{@sanrats/types}, \texttt{@sanrats/utils}) that remotes share with the host.
+
+At bootstrap, the shell authenticates the user, resolves the tenant identifier from the JWT, and fetches a runtime manifest from the middleware. The manifest is a JSON document mapping page slots (e.g., \texttt{dashboard.main}, \texttt{leave.approvalPanel}) to remote-module URLs and entry-component names.
+
+The hook \texttt{useDynamicRemote} performs the runtime import. It maintains two caches: a script cache keyed by the remote's \texttt{remoteEntry.js} URL, and a container cache keyed by the resolved Module Federation container. When a slot first requires a remote, the hook injects a \texttt{<script>} tag, awaits its load, and uses the low-level Module Federation APIs to initialise sharing and resolve the requested component. A \texttt{performanceMonitor.trackRemoteLoad} call records load latency for the observability pipeline.
+
+Five tenant remotes are deployed in the case study: \texttt{remote-tech-onboarding} (equipment provisioning for TechCorp), \texttt{remote-healthcare-license} (medical-license verification for HealthCare), \texttt{remote-tech-commission} (commission-calculation widget for TechCorp), \texttt{remote-manufacturing-leave} (leave-eligibility for Manufacturing), and \texttt{remote-tech-project-approval} (post-leave project-based approval for TechCorp).
+
+The admin portal under \texttt{sanrats-admin/} is a Vite + React 19 + Ant Design 5 application with React Query for server-state management and Monaco Editor for Rego policy authoring. It exposes screens for policy template CRUD, policy version management with the approval workflow, tenant binding management, shadow-mode evaluation dashboards, and gradual-rollout controls.
+
+\section{Middleware Implementation}
+\label{sec:i-middleware}
+
+The middleware entry point is implemented in Go using the Gin web framework. The OPA SDK v1 is embedded directly in the process (no sidecar), and policy files in the \texttt{policies/} directory are watched via fsnotify so that changes hot-reload without restarting the middleware. The engine wrapper exposes four public methods: \texttt{ValidateRego} (syntactic validation of candidate policies, used by the admin portal before persistence), \texttt{LoadPolicy} (compile and register a module, hot-reload safe), \texttt{EvaluateRoute} (route-level access decisions), and \texttt{EvaluateExtension} (customization-entitlement decisions). Decisions are cached in a small Redis-backed decision cache keyed by request shape.
+
+Validated requests are forwarded to the backend with three signed headers: \texttt{X-Tenant-ID}, \texttt{X-Customization-Key}, and \texttt{X-Request-ID}. Backend services trust these headers because their integrity is enforced by the gateway boundary.
+
+\section{Backend Implementation}
+\label{sec:i-backend}
+
+Backend services are Spring Boot 3.3 applications on JDK 23. Eight services are deployed in the case study, including TABEPM (which manages the binding registry and exposes it through a REST API), four core domain services (employee, leave, attendance, payroll), and three tenant-customization services (TechCorp, HealthCare, Manufacturing).
+
+The aspect library that realises \texttt{@ExtensionPoint} lives in a shared Maven module, \texttt{extension-point-sdk}, depended upon by every domain service. The aspect is a Spring \texttt{@Aspect} bean wrapping every annotated method through an \texttt{@Around} advice. On invocation, the aspect resolves the binding for the current tenant and extension key from a cached client, dispatches according to the binding's mode (BEFORE invokes the tenant service first and uses its response to refine arguments to the default method; AFTER runs the default first and forwards the result to the tenant service for transformation; REPLACE skips the default entirely), and on failure applies the annotation's declared fallback policy. The full Java source of the aspect is reproduced in Appendix~\ref{app:code}.
+
+Database access uses Spring Data JPA. Tenant filtering is applied automatically by a tenant-aware base repository that appends \texttt{tenant\_id = ?} to every query. The \texttt{entity\_extensions} table stores per-tenant JSONB documents and is consumed through a type-safe projection layer.
+
+Ten extension points are declared across the domain services, including \texttt{employee.validation.rules}, \texttt{employee.onboarding.workflow}, \texttt{leave.balance.calculation}, \texttt{leave.approval.workflow}, and \texttt{leave.eligibility.check}.
+
+\section{Workflow Implementation}
+\label{sec:i-workflow}
+
+The workflow engine, in \texttt{sanratsWMC3.0/engine-service/}, runs Flowable~7 in embedded mode within a Spring Boot host. The primary BPMN process \texttt{policyDrivenApproval} (in \texttt{sample-bpmn/policy-driven-approval.bpmn20.xml}) defines a generic approval flow: a \texttt{preValidation} service task, a manager-review user task, a decision gateway, and approval/rejection finalisation tasks.
+
+At each activity boundary, a Flowable execution listener constructs the injection context $c = (\tau, \pi, \alpha, \iota)$ and queries the policy registry for applicable policies. Matching policies are executed in deterministic order; their results may update process variables that downstream gateways consume.
+
+Policy actions are dispatched through a service-invoker module that supports both synchronous HTTP and asynchronous RabbitMQ messaging. The choice is per-policy and is recorded in the policy's \texttt{action} component.
+
+\section{Case Study: Loan Approval}
+\label{sec:i-case}
+
+The loan-approval case study instantiates SanRats for three representative tenants. \textit{TechCorp} requires project-based commission integration and equipment provisioning during onboarding. \textit{HealthCare Inc} requires HIPAA-compliant approval flows and medical-license verification. \textit{Manufacturing} requires shift-based approver routing and leave-eligibility checks tied to factory-floor schedules.
+
+Five polyglot tenant microservices, all in Node.js, implement the customization actions: \texttt{validation-service}, \texttt{fraud-check}, \texttt{risk-assessment}, \texttt{compliance-check}, and \texttt{notification}. Each service exposes a small REST API consumed by the backend AOP aspect (for synchronous extensions) and by the workflow service-invoker (for orchestrated extensions). The same shared codebase, the same middleware, and the same backend services serve all three tenants; tenant-specific behaviour is entirely encoded in the binding registry and in the polyglot extension services.
+
+\section{Testing Strategy}
+\label{sec:i-testing}
+
+Testing was conducted at four levels. Table~\ref{tab:i-testing} summarises the coverage targets and tooling.
+
+\begin{table}[ht]
+\centering
+\caption{Four-level testing strategy.}
+\label{tab:i-testing}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Level} & \textbf{Scope and tooling} & \textbf{Target} \\
+\midrule
+Unit & JUnit~5 + Mockito for backend; Jest + RTL for frontend; OPA test for Rego & 80\% line coverage on core modules \\
+Integration & Testcontainers (PostgreSQL, Redis, RabbitMQ); Spring Boot Test slices & End-to-end flows for 3 tenants \\
+Contract & Pact-based REST contract tests between shell, middleware, and backend; OpenAPI schema validation & Zero contract drift \\
+Load \& Chaos & k6 for load generation; PowerShell harness for tenant-flow scenarios; manual fault injection & 100 concurrent tenants; 4 fault classes \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The integration test harness \texttt{test\_tenant\_flows\_clean.ps1} drives eight end-to-end scenarios covering both successful customization activations and the four documented denial codes (\texttt{CUSTOMIZATION\_ID\_REQUIRED}, \texttt{INVALID\_CUSTOMIZATION\_ID}, \texttt{CUSTOMIZATION\_NOT\_SUPPORTED}, route-level deny). The harness asserts both HTTP status codes and the precise denial-reason payloads emitted by the OPA policies, ensuring that policy semantics remain stable across refactors.
+
+Chaos experiments inject four classes of fault: tenant extension-service timeout, RabbitMQ broker disconnection, backend-service instance failure, and PostgreSQL primary failover. The expected behaviour is that each fault is contained: a faulty tenant extension does not affect requests for other tenants; a broker disconnection retries with exponential backoff; a service instance failure is handled by Docker Compose's restart policy; a database failover is recovered through the Spring connection pool's reconnect logic.
+
+Results from these experiments are presented in Chapter~\ref{ch:results}.

@@ -1,0 +1,62 @@
+\chapter{Testing and Implementation}
+\label{ch:a-testing}
+
+This chapter describes the implementation of the backend layer and the testing strategy used to validate it. Section~\ref{sec:a-impl} catalogues the implementation. Section~\ref{sec:a-aspect} reproduces the core dispatch of the AOP aspect. Section~\ref{sec:a-migrate} covers database migrations. Section~\ref{sec:a-test} details the testing strategy.
+
+\section{Implementation}
+\label{sec:a-impl}
+
+The eight Spring Boot 3.3 microservices live under \texttt{sanratsbe/} in the project monorepo. A shared Maven module, \texttt{extension-point-sdk}, contains the AOP aspect, the annotation, the binding-cache client, and the tenant-context interceptor. Every domain service depends on this shared module.
+
+\subsection{Tenant context propagation}
+A Spring \texttt{HandlerInterceptor} reads the signed \texttt{X-Tenant-ID} and \texttt{X-Customization-Key} headers from incoming requests and populates Spring's MDC. Reactive code paths use \texttt{Context}-based propagation; thread-pool boundaries use a \texttt{TaskDecorator} to copy MDC across threads.
+
+\subsection{Binding cache}
+The binding cache is a Caffeine in-memory cache with a configurable TTL (default 30 seconds) and a maximum size of 10,000 entries. Cache misses trigger a TABEPM client lookup. Pub/sub channels invalidate cache entries when bindings change in the registry, ensuring rapid propagation of operator-initiated changes.
+
+\section{Aspect Dispatch}
+\label{sec:a-aspect}
+
+The aspect is a Spring \texttt{@Aspect} bean configured with the lowest precedence order, so it intercepts before any user-declared aspects (transactions, security, observability) attach. This is intentional: tenant-specific behaviour must be resolved before the rest of the cross-cutting machinery decides whether to commit, audit, or trace.
+
+Dispatch proceeds in five steps. \textit{Step 1}: the aspect short-circuits to the default method when either the SDK is disabled or no tenant context is present in the request. \textit{Step 2}: it queries the binding cache for an entry on (\texttt{tenant\_id}, \texttt{extension\_key}); a cache miss falls through to TABEPM. \textit{Step 3}: if no binding is registered for this tenant, the default method runs unchanged. \textit{Step 4}: otherwise the aspect dispatches according to the binding's mode: BEFORE invokes the tenant service first and uses its response (with an explicit \texttt{skipDefault} flag) to refine the default method's arguments; AFTER runs the default first and forwards the result to the tenant service for transformation; REPLACE skips the default entirely. \textit{Step 5}: any exception from the tenant service is caught and the annotation's declared fallback policy is applied (USE\_DEFAULT proceeds with the default; FAIL rethrows as \texttt{ExtensionPointException}; RETRY retries once with backoff before falling back; SKIP returns null or the type's default).
+
+\section{Database Migrations}
+\label{sec:a-migrate}
+
+Schema migrations are managed with Flyway and execute automatically on each Spring Boot service's startup. Core tables (\texttt{policy\_templates}, \texttt{policy\_versions}, \texttt{tenant\_policy\_bindings}, plus per-service domain tables) are created once and shared across tenants. The \texttt{entity\_extensions} table accommodates tenant-specific attributes without schema change. No per-tenant migrations are maintained, which means a new tenant joining the platform requires zero DDL operations.
+
+\section{Testing Strategy}
+\label{sec:a-test}
+
+Testing was conducted at four levels.
+
+\textit{Unit testing.} JUnit~5 with Mockito covers individual service logic, the AOP aspect, the binding cache, and the customization invoker. Coverage targets are 80\% line coverage and 70\% branch coverage on the shared SDK and on each domain service's core modules.
+
+\textit{Integration testing.} Spring Boot Test slices, augmented by Testcontainers for PostgreSQL, RabbitMQ, and a stub OPA, exercise end-to-end flows against real infrastructure. The test fixtures load representative tenant configurations and assert end-to-end behaviour through the AOP aspect.
+
+\textit{Contract testing.} Pact verifies REST interfaces between the middleware and backend services, between TABEPM and the domain services, and between the domain services and the tenant-customization services. Header-format changes that break contracts fail CI.
+
+\textit{Security testing.} A dedicated test suite attempts cross-tenant access by tampering with the \texttt{X-Tenant-ID} header at various points in the call chain. The expected outcome is that the application's tenant filter rejects the tampered access; today this is the only line of defence (RLS at the database layer is a recommended future enhancement).
+
+\textit{Load and chaos testing.} k6 generates synthetic load. Chaos experiments inject tenant-extension-service timeouts, HTTP 500 errors, and slow responses, asserting that each declared fallback policy behaves as specified.
+
+Table~\ref{tab:a-fallback-tests} summarises the chaos-test outcomes per fallback policy.
+
+\begin{table}[ht]
+\centering
+\caption{Chaos-test outcomes by declared fallback policy.}
+\label{tab:a-fallback-tests}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Policy} & \textbf{Injected fault} & \textbf{Observed} \\
+\midrule
+\texttt{USE\_DEFAULT} & Tenant service 500     & Default method runs; success \\
+\texttt{FAIL}         & Tenant service timeout & \texttt{ExtensionPointException} propagated \\
+\texttt{RETRY}        & Transient 503          & Retried, succeeded on second attempt \\
+\texttt{SKIP}         & Tenant service 500     & Null returned; caller handled gracefully \\
+\bottomrule
+\end{tabularx}
+\end{table}

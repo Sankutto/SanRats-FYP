@@ -1,0 +1,65 @@
+\chapter{Testing and Implementation}
+\label{ch:t-testing}
+
+This chapter describes the implementation and testing of the middleware. Section~\ref{sec:t-impl} catalogues the implementation. Section~\ref{sec:t-rego} presents the Rego policy organisation. Section~\ref{sec:t-test} covers the testing strategy. Section~\ref{sec:t-mtcp-eval} describes the MTCP empirical-validation methodology.
+
+\section{Implementation}
+\label{sec:t-impl}
+
+The middleware lives under \texttt{middleware/} in the project monorepo. It is a Go 1.25 application using the Gin web framework and the OPA SDK v1. The OPA evaluator is embedded in-process (no sidecar) and policy files in \texttt{middleware/policies/} are watched via fsnotify so that updates hot-reload without restarting the gateway.
+
+The binding-registry client is a cached PostgreSQL connection (database/sql with the lib/pq driver) with TTL- and pub/sub-based invalidation. Cache entries expire after a configurable TTL (default 60 seconds); explicit invalidation via PostgreSQL \texttt{LISTEN}/\texttt{NOTIFY} channels propagates binding-registry changes to the cache within milliseconds.
+
+The engine wrapper exposes four methods. \texttt{ValidateRego} performs syntactic and import-path validation on a candidate policy module, used by the admin portal before persistence. \texttt{LoadPolicy} compiles and registers a module and is hot-reload-safe. \texttt{EvaluateRoute} returns a route-level access decision. \texttt{EvaluateExtension} returns a customization-entitlement decision. Each decision carries the boolean outcome plus a typed denial reason on negative results.
+
+Validated requests are forwarded with three signed headers: \texttt{X-Tenant-ID}, \texttt{X-Customization-Key}, and \texttt{X-Request-ID}. Backend services trust these headers; their integrity is enforced by the gateway boundary.
+
+\section{Rego Policy Organisation}
+\label{sec:t-rego}
+
+Rego policies are organised into three packages: \texttt{tenant.customization} (for $A$), \texttt{route.customization} (for $M$), and \texttt{customization.approval} (for $K$). Each package exposes a top-level boolean rule and a separate \texttt{denial\_reason} rule that returns a typed reason on negative decisions. Listing~\ref{lst:t-rego} reproduces the customization-entitlement policy.
+
+\begin{lstlisting}[language=Rego, caption={\texttt{tenant/customization.rego}: customization-entitlement policy.}, label={lst:t-rego}]
+package tenant.customization
+
+default allow := false
+
+allow if {
+  input.customization_id != ""
+  input.customization_id in input.tenant.enabled_extensions
+}
+
+denial_reason := "CUSTOMIZATION_ID_REQUIRED" if {
+  input.customization_id == ""
+}
+denial_reason := "INVALID_CUSTOMIZATION_ID" if {
+  input.customization_id != ""
+  not input.customization_id in input.tenant.enabled_extensions
+}
+denial_reason := "CUSTOMIZATION_NOT_SUPPORTED" if {
+  input.customization_id in input.tenant.enabled_extensions
+  not input.endpoint in data.routes[input.customization_id]
+}
+\end{lstlisting}
+
+A short driver policy composes the three packages and returns the first failure with its diagnostic, ensuring that the middleware always emits an actionable denial reason.
+
+\section{Testing Strategy}
+\label{sec:t-test}
+
+Testing was conducted at four levels.
+
+\textit{Unit testing.} The Go-native test framework covers the engine wrapper, the cache, and the request-classification logic. OPA's own test harness covers each Rego policy in isolation (every policy ships with a sibling \texttt{*\_test.rego} file containing positive and negative assertions). Coverage targets are 80\% line coverage on Go modules and 100\% rule coverage on Rego packages.
+
+\textit{Integration testing.} Testcontainers spins up PostgreSQL and Redis; Go integration tests drive the middleware end-to-end against the real registry. A representative test fixture loads twenty policy versions, simulates one hundred concurrent extended-tenant requests, and asserts that all are correctly classified.
+
+\textit{Contract testing.} The signed-header protocol between the middleware and backend services is verified by Pact-based contract tests. Header-format changes that break the contract fail CI before they reach a deployed environment.
+
+\textit{Load testing.} k6 generates synthetic load up to one hundred concurrent tenants. Standard-tenant requests bypass OPA entirely and exhibit performance indistinguishable from a no-policy baseline. Extended-tenant requests pay the cost of one cached OPA evaluation plus one cached registry lookup; measurements show added latency of approximately 8 to 12~ms at the 99th percentile.
+
+\section{MTCP Empirical-Validation Methodology}
+\label{sec:t-mtcp-eval}
+
+The MTCP framework is validated empirically against the loan-approval case study. The methodology comprises five steps: (i)~enumerate the customization requirements $C_i$ for each of the three representative tenants; (ii)~compute $|\bigcup_i C_i|$ and the per-requirement frequency distribution $\{p_k\}$; (iii)~compute $H(C) = -\sum_k p_k \log_2 p_k$; (iv)~estimate $|B|$ and $V(B)$ for each architectural baseline (model-per-tenant, hard-coded conditionals, SanRats P1, SanRats P2); (v)~compute $U(B)$, $D_{\mathrm{agg}}(T)$, and $P(S)$ for each baseline.
+
+The full numerical results are presented in Chapter~\ref{ch:t-results}. The detailed derivation, including the worked example for the three-tenant case study and the validation of Theorems~1 and~2, is in RP2 and JP2 (Appendix~\ref{app:papers}).

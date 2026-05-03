@@ -1,0 +1,102 @@
+\chapter{Commercialization}
+\label{ch:commercialization}
+
+This chapter considers the commercial potential of the SanRats platform. Section~\ref{sec:c-market} characterises the target market and the buyer-persona pain points. Section~\ref{sec:c-model} outlines the proposed licensing and revenue models. Section~\ref{sec:c-differentiation} summarises the differentiators relative to existing commercial offerings. Section~\ref{sec:c-path} describes a realistic go-to-market path. Section~\ref{sec:c-ip} addresses intellectual-property and licensing considerations.
+
+\section{Target Market and Buyer Personas}
+\label{sec:c-market}
+
+The immediate target market is mid-market enterprise software vendors serving multi-industry client portfolios. Typical candidates include vertical SaaS providers in insurance, lending, logistics, healthcare, and human capital management, each of which must serve multiple client organisations whose business rules diverge along regulatory, operational, or contractual axes. A secondary market is large enterprises operating their own shared internal platforms across business units with divergent process requirements (for example, a conglomerate with separate banking, insurance, and leasing subsidiaries).
+
+Three buyer personas capture the addressable demand:
+
+\textit{The platform architect} owns the multi-tenant SaaS application and is paid for operational efficiency. Their pain is that every new enterprise customer requires either a per-tenant fork (which destroys their margin) or a feature-toggle bonanza (which destroys their engineering velocity). They buy SanRats because it gives them a third option.
+
+\textit{The compliance officer} owns regulatory readiness and is paid for audit-trail rigor. Their pain is that customizations applied through configuration files and feature toggles leave a fragmented audit trail across multiple systems. They buy SanRats because every customization is a binding-registry entry with an authored, approved, version-controlled policy backing it.
+
+\textit{The customer-success leader} owns time-to-value for enterprise customers and is paid for retention. Their pain is that onboarding a customer with non-trivial customization takes weeks, during which the customer's enthusiasm wanes. They buy SanRats because policy-driven onboarding compresses that timeline to days.
+
+The addressable pain point common to all three personas is the same: the unit economics of SaaS collapse when customization is handled through per-tenant forks or through brittle conditional branches in a shared codebase. SanRats offers a structured alternative that preserves the shared-instance economics while supporting the depth of customization these buyers require.
+
+\section{Licensing and Revenue Model}
+\label{sec:c-model}
+
+Two complementary licensing paths are proposed.
+
+\subsection{Platform-as-a-Product}
+
+The SanRats platform, including the shell, middleware, workflow engine, and backend scaffolding, is offered as a commercial on-premise or private-cloud licence. Pricing is tiered along three axes: tenant count, extension-service concurrency, and active policy count. A representative pricing table (Table~\ref{tab:c-pricing}) illustrates the structure.
+
+\begin{table}[ht]
+\centering
+\caption{Indicative platform-as-a-product pricing tiers.}
+\label{tab:c-pricing}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lcccX@{}}
+\toprule
+\textbf{Tier} & \textbf{Tenants} & \textbf{Concurrent Ext.} & \textbf{Active Policies} & \textbf{Notes} \\
+\midrule
+Starter      & up to 10  & 50  & 100  & Single-region; community support \\
+Professional & up to 100 & 250 & 1{,}000 & Multi-region; standard support \\
+Enterprise   & unlimited & unlimited & unlimited & 24/7 support; dedicated CSM \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Annual maintenance and support contracts at 18\% to 22\% of the licence fee provide security patches, minor upgrades, and tier-appropriate response-time SLAs.
+
+\subsection{Platform-as-a-Service}
+
+A managed SanRats instance is offered as a hosted service for customers who prefer not to operate the platform themselves. Pricing is usage-based, measured in active tenants, extension invocations per month, and workflow executions per month. A free tier supports development and small deployments. A representative usage-based pricing structure includes a base monthly platform fee, a per-tenant fee, a per-million-extension-invocation fee, and a per-thousand-workflow-execution fee.
+
+In both models, the tenant-facing UI remotes and extension services remain owned by the platform operator's customer, preserving their intellectual property in the customization layer.
+
+\section{Differentiation}
+\label{sec:c-differentiation}
+
+The principal commercial differentiators are summarised in Table~\ref{tab:c-diff}.
+
+\begin{table}[ht]
+\centering
+\caption{Differentiation against representative commercial alternatives.}
+\label{tab:c-diff}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lXcc@{}}
+\toprule
+\textbf{Capability} & \textbf{Detail} & \textbf{Salesforce} & \textbf{SanRats} \\
+\midrule
+Cross-layer coherence & Single registry across UI, gateway, workflow, backend & no & yes \\
+Open standards & Non-proprietary stack throughout & no (Apex) & yes \\
+Runtime UI composition & Manifest-driven Module Federation & build-time & runtime \\
+Edge customization-entitlement & OPA-evaluated $V(R)$ at gateway & no & yes \\
+Policy-driven workflow & $\langle s,t,g,a,q,f,v\rangle$ tuples on shared BPMN & limited & yes \\
+Shadow-mode policy rollout & Parallel evaluation, divergence metric & limited & yes \\
+Formal theoretical backing & MTCP framework, peer-reviewed & no & yes \\
+Vendor lock-in & Proprietary languages, closed storage & high & low \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Beyond the feature comparison, SanRats has three structural advantages. First, the open-source-only stack means customers retain full control of their code and data; there is no language-level (Apex), runtime-level (closed cloud), or storage-level (proprietary metadata format) lock-in. Second, the formal MTCP framework provides a quantitative lens through which customers can reason about their own customization strategy; competitors offer features but no theory. Third, the companion peer-reviewed research papers lend external validation to the architectural claims, an asset that no commercial vendor can replicate without similar academic engagement.
+
+\section{Go-to-Market Path}
+\label{sec:c-path}
+
+A phased go-to-market path is proposed.
+
+\textit{Phase one} (months 0 to 6) targets the academic and open-source communities. Activities include publication of the companion research papers, release of the reference implementation under a permissive licence, and engagement with conferences (IEEE Cloud, IEEE EDOC, ACM SaaS Workshop) and user groups. The objective is technical credibility and inbound interest from sophisticated buyers.
+
+\textit{Phase two} (months 6 to 18) engages two to three design-partner customers under paid pilot arrangements. Each pilot produces a case study, a hardening backlog, and a customer-success playbook. The objective is product hardening against real workloads and the production of marketable success stories.
+
+\textit{Phase three} (months 18 onwards) introduces the commercial licensing tiers and scales sales through established enterprise-software channels. A dedicated research roadmap continues to generate publishable contributions, reinforcing the commercial differentiator of formal backing.
+
+\section{Intellectual Property and Licensing}
+\label{sec:c-ip}
+
+The reference implementation is licensed under a permissive open-source licence (MIT or Apache~2.0) for the core platform components. Commercial extensions, including the policy-management portal's enterprise-tier features (multi-region replication, advanced shadow-mode analytics, dedicated support tooling), would be released under a commercial licence held by a vehicle established by the founding team.
+
+Patents have not been pursued for the core architectural ideas; the publication strategy is intended to establish prior art and prevent third-party patenting that could later constrain academic and commercial use.
+
+The MTCP theoretical framework is published under standard academic licensing through the IEEE and ACM publication agreements. Authors retain the right to use the formalism in derivative work, including in commercial product documentation and marketing materials.

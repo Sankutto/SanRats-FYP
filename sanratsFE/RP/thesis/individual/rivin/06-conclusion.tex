@@ -1,0 +1,38 @@
+\chapter{Conclusions and Recommendations}
+\label{ch:r-conclusion}
+
+\section{Summary}
+
+This individual summary report presented the frontend layer of the SanRats multi-tenant SaaS platform: a runtime, manifest-driven Webpack Module Federation architecture that achieves per-tenant UI variation without per-tenant builds and without proprietary platform dependencies. The shell's webpack configuration declares no hardcoded remotes; remote endpoints are resolved at runtime through a manifest derived from the shared binding registry maintained by the middleware. A versioned host-API contract, exposed through a React context and enforced at \texttt{container.init} time, prevents shell-remote skew. Error boundaries combined with declarative fallback components keep a single bad remote from breaking the shell.
+
+The implementation evaluated on the loan-approval case study demonstrates a $200\times$ improvement in tenant-onboarding wall-clock time over a baseline that rebuilds the shell per tenant, with negligible overhead in user-perceived performance once the shell is warm in the browser cache. Bundle-size measurements show the architecture to be competitive with hardcoded-remote baselines from three remotes upward, due to Module Federation's shared-library deduplication.
+
+The frontend layer integrates with the team's middleware (for manifest serving and binding-registry access), with the backend (for authenticated API calls through the host-API's \texttt{useApi} surface), and with the workflow engine (whose human-task interactions surface in tenant remotes via the same federated mechanism).
+
+\section{Contributions Recap}
+
+\begin{enumerate}[leftmargin=*]
+  \item Manifest protocol backed by the shared binding registry, with derivation logic implemented in the middleware.
+  \item \texttt{useDynamicRemote} hook that performs runtime imports through Webpack's low-level Module Federation APIs, with three-layer caching and explicit error handling.
+  \item Versioned host-API contract enforced at \texttt{container.init} time, with documented surface for tenant, user, theme, navigation, API, and feature-flag access.
+  \item Admin-portal integration enabling operator-initiated binding changes to propagate to running shells within seconds via the manifest invalidation channel.
+  \item Empirical evaluation demonstrating $200\times$ onboarding-time improvement, graceful degradation under chaos, and competitive bundle-size economics.
+\end{enumerate}
+
+\section{Recommendations}
+
+Future work should extend the present design in five directions.
+
+\textit{R1: Schema-enforced host-API.} Move from documented host-API surface to machine-checked schemas (TypeScript structural types plus runtime validation via Zod or io-ts). This eliminates a class of subtle drift bugs.
+
+\textit{R2: Offline-first manifest.} Add a service-worker-backed manifest cache that serves the last-known-good manifest during network outages, attempting background refresh on connectivity restoration.
+
+\textit{R3: Browser-side policy evaluation.} For UI-level authorisation (showing/hiding components based on user role), evaluate OPA WASM bundles directly in the browser. This eliminates the round-trip to the middleware for purely client-side policy decisions while preserving the audit trail.
+
+\textit{R4: Degraded-mode fallback components.} Extend the fallback-component model from purely error states to ``degraded but useful'' modes, so that users see a reduced version of the missing functionality rather than only an error message.
+
+\textit{R5: CDN-aware remote pre-warming.} For deployments where remote-load latency dominates user experience, instrument the shell to pre-fetch likely-needed remotes during idle time, guided by historical navigation patterns.
+
+\section{Closing Remark}
+
+The frontend layer is the user's window on the entire multi-tenant platform. Keeping that window honest, ensuring that every pixel shown corresponds to a deliberate, audited binding in the shared registry, is the quiet discipline that makes deep customization trustworthy. The mechanisms presented here are unglamorous: a hook, a manifest, a versioned context, four caches. Together they make the shell genuinely a shared artefact for every tenant, which is the only way SanRats's claim of multi-tenant economics survives contact with deep customization.

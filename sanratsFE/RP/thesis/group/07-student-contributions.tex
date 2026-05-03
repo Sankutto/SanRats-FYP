@@ -1,0 +1,52 @@
+\chapter{Summary of Each Student's Contribution}
+\label{ch:contributions}
+
+This chapter summarises the contribution of each of the four team members. Every contribution was developed in dialogue with the other three; the responsibilities listed here identify the primary author of each component and the principal author of the associated research paper. Table~\ref{tab:contrib-summary} provides a layered overview before the per-student detail.
+
+\begin{table}[ht]
+\centering
+\caption{Per-student responsibility map.}
+\label{tab:contrib-summary}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Student} & \textbf{Primary responsibilities} & \textbf{Lead paper} \\
+\midrule
+Rivin (IT22891518)    & Frontend shell, Module Federation, manifest protocol, admin portal integration, research lead & RP1 (architecture) \\
+Thusala (IT22326690)  & Middleware, OPA integration, $V(R)$ validation function, MTCP theory & RP2/JP2 (theory) \\
+Avishka (IT22347244)  & Backend services, \texttt{@ExtensionPoint} aspect, AOP framework, JSONB extension model & RP1 (co-author) \\
+Sachila (IT22004772)  & Workflow engine, policy tuple, injection points, resilience patterns & RP3 (workflow) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Rivin Jayasuriya (IT22891518): Frontend Layer and Research Leadership}
+
+Rivin led the design and implementation of the frontend shell and its Module Federation-based remote-loading mechanism. The work includes the runtime manifest protocol that derives a tenant-specific manifest from the shared binding registry, the \texttt{useDynamicRemote} hook that performs runtime imports through Webpack's low-level Module Federation APIs (\texttt{\_\_webpack\_init\_sharing\_\_}, \texttt{\_\_webpack\_share\_scopes\_\_.default}), the host-API contract exposed to remotes (versioned React context covering authentication, theming, routing, and shared utilities), and the integration of the shell with the admin portal's policy-management views.
+
+Rivin also led the overall research programme. Editorial coordination of the three companion research papers (cross-paper consistency of notation, terminology, and architectural claims), preparation of the dissertation outline, and submission tracking across the IEEE conference and ACM journal channels were his responsibility. He is the lead author of the primary architecture paper, RP1.
+
+\section{Thusala Piyarisi (IT22326690): Middleware Layer and MTCP Theory}
+
+Thusala led the design and implementation of the middleware layer, including the Go (Gin) gateway, the embedded OPA SDK integration with fsnotify-based hot-reload, the validation function $V(R) = A \wedge M \wedge K$, the binding-registry cache with TTL- and pub/sub-based invalidation, and the short-circuit optimisation that bypasses OPA evaluation for standard tenants. The middleware is the keystone of the architecture's edge-rejection principle (P2).
+
+Thusala was also the primary author of the Multi-Tenant Customization Paradox theoretical framework (the conference version RP2 and the journal expansion JP2). The information-theoretic formalism, the paradox coefficient $P(S)$, the five-dimensional customization taxonomy, the Feasibility Region governed by $\alpha(B)$, and the proofs of Theorems~1 (paradox infeasibility) and~2 (asymptotic inescapability) are her contributions. The architectural design principles P1 and P2 derive from this theoretical work and underpin every other layer's design.
+
+\section{Avishka Wickramasooriya (IT22347244): Backend Layer}
+
+Avishka led the design and implementation of the backend service mesh, including the eight Spring Boot services (TABEPM, employee, leave, attendance, payroll, plus three tenant-customization services), the tenant-aware data-access pattern with automatic \texttt{tenant\_id} predicate injection, the JSONB-based \texttt{entity\_extensions} schema with type-safe projection, and the asynchronous RabbitMQ messaging layer with tenant-scoped routing keys.
+
+Avishka's central technical contribution is the \texttt{extension-point-sdk} module that implements the \texttt{@ExtensionPoint} annotation, the runtime AOP aspect, the three execution modes (BEFORE, AFTER, REPLACE), and the four fallback policies (USE\_DEFAULT, FAIL, RETRY, SKIP). The extension framework is the integrating substrate on which the other three layers depend: every method-level customization in the platform passes through the aspect, and every tenant extension service is invoked through Avishka's customization-invoker module.
+
+\section{Sachila Manamperi (IT22004772): Workflow Engine}
+
+Sachila led the design and implementation of the policy-driven workflow engine, including the formal policy tuple $\langle s, t, g, a, q, f, v \rangle$, the three injection points (BEFORE, AFTER, ON\_ERROR), the deterministic policy resolution and ordering logic, the integration of Flowable with the policy registry, and the protocol-aware service invoker that supports both synchronous HTTP and asynchronous RabbitMQ extension dispatch.
+
+Sachila's design separates BPMN model governance from policy governance: the shared \texttt{policyDrivenApproval} model evolves on a slow release cadence, while tenant-specific policies are added, modified, and rolled back on a fast cadence with their own audit trail. This separation is the central architectural contribution of the workflow layer.
+
+He was the primary author of the companion research paper RP3 on policy-driven service orchestration. The four-configuration evaluation (B1, B2, P1, P2), the workflow-artefact scaling result, and the per-injection latency-overhead model presented in Chapter~\ref{ch:results} are his work.
+
+\section{Joint Contributions}
+
+Several artefacts of the project were developed jointly and do not have a single primary author. The shared binding registry schema, the cross-layer tenant-resolution protocol (JWT $\to$ middleware $\to$ signed headers $\to$ MDC), the loan-approval case study, the polyglot tenant extension services, the docker-compose deployment topology, the integration test harness \texttt{test\_tenant\_flows\_clean.ps1}, and the dissertation chapters in this volume were produced through joint authorship and review. All four students reviewed every research paper and every chapter prior to submission.

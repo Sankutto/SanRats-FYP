@@ -1,0 +1,40 @@
+\chapter{Literature Review}
+\label{ch:a-literature}
+
+This chapter surveys prior work in the four research areas most directly relevant to the backend contribution: aspect-oriented programming as an extension mechanism, microservice patterns for multi-tenant systems, schema extension for tenant-specific attributes, and resilience patterns for inter-service calls.
+
+\section{Aspect-Oriented Programming}
+
+Kiczales et al.~\cite{kiczales1997} introduced Aspect-Oriented Programming as a mechanism for modularising cross-cutting concerns. The original paper identifies three advice types: \textit{before} advice (runs before the join point), \textit{after} advice (runs after the join point), and \textit{around} advice (wraps the join point and may bypass it). These three primitives map naturally to three execution modes for tenant customization, but the original AOP work was not specifically aimed at multi-tenant variation.
+
+Subsequent applications of AOP in multi-tenant systems~\cite{newman2015} focus on cross-cutting concerns such as transaction management, security enforcement, and observability. The use of AOP to redirect method execution to a tenant-specific implementation, with the choice of redirection mode resolved at runtime against a binding registry, is a comparatively novel application of the technique.
+
+Plugin-based extension models rooted in the classical design patterns of Gamma et al.~\cite{gamma1994} allow systems to be extended without modifying existing code. Plugin frameworks typically require ahead-of-time registration of extension points and bind extensions at deployment time rather than at runtime per-tenant. The combination of declarative extension-point annotations with runtime binding resolution against a multi-tenant registry has not, to our knowledge, been published.
+
+\section{Microservice Patterns for Multi-Tenancy}
+
+Newman~\cite{newman2015} and Richardson~\cite{richardson2018} catalogue microservice patterns: service discovery, API composition, saga-based transactions, event sourcing, CQRS, and circuit-breakers. Their treatment of multi-tenancy is generic: tenants are typically handled as an additional dimension on existing patterns (tenant-scoped routing in service discovery, tenant-scoped projections in CQRS), rather than as a first-class architectural concern.
+
+Tenant-aware data access is typically handled by appending a \texttt{tenant\_id} predicate to every query. Spring Data JPA supports this through tenant-aware repository base classes; database-level row-level security (RLS) provides defence-in-depth at the cost of additional schema management. The combination of application-level tenant filtering with RLS is well-understood in the security-engineering literature but less commonly discussed in the multi-tenant SaaS architecture literature.
+
+\section{Schema Extension for Tenant-Specific Attributes}
+
+Three approaches dominate the literature on schema extension. \textit{Per-tenant tables} (one table per tenant) preserve type safety but destroy the shared schema. \textit{Metadata-driven storage} (Force.com's universal data dictionary~\cite{weissman2009}) preserves the shared schema but introduces vendor lock-in to a proprietary platform. \textit{Schemaless storage} (e.g., MongoDB) preserves flexibility but loses type-safety guarantees that domain code typically relies upon.
+
+PostgreSQL's JSONB column type, which combines schemaless flexibility with indexable structured access, offers a fourth approach: a single shared schema with a dedicated extensions table whose JSONB body carries tenant-specific attributes. Type-safe access requires a projection layer that maps JSONB documents to Java classes registered per tenant. This approach is widely used in industry but is underrepresented in the academic literature.
+
+\section{Resilience Patterns for Inter-Service Calls}
+
+Every tenant extension call is a network dependency, and every network dependency must have characterised failure modes. The Resilience4j library, drawing on the patterns Newman~\cite{newman2015} catalogues, provides circuit breakers, bulkheads, retries with exponential backoff, timeouts, and fallbacks. Their integration into a multi-tenant extension framework, where different tenants may impose different resilience requirements on the same extension point, is less well-studied.
+
+Particularly important in multi-tenant contexts is the per-tenant bulkhead: limiting the concurrent failure budget of a misbehaving tenant so that one tenant's retry storm does not starve the platform's capacity for serving other tenants. This noisy-neighbour mitigation is typically discussed in the context of resource allocation~\cite{ochei2022} rather than in the context of policy-driven extension invocation.
+
+\section{Gap Addressed by This Report}
+
+The specific gaps addressed by this report are:
+
+\begin{itemize}[leftmargin=*]
+  \item No prior work uses AOP interception driven by a multi-tenant binding registry to realise three formalised execution modes (BEFORE, AFTER, REPLACE) with explicit, annotation-level fallback policies.
+  \item No prior work combines a JSONB-based schema-extension mechanism with type-safe projection in a documented multi-tenant SaaS architecture.
+  \item No prior work integrates per-tenant resilience patterns into a unified extension framework that the platform applies uniformly across both AOP-driven and workflow-driven extension calls.
+\end{itemize}

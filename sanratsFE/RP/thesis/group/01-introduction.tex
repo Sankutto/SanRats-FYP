@@ -1,0 +1,112 @@
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{Background and Literature Survey}
+
+The evolution of cloud computing has established multi-tenancy as the dominant delivery model for enterprise software. In the Software-as-a-Service (SaaS) paradigm, a single application instance, supported by a shared infrastructure stack, serves many independent organizations, or \textit{tenants}, each operating as if the platform were dedicated to them~\cite{chong2006}. This shared-instance model underpins the commercial viability of SaaS: it amortizes development, deployment, and operational costs across the tenant base, and it allows the provider to roll out a single codebase change to every customer simultaneously~\cite{guo2007}.
+
+The economic advantage of shared-instance multi-tenancy, however, comes into direct conflict with a well-documented operational reality: enterprise tenants rarely accept a standardized offering. Healthcare organizations need HIPAA-compliant approval workflows. Manufacturing firms require shift-based leave policies and production-line escalation rules. Technology companies demand commission structures that reflect project-based revenue recognition. Each tenant's business rules, regulatory context, user interfaces, and process flows diverge from those of every other tenant, yet all must coexist within a single deployment~\cite{bezemer2010}.
+
+Software architects have traditionally resolved this tension in one of two unsatisfying ways. The first is to parameterise a rigid core: the application exposes a finite set of configuration knobs, and tenants pick values for those knobs. This preserves the shared-instance property but caps customization at the depth the original designers anticipated. The second is to fork per-tenant deployments: each tenant receives an isolated code branch or instance. This permits arbitrarily deep customization, but the number of maintained branches grows linearly with tenant count, and the economic rationale for SaaS collapses under the maintenance burden.
+
+A third, and increasingly common, approach is to embed tenant-specific conditional logic inside the shared codebase. Branches such as \texttt{if (tenant == "X") \{...\}} are scattered across service classes, controllers, and view templates. While expedient in the short term, this pattern leads to what we term, and formalise in this dissertation, the \textit{Multi-Tenant Customization Paradox}: depth of customization and operational scalability appear to vary inversely, and the accumulation of conditionals makes the core codebase progressively more fragile, difficult to test, and resistant to evolution~\cite{bezemer2010, mahdavi2021}.
+
+Figure~\ref{fig:intro-paradox} illustrates the paradox at the conceptual level. The provider's objective, codebase unity, drives the architecture toward a single shared artefact. The tenants' collective objective, customization depth, drives the same architecture toward per-tenant divergence. Without a deliberate architectural intervention, these two forces tear the codebase in opposite directions, and the resulting compromise satisfies neither party.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.5cm and 1.0cm,
+  box/.style={draw, rounded corners=3pt, fill=#1, minimum width=3.4cm, minimum height=1.0cm, font=\small, align=center, thick},
+  >=Stealth, arr/.style={->, semithick}
+]
+\node[box=blue!12] (prov) {\textbf{Provider Objective}\\Codebase Unity\\$U(B)\to 1$};
+\node[box=orange!15, right=of prov] (ten) {\textbf{Tenant Objectives}\\Customization Depth\\$D_{\mathrm{agg}}(T)\to 1$};
+\node[box=red!15, below=1.4cm of $(prov)!0.5!(ten)$, minimum width=4.6cm] (par) {\textbf{Multi-Tenant Customization Paradox}\\$U=1 \wedge D_{\mathrm{agg}}=1$ infeasible};
+\node[box=green!15, below=1.0cm of par, minimum width=5.2cm] (res) {\textbf{This Dissertation: SanRats}\\Single binding registry $\Rightarrow$ shared artefacts, varying policies};
+\draw[arr, blue!60] (prov.south) -- (par.north west);
+\draw[arr, orange!70] (ten.south) -- (par.north east);
+\draw[arr, dashed] (par) -- (res);
+\end{tikzpicture}
+\caption{The Multi-Tenant Customization Paradox and the dissertation's architectural response.}
+\label{fig:intro-paradox}
+\end{figure}
+
+Recent research has attempted to break this paradox from several angles. Aspect-oriented extension frameworks replace conditional dispatch with annotated join points that resolve to tenant-specific logic at runtime~\cite{kiczales1997, nguyen2019}. Policy-as-code engines move authorisation and validation decisions to the network edge, rejecting invalid requests before they consume downstream compute~\cite{balint2018, mao2025}. Micro-frontend architectures, particularly those based on Webpack Module Federation, decompose monolithic user interfaces into runtime-composable units, enabling per-tenant interface variation without build-time coupling~\cite{peltonen2021, fedytskyi2025}. At the workflow tier, declarative Business Process Model and Notation (BPMN) engines separate process definitions from execution semantics, permitting tenant-specific behaviour to be layered on a shared process template through configurable variants~\cite{rosa2017}.
+
+Each of these advances addresses one facet of the paradox in isolation. What remains missing in both the research literature and in industrial practice is an integrated architecture that applies consistent, metadata-driven customization principles across \textit{every} layer of a multi-tenant SaaS platform, from presentation through workflow orchestration to core business logic and data, and that does so within a single coherent theoretical framework backed by a measurable success criterion.
+
+\section{Research Gap}
+
+The present dissertation identifies and addresses four related gaps in the state of the art.
+
+\textit{First}, no existing architecture coordinates customization across the frontend, middleware, workflow engine, and backend layers from a single source of truth. Existing solutions treat each layer's variability mechanism independently, leading to inconsistent customization semantics, duplicated tenant metadata, and difficult cross-layer debugging. When a tenant administrator activates a new behavioural override, the change must currently be reflected in the gateway's policy file, the backend's feature-flag store, the workflow engine's process variants, and the frontend's manifest, four independent updates that drift over time.
+
+\textit{Second}, the theoretical trade-off between customization depth and operational scalability, though informally observed since the earliest SaaS maturity-model literature~\cite{chong2006}, has not been formalised. There is no information-theoretic or quantitative framework that practitioners can use to reason about when a given customization strategy will scale and when it will collapse. Architects make these decisions on intuition.
+
+\textit{Third}, workflow orchestration in multi-tenant platforms is typically handled either by deploying one BPMN model per tenant (which produces $O(N)$ artefacts in tenant count) or by hard-coding conditional gateways into a shared model (which caps customization at the depth anticipated at design time). A policy-driven orchestration mechanism that parameterises a single shared model with tenant-scoped policy tuples, governed independently of the model itself, has not been systematically studied.
+
+\textit{Fourth}, no published reference implementation integrates all of the above into an end-to-end platform evaluated on a realistic enterprise workload, with measurable artefact counts, latency overheads, and onboarding-effort metrics.
+
+\section{Research Problem}
+
+The core problem this dissertation addresses is:
+
+\begin{quote}
+\textit{How can a multi-tenant SaaS platform support deep, per-tenant customization, across its user interface, business logic, workflow orchestration, and data layers, without sacrificing the shared-instance economics that make SaaS viable?}
+\end{quote}
+
+This problem decomposes into four complementary sub-problems, one per platform layer (Table~\ref{tab:subproblems}).
+
+\begin{table}[ht]
+\centering
+\caption{Decomposition of the research problem by platform layer.}
+\label{tab:subproblems}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+\textbf{Layer} & \textbf{Sub-problem} \\
+\midrule
+Frontend & How can per-tenant UI variation be delivered at runtime, without hard-coded tenant references or per-tenant application rebuilds, while preserving a unified shell experience? \\
+Middleware & How can tenant-specific behavioural overrides be registered, validated, and authorised at the network edge before consuming downstream compute? \\
+Workflow & How can a single BPMN process model exhibit per-tenant behaviour through external policies that are governed independently of the model itself? \\
+Backend \& Data & How can tenant data isolation be combined with tenant-specific business-logic overrides, eliminating conditional branches from the shared codebase? \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Research Objectives}
+
+In response to the research problem, the dissertation sets the following objectives.
+
+\subsection{Main objective}
+To design, implement, and evaluate an end-to-end multi-tenant SaaS architecture, \textit{SanRats}, that operationalises a unified theory of deep customization across the frontend, middleware, workflow, and backend layers.
+
+\subsection{Specific objectives}
+
+\begin{enumerate}[leftmargin=*]
+  \item Formalise the trade-off between customization depth and operational scalability as a measurable quantity, the \textit{Multi-Tenant Customization Paradox (MTCP)}, and derive design principles that minimise the paradox coefficient.
+  \item Design and implement a Module Federation-driven frontend shell that loads tenant-specific micro-frontends at runtime based on a centralised binding registry, eliminating hard-coded remote references.
+  \item Design and implement a Go-based middleware that integrates Open Policy Agent (OPA) for declarative customization-entitlement validation, with hot-reloadable Rego policies and shadow-mode evaluation for safe rollout.
+  \item Design and implement an annotation-driven extension framework in the Spring Boot backend that intercepts core business logic through aspect-oriented method interception, with three execution modes (BEFORE, AFTER, REPLACE) and four fallback policies.
+  \item Design and implement a policy-driven workflow orchestration engine atop Flowable that parameterises a single shared BPMN model with tenant-scoped policy tuples, supporting BEFORE / AFTER / ON\_ERROR injection points.
+  \item Build a policy-management administrative portal supporting policy versioning, approval workflows, shadow-mode testing, and gradual percentage-based rollout.
+  \item Evaluate the integrated platform on a realistic loan-approval workload involving polyglot tenant microservices and three representative tenants (TechCorp, HealthCare, Manufacturing), measuring artefact count, latency overhead, and onboarding effort.
+  \item Publish the theoretical, architectural, and workflow contributions as companion research papers in peer-reviewed IEEE and ACM venues.
+\end{enumerate}
+
+\section{Significance and Contributions}
+
+The contributions of this dissertation are organised at three levels of abstraction.
+
+\textit{Theoretical.} The Multi-Tenant Customization Paradox (MTCP) is formalised as a constrained optimization problem with a Paradox Coefficient $P(S)$, a five-dimensional taxonomy of customization demands, and a Feasibility Region governed by an architectural sophistication parameter $\alpha(B)$. This is the first quantitative framework, to our knowledge, that captures the previously informal trade-off between codebase unity and customization depth.
+
+\textit{Architectural.} A four-layer reference architecture, the SanRats platform, in which every layer reads from a single shared binding registry. This eliminates the cross-layer drift characteristic of prior solutions and provides a concrete blueprint that other teams can adopt or partially adopt.
+
+\textit{Empirical.} A complete, runnable reference implementation comprising eight Spring Boot backend services, a Go (Gin) middleware with embedded OPA, a Flowable-based workflow engine, a Webpack Module Federation frontend with five tenant remotes, and a policy-management admin portal. The implementation is evaluated on a loan-approval case study with three industry tenants and is released for academic and commercial reuse.
+
+The combined contributions are also published as three peer-reviewed papers: RP1 (architecture, IEEE conference), RP2 and JP2 (theory, IEEE conference and ACM TOSEM journal), and RP3 (workflow, IEEE conference). These papers serve as external validation of the dissertation's claims.
+
+\section{Structure of the Dissertation}
+
+The remainder of this dissertation is organised as follows. Chapter~\ref{ch:literature} surveys the literature on multi-tenancy, deep customization, policy-as-code, aspect-oriented extension, micro-frontend architectures, and workflow orchestration, identifying the gaps that motivate this work. Chapter~\ref{ch:methodology} presents the SanRats methodology, including the MTCP theoretical framework and the per-layer architectural designs. Chapter~\ref{ch:testing} details the implementation and testing strategy, including the technology stack, the deployment topology, and the four-level testing approach. Chapter~\ref{ch:commercialization} addresses the commercialization potential of the platform, including target market, licensing model, and go-to-market path. Chapter~\ref{ch:results} reports the empirical evaluation and discusses its implications, including artefact-count comparisons, latency measurements, and operational-efficiency analyses. Chapter~\ref{ch:contributions} summarises each student's individual contribution to the project. Chapter~\ref{ch:conclusion} concludes the dissertation and outlines directions for future work. Appendices provide supplementary material including architecture diagrams, OpenAPI specifications, selected code listings, deployment instructions, extended test results, and the three companion research papers.

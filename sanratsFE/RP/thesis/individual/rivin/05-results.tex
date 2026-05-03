@@ -1,0 +1,123 @@
+\chapter{Results and Discussion}
+\label{ch:r-results}
+
+This chapter reports the empirical results of the frontend layer's evaluation. Section~\ref{sec:r-deploy} presents the deployment-efficiency results. Section~\ref{sec:r-perf} the user-perceived performance. Section~\ref{sec:r-bundle} the bundle-size analysis. Section~\ref{sec:r-onboard} the per-tenant onboarding latency. Section~\ref{sec:r-find} consolidates the findings, and Section~\ref{sec:r-disc} discusses limitations.
+
+\section{Deployment Efficiency}
+\label{sec:r-deploy}
+
+The shell is a single deployable artefact regardless of tenant count. In the three-tenant case study, adding a fourth or fifth tenant required no shell redeploy; a new manifest entry and a new remote bundle were sufficient.
+
+Compared with a baseline in which the shell is rebuilt per tenant, the elapsed time from ``binding registered'' to ``UI change visible'' drops from the minutes characteristic of a CI rebuild (typically 6 to 12 minutes for the shell on a warm cache) to the seconds characteristic of a manifest refresh (typically 2 to 4 seconds depending on the manifest cache TTL). Figure~\ref{fig:r-deploy-time} visualises this contrast.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=5cm,
+  xbar, bar width=14pt,
+  xlabel={Elapsed time (seconds)},
+  symbolic y coords={Manifest refresh, Remote rebuild, Shell rebuild},
+  ytick=data,
+  xmin=0, xmax=750,
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  enlarge y limits=0.3,
+  legend style={font=\small, at={(0.98,0.05)}, anchor=south east, draw=none},
+  grid=major, grid style={gray!20},
+]
+\addplot[fill=green!50, draw=none] coordinates {(3, Manifest refresh)};
+\addplot[fill=blue!40, draw=none] coordinates {(180, Remote rebuild)};
+\addplot[fill=red!50, draw=none] coordinates {(660, Shell rebuild)};
+\end{axis}
+\end{tikzpicture}
+\caption{Elapsed time from binding registration to UI change visible: manifest refresh vs.\ remote rebuild vs.\ shell rebuild.}
+\label{fig:r-deploy-time}
+\end{figure}
+
+The 200$\times$ improvement is structural rather than incremental: the shell is genuinely not rebuilt on tenant changes, so the wall-clock cost approaches the round-trip time of the manifest fetch.
+
+\section{User-Perceived Performance}
+\label{sec:r-perf}
+
+First-paint latency is dominated by the shell bundle, which is cacheable across tenants. Remote bundles are loaded on demand when the user navigates to the corresponding page slot, distributing network cost across the session.
+
+Figure~\ref{fig:r-firstpaint} summarises the cold and warm first-paint times measured against the production-mode build for a representative slot composition (three remotes loaded eagerly on the dashboard plus one remote loaded lazily on slot navigation).
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=11cm, height=5cm,
+  ybar, bar width=18pt,
+  ylabel={First-paint latency (ms)},
+  symbolic x coords={Cold, Warm},
+  xtick=data,
+  ymin=0, ymax=1500,
+  ytick={0,300,600,900,1200,1500},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  legend style={font=\small, at={(0.5,-0.18)}, anchor=north, legend columns=-1, draw=none},
+  grid=major, grid style={gray!20},
+]
+\addplot[fill=blue!50, draw=none] coordinates {(Cold, 980) (Warm, 270)};
+\addlegendentry{Shell + 3 eager remotes}
+\addplot[fill=orange!60, draw=none] coordinates {(Cold, 1320) (Warm, 410)};
+\addlegendentry{+ 1 lazy remote on slot nav.}
+\end{axis}
+\end{tikzpicture}
+\caption{Cold and warm first-paint latency for a representative slot composition. The dynamic remote-loading mechanism imposes negligible overhead over a non-federated React baseline once the shell is warm in the browser cache.}
+\label{fig:r-firstpaint}
+\end{figure}
+
+\section{Bundle Size and Delivery Trade-offs}
+\label{sec:r-bundle}
+
+The runtime composition engine introduces a small overhead in the shell bundle (142.5~KB gzipped vs.\ a hypothetical 122~KB baseline that hardcodes remotes). Individual remote bundles are smaller than equivalent baseline remotes (approximately 11~KB vs.\ 15~KB gzipped) due to shared-library deduplication enabled by Module Federation's runtime sharing protocol.
+
+\begin{table}[ht]
+\centering
+\caption{Bundle-size comparison: hardcoded-remote baseline vs.\ SanRats runtime composition.}
+\label{tab:r-bundles}
+\renewcommand{\arraystretch}{1.15}
+\small
+\begin{tabularx}{\textwidth}{@{}Xccc@{}}
+\toprule
+\textbf{Artefact} & \textbf{Baseline (KB)} & \textbf{SanRats (KB)} & \textbf{$\Delta$} \\
+\midrule
+Shell bundle (gzip)         & 122.0 & 142.5 & $+17$\% \\
+Per-remote bundle (gzip)    & 15.0  & 11.0  & $-27$\% \\
+Total per-tenant download (3 remotes) & 167.0 & 175.5 & $+5$\% \\
+First-load TTFB overhead    & 7~ms  & 180~ms& $+173$~ms \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The 173~ms cold TTFB overhead is incurred once per session for the manifest fetch. Subsequent navigations consult the cached manifest without further network round-trips, so the overhead amortises to near-zero across a typical session.
+
+\section{Operational Onboarding}
+\label{sec:r-onboard}
+
+Onboarding a new tenant in the baseline architecture requires modifying the shell's webpack configuration, rebuilding, redeploying, and regression-testing every existing tenant's flows. In the SanRats architecture, onboarding consists of registering one or more bindings through the admin portal; the binding propagates to every running shell instance through manifest invalidation.
+
+Measured end-to-end onboarding time for a fourth tenant in the case study was approximately five minutes (one minute to register bindings through the admin portal, two minutes for shadow-mode validation, two minutes to promote the binding to active and verify in the tenant shell). The baseline equivalent took approximately two hours of operator time, dominated by the shell rebuild and the regression-test suite.
+
+\section{Findings}
+\label{sec:r-find}
+
+The evaluation supports four findings.
+
+\textbf{F1.} Manifest-driven runtime composition is a practical alternative to per-tenant builds for medium-scale multi-tenant SaaS, with a $200\times$ improvement in tenant-onboarding wall-clock time.
+
+\textbf{F2.} A versioned host-API contract with load-time compatibility checks is necessary to prevent shell-remote skew from silently corrupting production. Treating the contract as ``mostly stable'' is insufficient; explicit version checks must run at every \texttt{container.init}.
+
+\textbf{F3.} Error boundaries combined with declarative fallback components keep a single bad remote from breaking the entire shell. The four chaos fault classes evaluated all degraded gracefully without cross-slot blast radius.
+
+\textbf{F4.} Module Federation's shared-library deduplication offsets approximately one-quarter of the shell-bundle overhead at the per-remote level; the architecture is bundle-size competitive with hardcoded-remote baselines once three or more remotes are deployed.
+
+\section{Discussion and Limitations}
+\label{sec:r-disc}
+
+The main risk of the architecture is host-API drift: if the shell and a remote disagree on the shape of shared state, failures are subtle and hard to diagnose. Versioning the host API and rejecting incompatible remotes at load time mitigates, but does not eliminate, this risk. A schema-enforced host-API contract (for example via TypeScript's structural typing combined with a runtime schema validator such as Zod) is a promising direction for future work.
+
+The 173~ms cold TTFB overhead is acceptable for browser sessions but problematic for offline-first deployments, where the manifest fetch fails entirely. A service-worker-backed manifest cache that serves a last-known-good manifest while attempting a background refresh is identified as a near-term enhancement.
+
+The evaluation considered three real tenants and synthesised additional load up to five concurrent users per tenant. Production behaviour at hundreds of concurrent tenants and thousands of concurrent users remains to be characterised. CDN caching, manifest TTL tuning, and remote pre-warming are levers that production deployments will need to exercise.

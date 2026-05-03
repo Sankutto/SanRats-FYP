@@ -1,0 +1,163 @@
+\chapter{Methodology}
+\label{ch:t-methodology}
+
+This chapter presents the design of the middleware layer and the MTCP theoretical framework. Section~\ref{sec:t-mw-arch} sketches the middleware architecture. Section~\ref{sec:t-validation} formalises the validation function $V(R)$. Section~\ref{sec:t-shadow} describes shadow mode and gradual rollout. Section~\ref{sec:t-mtcp} introduces the MTCP framework. Section~\ref{sec:t-principles} states the design principles that follow from the MTCP and that guide every layer of SanRats.
+
+\section{Middleware Architecture}
+\label{sec:t-mw-arch}
+
+The middleware is a Go (Gin) gateway with embedded Open Policy Agent. Figure~\ref{fig:t-mw-arch} sketches the request flow.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.55cm and 0.7cm,
+  comp/.style={draw, rounded corners=3pt, fill=#1, minimum width=2.6cm, minimum height=0.7cm, font=\scriptsize, align=center, thick},
+  arr/.style={->, semithick, >=Stealth},
+  rej/.style={->, semithick, >=Stealth, red!70, dashed},
+]
+\node[comp=blue!12] (gw) {Gin handler};
+\node[comp=orange!15, right=of gw] (cls) {Tenant\\classifier};
+\node[comp=green!15, right=of cls] (opa) {OPA\\evaluator};
+\node[comp=purple!15, right=of opa] (fwd) {Forward to\\backend};
+\node[comp=yellow!18, below=0.8cm of cls] (cache) {Decision\\cache};
+\node[comp=red!12, below=0.8cm of opa] (br) {Binding\\registry};
+\node[comp=gray!18, above=0.7cm of cls] (in) {Inbound HTTP};
+
+\draw[arr] (in) -- (gw);
+\draw[arr] (gw) -- (cls);
+\draw[arr] (cls) -- (opa) node[midway, above, font=\tiny]{extended};
+\draw[arr] (opa) -- (fwd) node[midway, above, font=\tiny]{$V(R) = \mathrm{true}$};
+\draw[arr, dashed] (cls.south) -- (cache.north);
+\draw[arr, dashed] (opa.south) -- (br.north);
+\draw[rej] (cls.south west) -- ++(-0.4,-0.4) node[font=\tiny, below, text=red!70, anchor=north east]{standard $\to$ bypass};
+\draw[rej] (opa.south west) -- ++(-0.5,-0.5) node[font=\tiny, below, text=red!70, anchor=north east]{$V=\mathrm{false}$ $\to$ HTTP 4xx};
+\end{tikzpicture}
+\caption{Middleware request-flow. Standard tenants bypass OPA in $O(1)$. Extended tenants are evaluated against $V(R)$; failure short-circuits with an HTTP 4xx denial-code.}
+\label{fig:t-mw-arch}
+\end{figure}
+
+The classifier examines a cached metadata profile to determine whether the requesting tenant has any active customizations. \textit{Standard} tenants (no customizations) bypass the OPA evaluator entirely. \textit{Extended} tenants are evaluated against the validation function $V(R)$; failure results in an HTTP 4xx response with an explicit denial code (\texttt{CUSTOMIZATION\_ID\_REQUIRED}, \texttt{INVALID\_CUSTOMIZATION\_ID}, \texttt{CUSTOMIZATION\_NOT\_SUPPORTED}, etc.).
+
+\section{The Validation Function}
+\label{sec:t-validation}
+
+Every inbound request carries four fields relevant to validation: a tenant identifier $T_{id}$, a customization identifier $C_{id}$ (optional for non-customized requests), a requested endpoint $E_p$, and a system version $V_s$. The middleware evaluates
+\begin{equation}
+V(R) = A(T_{id}, C_{id}) \wedge M(C_{id}, E_p) \wedge K(C_{id}, V_s)
+\end{equation}
+where:
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{$A$ (authorisation):} does tenant $T_{id}$ own customization $C_{id}$? Implemented in Rego package \texttt{tenant.customization}; checks $C_{id} \in \texttt{enabled\_extensions}$ for the tenant.
+  \item \textbf{$M$ (applicability):} is customization $C_{id}$ defined for endpoint $E_p$? Implemented in Rego package \texttt{route.customization}; uses glob-pattern matching to handle path families.
+  \item \textbf{$K$ (compatibility):} is the active version of $C_{id}$ approved and compatible with $V_s$? Implemented in Rego package \texttt{customization.approval}; checks \texttt{approval\_status == "approved"} and \texttt{enabled == true}.
+\end{itemize}
+
+\textbf{Joint sufficiency.} These three predicates are jointly sufficient for customization-entitlement decisions: a request that satisfies all three is a well-formed customization request that the platform may dispatch; a request that fails any one is not. Orthogonal concerns (rate limiting, data-level authorisation, audit-trail enrichment) are handled by separate layers.
+
+Figure~\ref{fig:t-validation} traces the decision flow.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+  node distance=0.45cm and 0.5cm,
+  dec/.style={draw, diamond, aspect=2.4, fill=gray!10, inner sep=1pt, font=\scriptsize, align=center},
+  proc/.style={draw, rounded corners=2pt, fill=#1, minimum width=1.8cm, minimum height=0.5cm, font=\scriptsize, align=center},
+  proc/.default={white},
+  arr/.style={->, semithick, >=Stealth},
+]
+\node[proc=blue!10] (start) {Request $R$};
+\node[dec, below=0.5cm of start] (std) {Standard\\tenant?};
+\node[proc=green!12, right=0.8cm of std] (fwd0) {Forward};
+\node[dec, below=of std] (a) {$A(T,C)$};
+\node[proc=red!12, right=0.8cm of a] (r1) {403};
+\node[dec, below=of a] (m) {$M(C,E)$};
+\node[proc=red!12, right=0.8cm of m] (r2) {404};
+\node[dec, below=of m] (k) {$K(C,V_s)$};
+\node[proc=red!12, right=0.8cm of k] (r3) {409};
+\node[proc=green!12, below=0.45cm of k] (fwd) {Forward + ctx headers};
+\draw[arr] (start) -- (std);
+\draw[arr] (std) -- node[above, font=\tiny]{Yes} (fwd0);
+\draw[arr] (std) -- node[right, font=\tiny]{No} (a);
+\draw[arr] (a) -- node[above, font=\tiny]{No} (r1);
+\draw[arr] (a) -- node[right, font=\tiny]{Yes} (m);
+\draw[arr] (m) -- node[above, font=\tiny]{No} (r2);
+\draw[arr] (m) -- node[right, font=\tiny]{Yes} (k);
+\draw[arr] (k) -- node[above, font=\tiny]{No} (r3);
+\draw[arr] (k) -- node[right, font=\tiny]{Yes} (fwd);
+\end{tikzpicture}
+\caption{$V(R)$ decision flow. Standard tenants bypass validation; extended tenants are evaluated against three predicates; failure at any step short-circuits with a typed denial code.}
+\label{fig:t-validation}
+\end{figure}
+
+\section{Shadow Mode and Gradual Rollout}
+\label{sec:t-shadow}
+
+Each policy version in the registry carries two flags: \texttt{is\_shadow} and \texttt{rollout\_percentage}. Shadow policies execute in parallel with the active policy without affecting the dispatched request; their decisions are recorded for offline comparison. Operators monitor the \texttt{decision\_divergence} metric (the fraction of requests on which the shadow disagrees with the active policy) before promoting the candidate.
+
+Gradual rollout deterministically routes a configurable percentage of tenants through the new policy. A stable hash of the tenant identifier determines whether a given tenant is in or out of the rollout cohort, so the same tenant consistently sees the same policy decision during a partial rollout.
+
+\section{The Multi-Tenant Customization Paradox}
+\label{sec:t-mtcp}
+
+The MTCP formalises the tension between codebase unity and customization depth. The full theoretical development is presented in RP2 (conference) and JP2 (journal); this section gives the working definitions used by the rest of the SanRats methodology.
+
+\subsection{Core definitions}
+
+Let $S$ be a multi-tenant SaaS system, $T = \{t_1, \dots, t_n\}$ be the set of tenants, $B$ be the shared codebase, and $C_i$ be the customization-requirement set for tenant $t_i$.
+
+\textbf{Codebase Unity.} $U(B) = 1 - V(B)/|B|$, where $V(B)$ is the volume of variant logic and $|B|$ is the total system logic. $U(B) \in [0, 1]$.
+
+\textbf{Aggregate Customization Depth.} $D_{\mathrm{agg}}(T) = (1/n) \sum_{i=1}^{n} |C_i^{\mathrm{sat}}|/|C_i|$, the mean fraction of tenant requirements satisfied.
+
+\textbf{Paradox Coefficient.} $P(S) = H(C) \cdot n / |B|$, where $H(C) = -\sum_{k=1}^{m} p_k \log_2 p_k$ is the Shannon entropy of the customization-requirement distribution and $m = |\bigcup_i C_i|$ is the total number of unique requirements.
+
+\subsection{Theorem (informal)}
+
+For any multi-tenant system with at least two tenants whose customization requirements differ, $U(B) = 1 \wedge D_{\mathrm{agg}} = 1$ is infeasible. Any architecture must therefore choose its trade-off point on a feasibility frontier $\mathcal{F} = \{(u, d) : u + d \leq 1 + \alpha(B)\}$, where $\alpha(B) \in [0, 1]$ is the architectural sophistication.
+
+Figure~\ref{fig:t-feasibility} visualises the feasibility frontier for four representative values of $\alpha$.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=10cm, height=6cm,
+  xlabel={Codebase Unity $U(B)$},
+  ylabel={Customization Depth $D_{\mathrm{agg}}$},
+  xmin=0, xmax=1.05, ymin=0, ymax=1.05,
+  xtick={0,0.25,0.5,0.75,1.0}, ytick={0,0.25,0.5,0.75,1.0},
+  grid=major, grid style={gray!20},
+  legend style={font=\scriptsize, at={(0.02,0.98)}, anchor=north west, draw=none, fill=white, fill opacity=0.85},
+]
+\addplot[thick, red!70, domain=0:1] {1-x};
+\addlegendentry{$\alpha=0$ (none)}
+\addplot[thick, orange!80, domain=0:1] {min(1, 1.3-x)};
+\addlegendentry{$\alpha=0.3$ (config)}
+\addplot[thick, blue!70, domain=0:1] {min(1, 1.6-x)};
+\addlegendentry{$\alpha=0.6$ (composition)}
+\addplot[thick, green!60!black, domain=0:1] {min(1, 1.85-x)};
+\addlegendentry{$\alpha=0.85$ (SanRats)}
+\addplot[only marks, mark=star, mark size=3pt, red] coordinates {(1,1)};
+\node[font=\scriptsize, above right] at (axis cs:1,1) {Ideal};
+\end{axis}
+\end{tikzpicture}
+\caption{Feasibility frontier for four representative architectural-sophistication values. Higher $\alpha$ expands the feasibility region. SanRats achieves $\alpha \approx 0.85$ in the case study.}
+\label{fig:t-feasibility}
+\end{figure}
+
+\subsection{Five-dimensional taxonomy}
+
+The paradox manifests across five customization dimensions: data ($D_{\mathrm{data}}$), workflow ($D_{\mathrm{wf}}$), UI/UX ($D_{\mathrm{ui}}$), business logic ($D_{\mathrm{bl}}$), and integration ($D_{\mathrm{int}}$). Each dimension carries a different cost contribution; business-logic customization typically dominates because it cannot be isolated through configuration alone. The full treatment is in RP2 and JP2.
+
+\section{Design Principles}
+\label{sec:t-principles}
+
+The MTCP analysis yields two architectural principles that guide every layer of SanRats.
+
+\textbf{P1: Shared artefact, varying policy.} Prefer a single shared artefact (one BPMN model, one backend service, one shell application) parameterised by per-tenant policy over one artefact per tenant. This keeps $V(B)$ low while permitting $D_{\mathrm{agg}}$ to grow.
+
+\textbf{P2: Edge rejection.} Reject invalid customization requests as close to the network edge as possible. This minimises the wasted compute of failed dispatch and prevents propagation of stale or unauthorised customization identifiers through the service chain.
+
+The middleware operationalises P2 directly. Every other SanRats layer (frontend manifest derivation, backend AOP aspect, workflow policy resolution) operationalises P1 by reading from the shared binding registry rather than maintaining independent customization state.

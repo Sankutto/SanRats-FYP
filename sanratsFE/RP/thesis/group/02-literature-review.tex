@@ -1,0 +1,96 @@
+\chapter{Literature Review}
+\label{ch:literature}
+
+This chapter surveys prior work across the research areas that together frame the contributions of this dissertation: multi-tenancy and SaaS customization (Section~\ref{sec:lit-mt}), policy-as-code and edge validation (Section~\ref{sec:lit-pac}), aspect-oriented extension mechanisms (Section~\ref{sec:lit-aop}), micro-frontend architectures (Section~\ref{sec:lit-mfe}), workflow orchestration in multi-tenant settings (Section~\ref{sec:lit-wf}), and resilience patterns for distributed services (Section~\ref{sec:lit-res}). Each section summarises the state of the art, identifies the assumptions under which prior solutions succeed, and highlights the residual gap that the SanRats platform addresses. Section~\ref{sec:lit-synth} consolidates these gaps into the integrated research agenda pursued in subsequent chapters.
+
+\section{Multi-Tenancy and SaaS Customization}
+\label{sec:lit-mt}
+
+Multi-tenancy has been the subject of sustained research attention since the mid-2000s. Chong and Carraro articulated the four-level SaaS maturity model that remains the canonical starting point for the field~\cite{chong2006}. At the highest maturity level, a single application instance serves all tenants from a shared codebase and a shared data store. Guo et al.~\cite{guo2007} formalised the development lifecycle required to operate such shared instances at scale, including tenant provisioning, metadata management, and data isolation strategies.
+
+Subsequent work has catalogued the architectural strategies available to SaaS providers along an isolation-versus-efficiency spectrum. Krebs et al.~\cite{krebs2012} identify customization support as the principal trade-off at each level of the spectrum, showing that increased isolation (dedicated database, dedicated application instance) buys deeper customization at the cost of lower resource efficiency. Bezemer and Zaidman~\cite{bezemer2010} examine the long-term maintenance cost of variability in multi-tenant applications and demonstrate that tenant-specific code pathways accumulate into a ``maintenance tax'' proportional to tenant count.
+
+Approaches to managing this variability fall into three broad families. The first, following Software Product Line Engineering (SPLE) traditions~\cite{kabbedijk2011}, uses feature models to capture tenant-specific configuration and deployment options~\cite{mietzner2009}. These approaches are effective when the variability space is known and bounded at design time, but they struggle with the runtime behavioural extensions that enterprise tenants increasingly demand. The second family embeds tenant logic in the shared codebase through conditional branches or feature toggles~\cite{fowler2010, mahdavi2021}; empirical evidence shows that toggle maintenance overhead grows linearly with feature count and creates fragile interdependencies across deployment pipelines. The third family externalises tenant logic in separate microservices invoked from the main product, as in the MiSC-Cloud framework of Nguyen et al.~\cite{nguyen2019}; this achieves strong fault isolation but relies on synchronous API calls without cross-layer validation, and requires every customization point to be pre-exposed through the main product's API.
+
+Platform-level approaches such as Force.com~\cite{weissman2009} achieve deep customization through a metadata-driven universal data dictionary but at the cost of vendor lock-in to proprietary languages and storage structures. Walraven et al.~\cite{walraven2014} compare such PaaS offerings and confirm the depth-versus-openness trade-off. Ochei et al.~\cite{ochei2022} provide a cross-case analysis of tenant-isolation strategies, finding that the choice of isolation level is rarely a single platform-wide decision; in practice, different services within the same platform exhibit different isolation profiles.
+
+\textit{Gap.} No existing multi-tenancy framework coordinates the customization lifecycle across all four platform layers (frontend, middleware, workflow, backend) through a single binding registry using only non-proprietary, open-source components.
+
+\section{Policy-as-Code and Edge Validation}
+\label{sec:lit-pac}
+
+As API gateways have evolved into policy enforcement points~\cite{mao2025}, the Open Policy Agent (OPA) and its Rego language have emerged as a standard mechanism for decoupling authorisation logic from application code~\cite{balint2018}. Recent industrial deployments demonstrate OPA-based tenant-aware access control at scale, with Mao et al.~\cite{mao2025} reporting fourteen million daily policy evaluations in a five-layer security chain. OPA's strengths include declarative policy definition, version-controlled policy bundles, hot-reloadable policy updates, and a sandboxed evaluation engine that prevents policy code from compromising the host process.
+
+Existing policy-as-code work focuses primarily on identity-based access control (RBAC and ABAC). The application of the same declarative-policy machinery to \textit{customization entitlement}, namely, the question of whether a given tenant is authorised for a specific behavioural override on a specific endpoint at a specific API version, has not been systematically explored. Customization entitlement differs from access control in three respects. First, it is not strictly authorisation: a request that fails customization entitlement is not necessarily forbidden, but is processed without the tenant's customization. Second, it is layered: a request may be authorised at the route level while a particular customization on that route is not entitlement-validated. Third, it benefits from shadow-mode evaluation, in which a candidate policy runs in parallel with the active policy without affecting production traffic, so that operators can compare decisions before promoting the candidate.
+
+\textit{Gap.} Edge-level policy engines have not been applied to customization entitlement validation, nor integrated with a binding registry that serves as the shared source of truth across layers, nor combined with shadow-mode evaluation for safe customization rollout.
+
+\section{Aspect-Oriented Extension Mechanisms}
+\label{sec:lit-aop}
+
+Aspect-Oriented Programming (AOP) was introduced by Kiczales et al.~\cite{kiczales1997} as a means of separating cross-cutting concerns from core business logic. Three advice types from the original AOP work, BEFORE, AFTER, and AROUND, map naturally to three execution modes for tenant customization: enrich the input, transform the output, or replace the default behaviour entirely.
+
+In multi-tenant contexts, AOP has historically been applied to concerns such as logging, auditing, and security enforcement~\cite{newman2015}. The application of AOP to intercept and redirect method execution to tenant-specific override implementations, with formalised BEFORE/AFTER/REPLACE execution modes \textit{resolved at runtime against a multi-tenant binding registry}, is less well established. Plugin-based extension models rooted in the classical design patterns of Gamma et al.~\cite{gamma1994} allow systems to be extended without modifying existing code, but they typically require ahead-of-time registration of extension points and do not support runtime binding resolution against a tenant registry.
+
+A further dimension absent in prior work is fallback policy: what should the AOP aspect do when the tenant extension service is unreachable, slow, or returns an error? The dissertation's contribution defines four explicit fallback policies (USE\_DEFAULT, FAIL, RETRY, SKIP), making the choice an annotation-level concern visible to extension authors rather than a hidden behaviour of the framework.
+
+\textit{Gap.} No prior work uses AOP interception driven by a multi-tenant binding registry to realise three formalised execution modes with explicit, annotation-level fallback policies.
+
+\section{Micro-Frontend Architectures}
+\label{sec:lit-mfe}
+
+Peltonen et al.~\cite{peltonen2021} survey the micro-frontend movement, which decomposes monolithic single-page applications into independently deployable units. The motivations include independent team ownership, independent deployment pipelines, and the ability to mix multiple frontend frameworks in a single application. The unresolved issues identified by the same survey include shared state coordination, design-system consistency across teams, and runtime composition mechanisms.
+
+Webpack Module Federation~\cite{fedytskyi2025} addresses the runtime composition challenge by enabling a host application to load remote modules at runtime, sharing a designated set of singleton libraries. Fedytskyi reports a regulated financial environment achieving measurable deployment-time and resource-consumption benefits from Module Federation adoption. Published Module Federation deployments, however, typically configure remote-module endpoints at build time. When the number of deployment targets grows with tenant count, build-time coupling reintroduces the very per-tenant artefact explosion that runtime composition is supposed to prevent.
+
+Manifest-driven runtime composition, where a metadata service determines which UI components to load for each tenant without any hard-coded references in the host's webpack configuration, is conspicuously absent from the literature. Equally absent is integration with a multi-tenant binding registry: existing micro-frontend deployments treat the manifest as a deployment artefact, not as a runtime view over a shared cross-layer source of truth.
+
+\textit{Gap.} No published architecture combines Module Federation with a centralised binding registry to deliver per-tenant UI composition at runtime with no per-tenant rebuilds.
+
+\section{Workflow Orchestration in Multi-Tenant Platforms}
+\label{sec:lit-wf}
+
+Foundational research on workflow patterns~\cite{aalst2003, rinderle2004} demonstrated that different workflow systems vary significantly in their ability to represent control-flow requirements. Subsequent work on process flexibility and dynamic change established that runtime workflow modifications must balance adaptability with correctness guarantees~\cite{weber2008, alferez2014}. La Rosa et al.~\cite{rosa2017} survey configurable process models, which permit a single model to be adapted to different contexts through configuration points, providing a structural foundation but binding variants at design or deployment time rather than at runtime per-activity.
+
+In multi-tenant SaaS deployments, configurability has typically been handled either by deploying one process model per tenant, which produces $O(N)$ process artefacts in tenant count, or by hard-coding conditional gateways inside a shared model, which caps customization at the depth anticipated at design time~\cite{pathirage2012, makki2018}. The literature lacks a principled mechanism for parameterising a single shared model with tenant-scoped governance policies that can be swapped, audited, and rolled back independently of the model itself.
+
+Garlan et al.~\cite{garlan2004} present the Rainbow framework for architecture-based self-adaptation with reusable policy-driven infrastructure. Rainbow operates at the architectural level rather than at the workflow-activity level, and lacks the per-injection auditability and tenant-scoped policy resolution that multi-tenant workflow platforms require. Service-line approaches~\cite{walraven2014} partially address artefact sprawl through reusable service compositions but retain deployment-time binding.
+
+\textit{Gap.} No published workflow framework separates a single shared BPMN model from tenant-scoped policy tuples that inject BEFORE/AFTER/ON\_ERROR behaviour at explicit injection points, while preserving $O(1)$ model artefacts in tenant count and providing per-injection audit trails.
+
+\section{Resilience Patterns for Distributed Extensions}
+\label{sec:lit-res}
+
+When tenant extension services are invoked from a shared platform, every extension call becomes a network dependency whose failure modes must be characterised. Newman~\cite{newman2015} and Richardson~\cite{richardson2018} catalogue the standard resilience patterns (circuit breakers, bulkheads, retries with exponential backoff, timeouts, and fallbacks) that mitigate transient and persistent service failures. These patterns are typically applied at the service-call level using libraries such as Hystrix or Resilience4j; their integration into a multi-tenant extension framework, in which different tenants may impose different resilience requirements on the same extension point, is less well-studied.
+
+A particularly important pattern in multi-tenant contexts is the per-tenant bulkhead: limiting the concurrent failure budget of a misbehaving tenant so that one tenant's retry storm does not starve the platform's capacity for serving other tenants. The literature on noisy-neighbour mitigation~\cite{ochei2022} addresses this concern from a resource-allocation perspective but not from a policy-driven extension-invocation perspective.
+
+\textit{Gap.} No prior work integrates per-tenant resilience patterns (circuit breakers scoped to tenant, bulkheads per tenant, fallback policies declared per extension binding) into a unified extension framework that the platform applies uniformly across both backend AOP-driven extensions and workflow-driven service injections.
+
+\section{Synthesis}
+\label{sec:lit-synth}
+
+The surveyed literature is rich in \textit{point} solutions, each of which addresses one dimension of the multi-tenant deep-customization problem. What is missing, and what this dissertation contributes, is an \textit{integrated} architecture that applies consistent metadata-driven customization principles across all four layers of a multi-tenant SaaS platform, backed by a unified theoretical framework (the MTCP) that quantifies the trade-offs involved, and validated by a complete reference implementation. Table~\ref{tab:lit-summary} summarises the gaps across the surveyed areas and indicates which dissertation chapter addresses each.
+
+\begin{table}[ht]
+\centering
+\caption{Summary of literature gaps and the dissertation chapters addressing them.}
+\label{tab:lit-summary}
+\renewcommand{\arraystretch}{1.2}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+\textbf{Area} & \textbf{Identified gap} & \textbf{Addressed in} \\
+\midrule
+Multi-tenancy & Cross-layer customization coordination via shared registry & Ch.~3, Ch.~6 \\
+Policy-as-code & Customization-entitlement validation with shadow mode & Ch.~3, Ch.~4 \\
+Aspect-oriented extension & Runtime AOP binding resolution with explicit fallback policies & Ch.~3, Ch.~4 \\
+Micro-frontends & Manifest-driven runtime composition over binding registry & Ch.~3, Ch.~4 \\
+Workflow orchestration & Policy-driven injection with $O(1)$ artefact scaling & Ch.~3, Ch.~6 \\
+Resilience & Per-tenant resilience integrated with extension framework & Ch.~3, Ch.~4 \\
+Theory & Quantitative formalism (MTCP, $P(S)$, $\mathcal{F}$) & Ch.~3 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Subsequent chapters present the SanRats methodology, implementation, and evaluation in detail.

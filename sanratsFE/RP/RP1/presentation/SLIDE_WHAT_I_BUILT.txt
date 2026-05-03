@@ -1,0 +1,167 @@
+
+SLIDE: WHAT I BUILT
+====================
+
+
+SLIDE TITLE:
+    Component 1: Manifest-Driven Micro-Frontend Shell
+
+
+SUBTITLE:
+    Runtime UI composition with zero tenant conditionals
+
+
+TALKING POINTS (pick 3-4 for the slide):
+
+    - Built a micro-frontend shell that loads tenant-specific UI components
+      at runtime using Webpack Module Federation, driven entirely by a
+      manifest (the binding table's frontend representation)
+
+    - The shell has zero hardcoded references to any remote module. When a
+      tenant logs in, the manifest tells the shell which remotes to load,
+      from where, and into which page slots
+
+    - Developed 5 remote micro-frontends (onboarding, license verification,
+      commission calculator, leave eligibility, project-based approval) that
+      are independently built and deployed
+
+    - Achieved O(1) complexity for adding new tenants: no code changes needed
+      in the shell or any remote. Just add a manifest entry.
+
+    - Shell bundle: 142.7 KB gzipped. Remote bundles: ~11 KB average.
+      No conditional rendering logic (if tenant === X) anywhere in the codebase.
+
+
+MY JOURNEY (narrative for the slide or speaker notes):
+
+    I started by researching how existing SaaS platforms handle multi-tenancy
+    on the frontend. Most use feature flags and conditional rendering, which
+    creates O(n) complexity as tenants grow. I wanted to prove that a
+    configuration-driven approach could eliminate this entirely.
+
+    The biggest challenge was making Webpack Module Federation work dynamically
+    at runtime rather than at build time. Out of the box, Module Federation
+    expects you to declare remotes in webpack.config.js, but that defeats the
+    purpose. I built a custom useDynamicRemote hook that injects remote scripts,
+    initializes shared dependency negotiation, and loads modules, all at runtime
+    based on what the manifest says.
+
+    The result: the shell's webpack config has remotes: {} (empty). Every remote
+    is discovered and loaded at runtime. Adding a new tenant's custom widget is
+    a manifest change, not a code change.
+
+    I also implemented IndexedDB-based manifest caching with a stale-while-
+    revalidate strategy, cutting manifest load times from 300ms (network) to
+    5ms (cache). This was important for proving that the binding table approach
+    doesn't add latency.
+
+
+KEY METRICS (for the slide):
+
+    Metric                                  Value
+    Shell bundle size (gzipped)             142.7 KB
+    Average remote bundle (gzipped)         ~11 KB
+    Hardcoded remote references             0
+    Tenant conditionals in rendering        0
+    Manifest cache hit latency              5-10 ms
+    Time complexity to add a tenant         O(1)
+    Remote micro-frontends built            5
+    Shared packages                         2 (@sanrats/types, @sanrats/utils)
+
+
+TECH STACK SUMMARY (for the slide corner or footer):
+
+    React 19  |  TypeScript 5.9  |  Webpack 5 Module Federation  |  Zustand  |  TanStack Query  |  Vitest
+
+
+
+========================================
+MERMAID DIAGRAM CODE
+========================================
+
+Paste this into any Mermaid renderer (mermaid.live, Google Slides plugin, etc.)
+
+
+--- OPTION A: Architecture Flow Diagram ---
+
+graph TB
+    subgraph SHELL["Shell Application (Host) :3000"]
+        direction TB
+        MF["Manifest Service<br/>IndexedDB Cache"]
+        DR["useDynamicRemote Hook<br/>Runtime Script Injection"]
+        SL["Slot Renderer<br/>employee-header-widget<br/>payroll-calculator<br/>leave-approval-workflow"]
+        SM["State Management<br/>Zustand + TanStack Query"]
+    end
+
+    subgraph MANIFESTS["Tenant Manifests (Binding Table)"]
+        MA["Tenant A: TechCorp<br/>3 remotes configured"]
+        MB["Tenant B: Healthcare<br/>1 remote configured"]
+        MC["Tenant C: Manufacturing<br/>1 remote configured"]
+    end
+
+    subgraph REMOTES["Remote Micro-Frontends"]
+        R1["Tech Onboarding<br/>:3001"]
+        R2["Healthcare License<br/>:3002"]
+        R3["Tech Commission<br/>:3003"]
+        R4["Manufacturing Leave<br/>:3004"]
+        R5["Tech Project Approval<br/>:3005"]
+    end
+
+    MANIFESTS -->|"tenant login"| MF
+    MF -->|"which remotes?"| DR
+    DR -->|"dynamic import"| REMOTES
+    DR -->|"render into"| SL
+    SL --> SM
+
+    style SHELL fill:#3B82F6,color:#fff
+    style MANIFESTS fill:#F59E0B,color:#000
+    style REMOTES fill:#10B981,color:#fff
+
+
+--- OPTION B: Simpler Flow (better for slides) ---
+
+graph LR
+    A["Tenant Logs In"] --> B["Manifest Fetched<br/>(5ms from cache)"]
+    B --> C["Shell Reads<br/>Page Slots"]
+    C --> D["useDynamicRemote<br/>Loads Scripts"]
+    D --> E["Remote Component<br/>Rendered in Slot"]
+
+    style A fill:#6366F1,color:#fff
+    style B fill:#F59E0B,color:#000
+    style C fill:#3B82F6,color:#fff
+    style D fill:#3B82F6,color:#fff
+    style E fill:#10B981,color:#fff
+
+
+--- OPTION C: Before vs After (research impact) ---
+
+graph TB
+    subgraph BEFORE["Traditional Approach"]
+        direction TB
+        B1["if tenant === 'techcorp'"]
+        B2["  show OnboardingWidget"]
+        B3["else if tenant === 'healthcare'"]
+        B4["  show LicenseWidget"]
+        B5["else if tenant === 'manufacturing'"]
+        B6["  show LeaveWidget"]
+        B7["O(n) conditionals per tenant"]
+    end
+
+    subgraph AFTER["Our Approach"]
+        direction TB
+        A1["manifest.slots"]
+        A2["  .map(slot => loadRemote(slot))"]
+        A3["O(1) - zero conditionals"]
+    end
+
+    BEFORE -.->|"research<br/>contribution"| AFTER
+
+    style BEFORE fill:#EF4444,color:#fff
+    style AFTER fill:#10B981,color:#fff
+    style B7 fill:#991B1B,color:#fff
+    style A3 fill:#065F46,color:#fff
+
+
+========================================
+END OF SLIDE CONTENT
+========================================

@@ -1,0 +1,37 @@
+\chapter{Conclusions and Recommendations}
+\label{ch:s-conclusion}
+
+\section{Summary}
+
+This individual summary report presented the workflow engine of the SanRats platform. A single shared BPMN model, parameterised by tenant-scoped policies and wrapped in per-tenant resilience patterns (circuit breakers, bulkheads, retries, fallbacks), supplants both per-tenant model duplication and hard-coded conditional gateways. The separation of policy governance from model governance is the central architectural contribution.
+
+Empirical evaluation on the loan-approval case study confirms that the SanRats workflow engine maintains $O(1)$ model artefacts regardless of tenant count, supports per-tenant customization depth limited only by policy expressiveness, and degrades gracefully under fault injection without cross-tenant correlation. End-to-end onboarding effort drops from hours-to-days (in the model-per-tenant baseline) to under five minutes (in the policy-driven SanRats configuration).
+
+\section{Contributions Recap}
+
+\begin{enumerate}[leftmargin=*]
+  \item Formal policy tuple $\langle s, t, g, a, q, f, v \rangle$ with explicit applicability and resolution semantics.
+  \item Three injection points (BEFORE, AFTER, ON\_ERROR) attached to BPMN activity boundaries via a Flowable execution listener.
+  \item Deterministic resolution logic with stable sort over (priority, specificity, version, id), preserving narrower-scope-wins-tie semantics.
+  \item Per-tenant resilience patterns (Resilience4j circuit breakers and bulkheads scoped per tenant action; retries with exponential backoff; declarative fallback policies).
+  \item Per-injection execution ledger that records every policy invocation with status, duration, and response metadata.
+  \item Authorship of the companion research paper RP3 (IEEE conference).
+\end{enumerate}
+
+\section{Recommendations}
+
+Future work should extend the present design in five directions.
+
+\textit{R1: Long-running and human-task workflows.} Evaluate the engine's behaviour on workflows with multi-week tokens, deeply nested sub-processes, and heavy human-task interleavings. The current evaluation's moderate-complexity workflows do not stress these dimensions.
+
+\textit{R2: In-flight policy hot-reload.} Formalise the consistency guarantees that hot-reloading a policy provides to in-flight process instances. The present implementation delegates this to per-policy migration plans; a uniform consistency model would reduce operator cognitive load.
+
+\textit{R3: DMN integration.} Add support for DMN-based decision tables as first-class actions, unifying the governance of policy-driven service injections and decision-table-driven branching.
+
+\textit{R4: Policy composition for tenant federations.} For parent organisations with multiple subsidiaries that share most policies but diverge on a few, support policy composition: a base policy set inherited by all children, with per-child overrides.
+
+\textit{R5: Process-mining feedback loop.} Integrate execution-ledger data into a process-mining pipeline that surfaces actual workflow paths (vs.\ designed paths) and recommends policy adjustments. This would close the loop between design-time modelling and runtime behaviour.
+
+\section{Closing Remark}
+
+A shared workflow model is valuable precisely because it exposes the common structure beneath tenant-specific business processes. Policies are how that common structure bends to particular needs without breaking. Designing policies as first-class artefacts, rather than as code comments, BPMN gateway conditions, or model variants, is the difference between a platform that scales and a fleet of one-off deployments dressed in the same clothes. The discipline of $O(1)$ models with unbounded policies is the discipline that lets a multi-tenant SaaS platform stay genuinely shared while serving every tenant exactly the workflow they need.
