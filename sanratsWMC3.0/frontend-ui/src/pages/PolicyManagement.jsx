@@ -22,6 +22,11 @@ import {
   FormControlLabel,
   Switch,
   Grid,
+  Select,
+  InputLabel,
+  FormControl,
+  CircularProgress,
+  Tooltip,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
@@ -30,6 +35,8 @@ import RefreshIcon from "@mui/icons-material/Refresh";
 import PowerSettingsNewIcon from "@mui/icons-material/PowerSettingsNew";
 import HistoryIcon from "@mui/icons-material/History";
 import RestoreIcon from "@mui/icons-material/Restore";
+import VerifiedIcon from "@mui/icons-material/Verified";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import SidebarLayout from "../components/SidebarLayout";
 import { policyService } from "../services/policyService";
 
@@ -46,6 +53,16 @@ export default function PolicyManagement() {
   const [versions, setVersions] = useState([]);
   const [loadingVersions, setLoadingVersions] = useState(false);
   const [filterTenant, setFilterTenant] = useState("");
+  // Tenant / process / activity lists for dropdowns
+  const [tenants, setTenants] = useState([]);
+  const [allProcesses, setAllProcesses] = useState([]);
+  const [formActivities, setFormActivities] = useState([]);
+  const [loadingActivities, setLoadingActivities] = useState(false);
+  // Validation
+  const [validationResult, setValidationResult] = useState(null);
+  const [validating, setValidating] = useState(false);
+  const [validateTenant, setValidateTenant] = useState("");
+  const [validateProcess, setValidateProcess] = useState("");
   const [formData, setFormData] = useState({
     tenantId: "",
     processKey: "",
@@ -66,6 +83,8 @@ export default function PolicyManagement() {
   useEffect(() => {
     loadPolicies();
     loadServices();
+    loadTenants();
+    loadAllProcesses();
   }, []);
 
   useEffect(() => {
@@ -98,9 +117,60 @@ export default function PolicyManagement() {
     }
   };
 
+  const loadTenants = async () => {
+    try {
+      const data = await policyService.getTenants();
+      setTenants(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Failed to load tenants", err);
+    }
+  };
+
+  const loadAllProcesses = async () => {
+    try {
+      const data = await policyService.getAllProcesses();
+      setAllProcesses(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Failed to load processes", err);
+    }
+  };
+
+  const loadActivitiesForProcess = async (processKey) => {
+    if (!processKey) {
+      setFormActivities([]);
+      return;
+    }
+    setLoadingActivities(true);
+    try {
+      const data = await policyService.getProcessActivities(processKey);
+      setFormActivities(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error("Failed to load activities", err);
+      setFormActivities([]);
+    } finally {
+      setLoadingActivities(false);
+    }
+  };
+
+  const handleValidate = async () => {
+    if (!validateTenant || !validateProcess) return;
+    setValidating(true);
+    setValidationResult(null);
+    try {
+      const result = await policyService.validatePolicies(validateTenant, validateProcess);
+      setValidationResult(result);
+    } catch (err) {
+      setError(err.response?.data?.message || "Validation failed");
+    } finally {
+      setValidating(false);
+    }
+  };
+
   const handleOpenDialog = (policy = null) => {
     if (policy) {
       setEditingPolicy(policy);
+      // Pre-load activities for this process key
+      loadActivitiesForProcess(policy.processKey);
       setFormData({
         tenantId: policy.tenantId,
         processKey: policy.processKey,
@@ -119,6 +189,7 @@ export default function PolicyManagement() {
       });
     } else {
       setEditingPolicy(null);
+      setFormActivities([]);
       setFormData({
         tenantId: filterTenant || "",
         processKey: "",
@@ -257,15 +328,23 @@ export default function PolicyManagement() {
           <Typography variant="h4" component="h1">
             Policy Management
           </Typography>
-          <Box sx={{ display: "flex", gap: 1 }}>
-            <TextField
-              size="small"
-              label="Filter by Tenant ID"
-              value={filterTenant}
-              onChange={(e) => setFilterTenant(e.target.value)}
-              sx={{ minWidth: 220 }}
-              placeholder="tenant_001"
-            />
+          <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+            <FormControl size="small" sx={{ minWidth: 200 }}>
+              <InputLabel>Filter by Tenant</InputLabel>
+              <Select
+                value={filterTenant}
+                label="Filter by Tenant"
+                onChange={(e) => setFilterTenant(e.target.value)}
+                displayEmpty
+              >
+                <MenuItem value="">All Tenants</MenuItem>
+                {tenants.map((t) => (
+                  <MenuItem key={t.tenantId} value={t.tenantId}>
+                    {t.tenantId}{t.name ? ` — ${t.name}` : ""}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
             <IconButton
               onClick={() => loadPolicies(filterTenant)}
               disabled={loading}
@@ -281,6 +360,117 @@ export default function PolicyManagement() {
             </Button>
           </Box>
         </Box>
+
+        {/* ── Validation Panel ── */}
+        <Paper variant="outlined" sx={{ p: 2, mb: 3 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1.5 }}>
+            Validate Injection Flow
+          </Typography>
+          <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", mb: 2 }}>
+            <FormControl size="small" sx={{ minWidth: 200 }}>
+              <InputLabel>Tenant</InputLabel>
+              <Select
+                value={validateTenant}
+                label="Tenant"
+                onChange={(e) => { setValidateTenant(e.target.value); setValidationResult(null); }}
+              >
+                {tenants.map((t) => (
+                  <MenuItem key={t.tenantId} value={t.tenantId}>
+                    {t.tenantId}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <FormControl size="small" sx={{ minWidth: 220 }}>
+              <InputLabel>Process</InputLabel>
+              <Select
+                value={validateProcess}
+                label="Process"
+                onChange={(e) => { setValidateProcess(e.target.value); setValidationResult(null); }}
+              >
+                {allProcesses.map((p) => (
+                  <MenuItem key={p.processKey} value={p.processKey}>
+                    {p.processName || p.processKey}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <Button
+              variant="outlined"
+              startIcon={validating ? <CircularProgress size={16} /> : <VerifiedIcon />}
+              onClick={handleValidate}
+              disabled={!validateTenant || !validateProcess || validating}
+            >
+              Validate
+            </Button>
+          </Box>
+
+          {validationResult && (
+            <Box>
+              <Alert
+                severity={validationResult.valid ? "success" : "error"}
+                sx={{ mb: 1.5 }}
+              >
+                {validationResult.valid
+                  ? `Flow is valid — ${validationResult.policies?.length ?? 0} active policies for ${validationResult.processKey}`
+                  : `${validationResult.errors?.length} error(s) found — fix before running workflows`}
+              </Alert>
+
+              {validationResult.errors?.length > 0 && (
+                <Alert severity="error" sx={{ mb: 1 }}>
+                  {validationResult.errors.map((e, i) => (
+                    <div key={i}>• {e}</div>
+                  ))}
+                </Alert>
+              )}
+              {validationResult.warnings?.length > 0 && (
+                <Alert severity="warning" sx={{ mb: 1 }}>
+                  {validationResult.warnings.map((w, i) => (
+                    <div key={i}>• {w}</div>
+                  ))}
+                </Alert>
+              )}
+
+              {validationResult.activities?.length > 0 && (
+                <TableContainer component={Paper} variant="outlined">
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow sx={{ backgroundColor: "#f5f5f5" }}>
+                        <TableCell>Activity</TableCell>
+                        <TableCell>Type</TableCell>
+                        <TableCell align="center">BEFORE</TableCell>
+                        <TableCell align="center">AFTER</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {validationResult.activities.map((a) => (
+                        <TableRow key={a.activityId}>
+                          <TableCell>
+                            <Typography variant="body2" fontWeight={600}>{a.activityName}</Typography>
+                            <Typography variant="caption" color="text.secondary">{a.activityId}</Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Chip label={a.activityType} size="small" variant="outlined" />
+                          </TableCell>
+                          <TableCell align="center">
+                            {a.hasBefore
+                              ? <Chip label="✓" size="small" color="success" />
+                              : <Chip label="—" size="small" variant="outlined" />}
+                          </TableCell>
+                          <TableCell align="center">
+                            {a.hasAfter
+                              ? <Chip label="✓" size="small" color="success" />
+                              : <Chip label="—" size="small" variant="outlined" />}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
+            </Box>
+          )}
+        </Paper>
 
         {error && (
           <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>
@@ -447,40 +637,61 @@ export default function PolicyManagement() {
             <Box sx={{ mt: 2 }}>
               <Grid container spacing={2}>
                 <Grid item xs={12} md={6}>
-                  <TextField
-                    label="Tenant ID"
-                    fullWidth
-                    required
-                    value={formData.tenantId}
-                    onChange={(e) =>
-                      setFormData({ ...formData, tenantId: e.target.value })
-                    }
-                    helperText="Use a RATS tenant ID (e.g., tenant_001)"
-                  />
+                  <FormControl fullWidth required>
+                    <InputLabel>Tenant</InputLabel>
+                    <Select
+                      value={formData.tenantId}
+                      label="Tenant"
+                      onChange={(e) =>
+                        setFormData({ ...formData, tenantId: e.target.value })
+                      }
+                    >
+                      {tenants.map((t) => (
+                        <MenuItem key={t.tenantId} value={t.tenantId}>
+                          {t.tenantId}{t.name ? ` — ${t.name}` : ""}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
                 </Grid>
                 <Grid item xs={12} md={6}>
-                  <TextField
-                    label="Process Key"
-                    fullWidth
-                    required
-                    value={formData.processKey}
-                    onChange={(e) =>
-                      setFormData({ ...formData, processKey: e.target.value })
-                    }
-                    helperText="e.g., eventDrivenApprovalProcess"
-                  />
+                  <FormControl fullWidth required>
+                    <InputLabel>Process Key</InputLabel>
+                    <Select
+                      value={formData.processKey}
+                      label="Process Key"
+                      onChange={(e) => {
+                        const key = e.target.value;
+                        setFormData({ ...formData, processKey: key, activityId: "" });
+                        loadActivitiesForProcess(key);
+                      }}
+                    >
+                      {allProcesses.map((p) => (
+                        <MenuItem key={p.processKey} value={p.processKey}>
+                          {p.processName || p.processKey}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
                 </Grid>
                 <Grid item xs={12} md={6}>
-                  <TextField
-                    label="Activity ID"
-                    fullWidth
-                    required
-                    value={formData.activityId}
-                    onChange={(e) =>
-                      setFormData({ ...formData, activityId: e.target.value })
-                    }
-                    helperText="BPMN activity ID where service will be injected"
-                  />
+                  <FormControl fullWidth required>
+                    <InputLabel>Activity ID{loadingActivities ? " (loading…)" : ""}</InputLabel>
+                    <Select
+                      value={formData.activityId}
+                      label={`Activity ID${loadingActivities ? " (loading…)" : ""}`}
+                      onChange={(e) =>
+                        setFormData({ ...formData, activityId: e.target.value })
+                      }
+                      disabled={loadingActivities || formActivities.length === 0}
+                    >
+                      {formActivities.map((a) => (
+                        <MenuItem key={a.activityId} value={a.activityId}>
+                          {a.activityName} ({a.activityId}) — {a.activityType}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
                 </Grid>
                 <Grid item xs={12} md={6}>
                   <TextField

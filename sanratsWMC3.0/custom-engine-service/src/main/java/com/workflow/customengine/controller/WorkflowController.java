@@ -14,6 +14,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Duration;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 
@@ -486,6 +487,65 @@ public class WorkflowController {
             return ResponseEntity.ok(Map.of("message", "Task completed successfully"));
         } catch (Exception e) {
             log.error("Failed to complete task", e);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // ─── Process + Activity discovery endpoints (used by PolicyManagement UI) ───
+
+    @GetMapping("/processes")
+    public ResponseEntity<?> listAllProcesses() {
+        log.info("Listing all active process definitions");
+        try {
+            List<Map<String, Object>> response = processDefinitionRepository.findAll()
+                .stream()
+                .filter(ProcessDefinition::isActive)
+                .map(p -> {
+                    Map<String, Object> map = new LinkedHashMap<>();
+                    map.put("processKey", p.getProcessKey());
+                    map.put("processName", p.getName());
+                    map.put("tenantId", p.getTenantId());
+                    map.put("version", p.getVersion());
+                    map.put("description", p.getDescription());
+                    return map;
+                })
+                .collect(Collectors.toList());
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to list process definitions", e);
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/processes/{processKey}/activities")
+    public ResponseEntity<?> listActivitiesForProcess(@PathVariable String processKey) {
+        log.info("Listing activities for processKey: {}", processKey);
+        try {
+            // Prefer the shared "*" definition; fall back to any active definition with this key
+            Optional<ProcessDefinition> processDef = processDefinitionRepository.findAll()
+                .stream()
+                .filter(p -> p.isActive() && processKey.equals(p.getProcessKey()))
+                .min(Comparator.comparing(p -> "*".equals(p.getTenantId()) ? 0 : 1));
+
+            if (processDef.isEmpty()) {
+                return ResponseEntity.status(404).body(
+                    Map.of("error", "Process definition '" + processKey + "' not found"));
+            }
+
+            List<Map<String, Object>> response = activityDefinitionRepository
+                .findByProcessDefinitionId(processDef.get().getId())
+                .stream()
+                .map(a -> {
+                    Map<String, Object> map = new LinkedHashMap<>();
+                    map.put("activityId", a.getActivityId());
+                    map.put("activityName", a.getActivityName());
+                    map.put("activityType", a.getActivityType().name());
+                    return map;
+                })
+                .collect(Collectors.toList());
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            log.error("Failed to list activities for processKey: {}", processKey, e);
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
