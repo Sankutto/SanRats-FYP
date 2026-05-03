@@ -151,30 +151,16 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 	}
 }
 
-// checkTenantHasCustomizations checks if tenant has any customizations configured
+// checkTenantHasCustomizations checks if tenant has any approved customizations
 func checkTenantHasCustomizations(db *gorm.DB, tenantID string) (bool, error) {
-	// First check in tenants table (primary source)
-	var tenant struct {
-		HasCustomizations bool   `gorm:"column:has_customizations"`
-		EnabledExtensions string `gorm:"column:enabled_extensions;type:jsonb"`
-	}
-
-	err := db.Table("tenants").
-		Select("has_customizations, enabled_extensions").
-		Where("tenant_id = ?", tenantID).
-		First(&tenant).Error
-
-	if err == gorm.ErrRecordNotFound {
-		// No tenant found - treat as default tenant without customizations
-		return false, nil
-	}
-
+	var count int64
+	err := db.Table("customizations").
+		Where("tenant_id = ? AND status = ?", tenantID, "Approved").
+		Count(&count).Error
 	if err != nil {
 		return false, err
 	}
-
-	// Check if tenant has customizations enabled
-	return tenant.HasCustomizations, nil
+	return count > 0, nil
 }
 
 // validateCustomizationID validates if the customization ID exists and belongs to the tenant
