@@ -17,7 +17,7 @@ COPY packages/${PACKAGE}/ packages/${PACKAGE}/
 
 # Install dependencies and build
 WORKDIR /app/packages/${PACKAGE}
-RUN npm install
+RUN npm install --legacy-peer-deps
 RUN npm run build
 
 # Serve stage
