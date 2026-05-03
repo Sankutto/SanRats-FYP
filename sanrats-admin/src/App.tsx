@@ -17,6 +17,7 @@ import {
   LineChartOutlined,
   ExperimentOutlined,
   SettingOutlined,
+  LinkOutlined,
 } from "@ant-design/icons";
 import TenantConfigPage from "./pages/TenantConfigPage";
 import TenantConfigCreatePage from "./pages/TenantConfigCreatePage";
@@ -34,6 +35,7 @@ import ValidationFlowDemo from "./pages/ValidationFlowDemo";
 import CustomizationsPage from "./pages/CustomizationsPage";
 import CustomizationCreatePage from "./pages/CustomizationCreatePage";
 import CustomizationEditPage from "./pages/CustomizationEditPage";
+import TenantCustomizationBindingPage from "./pages/TenantCustomizationBindingPage";
 import "./App.css";
 
 const { Header, Sider, Content } = Layout;
@@ -183,6 +185,13 @@ function App() {
                       onClick: () =>
                         (window.location.href = "/tenant-bindings"),
                     },
+                    {
+                      key: "customization-bindings",
+                      icon: <LinkOutlined />,
+                      label: "Customization Bindings",
+                      onClick: () =>
+                        (window.location.href = "/customization-bindings"),
+                    },
                   ],
                 },
                 {
@@ -255,6 +264,12 @@ function App() {
                 <Route
                   path="/customizations/:customizationId/edit"
                   element={<CustomizationEditPage />}
+                />
+
+                {/* Customization Bindings */}
+                <Route
+                  path="/customization-bindings"
+                  element={<TenantCustomizationBindingPage />}
                 />
 
                 {/* Policy Management */}

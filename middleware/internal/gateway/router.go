@@ -64,6 +64,10 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
 
 	log.Info("Setting up API routes...")
 
+	// Backend sync endpoint — called by SyncService on binding create/update/delete
+	cacheGroup := router.Group("/api/cache")
+	cacheGroup.POST("/refresh", HandleBindingSync(db, log))
+
 	// API routes
 	v1 := router.Group("/api/v1")
 	{
@@ -199,6 +203,9 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
 
 	// Policy approval endpoints
 	approvalHandler := NewPolicyApprovalHandler(db, log)
+
+	// Binding listing endpoint (read-only, for admin UI)
+	admin.GET("/api/v1/bindings", HandleListBindings(db, log))
 
 	// Customization management endpoints
 	customizationHandler := NewCustomizationHandler(db, log)

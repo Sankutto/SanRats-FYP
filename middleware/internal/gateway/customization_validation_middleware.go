@@ -12,6 +12,7 @@ import (
 // CustomizationValidationMiddleware validates if customization ID is required and valid for the tenant
 func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.HandlerFunc {
 	rejectionLogger := NewRejectionLogger(logger)
+	validator := NewCustomizationValidator(db, logger)
 
 	return func(c *gin.Context) {
 		tenantID := c.GetString("tenant_id")
@@ -101,42 +102,9 @@ func CustomizationValidationMiddleware(db *gorm.DB, logger *zap.Logger) gin.Hand
 		}
 
 		// Scenario 3: Tenant has customizations AND customization ID provided - validate it
-		isValid, err := validateCustomizationID(db, tenantID, customizationID)
-		if err != nil {
-			logger.Error("Failed to validate customization ID",
-				zap.Error(err),
-				zap.String("tenant_id", tenantID),
-				zap.String("customization_id", customizationID),
-			)
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"error": "Failed to validate customization",
-				"code":  "CUSTOMIZATION_VALIDATION_ERROR",
-			})
-			c.Abort()
-			return
-		}
-
-		if !isValid {
-			rejectionLogger.LogValidationRejection(
-				c,
-				"INVALID_CUSTOMIZATION_ID",
-				http.StatusUnauthorized,
-				"Invalid customization ID for tenant",
-				"customization_ownership",
-				map[string]interface{}{
-					"customization_exists": false,
-					"validation_failed":    true,
-				},
-			)
-			c.JSON(http.StatusUnauthorized, gin.H{
-				"error": "Invalid customization ID for this tenant",
-				"code":  "INVALID_CUSTOMIZATION_ID",
-				"details": gin.H{
-					"tenant_id":        tenantID,
-					"customization_id": customizationID,
-				},
-			})
-			c.Abort()
+		// Checks customization_version_bindings for active, non-expired binding.
+		// ValidateCustomizationAccess writes the error response and aborts on failure.
+		if err := validator.ValidateCustomizationAccess(c, tenantID, customizationID); err != nil {
 			return
 		}
 
@@ -160,21 +128,6 @@ func checkTenantHasCustomizations(db *gorm.DB, tenantID string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return count > 0, nil
-}
-
-// validateCustomizationID validates if the customization ID exists and belongs to the tenant
-func validateCustomizationID(db *gorm.DB, tenantID, customizationID string) (bool, error) {
-	// Check in customizations table
-	var count int64
-	err := db.Table("customizations").
-		Where("tenant_id = ? AND customization_id = ? AND status = ?", tenantID, customizationID, "Approved").
-		Count(&count).Error
-
-	if err != nil {
-		return false, err
-	}
-
 	return count > 0, nil
 }
 
