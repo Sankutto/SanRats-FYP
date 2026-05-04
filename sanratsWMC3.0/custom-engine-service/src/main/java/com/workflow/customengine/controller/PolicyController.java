@@ -2,7 +2,12 @@ package com.workflow.customengine.controller;
 
 import com.workflow.customengine.model.InjectionPolicy;
 import com.workflow.customengine.model.PolicyAuditLog;
+import com.workflow.customengine.model.ActivityDefinition;
+import com.workflow.customengine.model.ProcessDefinition;
 import com.workflow.customengine.repository.InjectionPolicyRepository;
+import com.workflow.customengine.repository.ActivityDefinitionRepository;
+import com.workflow.customengine.repository.ProcessDefinitionRepository;
+import com.workflow.customengine.repository.ServiceRegistryRepository;
 import com.workflow.customengine.service.InjectionPolicyService;
 import com.workflow.customengine.service.PolicyAuditService;
 import com.workflow.customengine.service.PolicyGovernanceService;
@@ -13,9 +18,14 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.time.Instant;
 import java.util.stream.Collectors;
 
@@ -32,6 +42,9 @@ public class PolicyController {
     private final PolicyAuditService policyAuditService;
     private final PolicyVersioningService policyVersioningService;
     private final PolicyGovernanceService policyGovernanceService;
+    private final ActivityDefinitionRepository activityDefinitionRepository;
+    private final ProcessDefinitionRepository processDefinitionRepository;
+    private final ServiceRegistryRepository serviceRegistryRepository;
     
     @GetMapping
     public List<InjectionPolicy> getAllPolicies(
@@ -259,8 +272,133 @@ public class PolicyController {
             .orElse(ResponseEntity.notFound().build());
     }
 
-    @GetMapping("/audit-logs")
-    public ResponseEntity<List<PolicyAuditLog>> getAuditLogs(
+    // ─── Validation endpoint ───────────────────────────────────────────────────
+
+    @GetMapping("/validate")
+    public ResponseEntity<?> validateTenantPolicies(
+            HttpServletRequest request,
+            @RequestParam String tenantId,
+            @RequestParam String processKey) {
+
+        requireAdminRole(request);
+        ensureCanAccessTenantPolicy(request, tenantId);
+
+        // Find process definition — prefer shared "*", fall back to any active match
+        Optional<ProcessDefinition> processDef = processDefinitionRepository.findAll()
+            .stream()
+            .filter(p -> p.isActive() && processKey.equals(p.getProcessKey()))
+            .min(Comparator.comparing(p -> "*".equals(p.getTenantId()) ? 0 : 1));
+
+        if (processDef.isEmpty()) {
+            Map<String, Object> notFound = new LinkedHashMap<>();
+            notFound.put("tenantId", tenantId);
+            notFound.put("processKey", processKey);
+            notFound.put("valid", false);
+            notFound.put("errors", List.of("Process definition '" + processKey + "' not found. Deploy the BPMN first."));
+            notFound.put("warnings", List.of());
+            notFound.put("activities", List.of());
+            notFound.put("policies", List.of());
+            return ResponseEntity.ok(notFound);
+        }
+
+        List<ActivityDefinition> activityDefs = activityDefinitionRepository
+            .findByProcessDefinitionId(processDef.get().getId());
+
+        Set<String> activityIdSet = activityDefs.stream()
+            .map(ActivityDefinition::getActivityId)
+            .collect(Collectors.toSet());
+
+        Set<ActivityDefinition.ActivityType> injectableTypes = Set.of(
+            ActivityDefinition.ActivityType.SERVICE_TASK,
+            ActivityDefinition.ActivityType.USER_TASK,
+            ActivityDefinition.ActivityType.RECEIVE_TASK
+        );
+
+        List<InjectionPolicy> policies = policyRepository
+            .findByTenantIdAndProcessKeyAndActiveTrue(tenantId, processKey);
+
+        List<String> errors = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
+        Map<String, Boolean> hasBefore = new HashMap<>();
+        Map<String, Boolean> hasAfter = new HashMap<>();
+
+        List<Map<String, Object>> policyDetails = policies.stream().map(policy -> {
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("id", policy.getId());
+            detail.put("activityId", policy.getActivityId());
+            detail.put("injectionPoint", policy.getInjectionPoint().name());
+            detail.put("serviceKey", policy.getServiceKey());
+            detail.put("serviceName", policy.getServiceName());
+            detail.put("failureMode", policy.getFailureMode() != null ? policy.getFailureMode().name() : "CONTINUE");
+            detail.put("priority", policy.getPriority());
+
+            boolean activityExists = activityIdSet.contains(policy.getActivityId());
+            boolean serviceExists = serviceRegistryRepository
+                .findByServiceKeyAndActiveTrue(policy.getServiceKey()).isPresent();
+
+            detail.put("activityExists", activityExists);
+            detail.put("serviceExists", serviceExists);
+
+            String severity;
+            if (!activityExists) {
+                severity = "WARNING";
+                warnings.add("Policy '" + policy.getServiceKey() + "' targets activity '"
+                    + policy.getActivityId() + "' which does not exist in '" + processKey + "'. This policy will never fire.");
+            } else if (!serviceExists) {
+                if (policy.getFailureMode() == InjectionPolicy.FailureMode.FAIL_ACTIVITY) {
+                    severity = "ERROR";
+                    errors.add("Policy on activity '" + policy.getActivityId() + "' uses service '"
+                        + policy.getServiceKey() + "' which is not in the service registry. "
+                        + "FAIL_ACTIVITY mode will crash the workflow when this activity runs.");
+                } else {
+                    severity = "WARNING";
+                    warnings.add("Policy on activity '" + policy.getActivityId() + "' uses service '"
+                        + policy.getServiceKey() + "' which is not in the service registry. "
+                        + "CONTINUE mode will skip it silently.");
+                }
+            } else {
+                severity = "OK";
+                // Track coverage for injectable activities
+                if (activityDefs.stream().anyMatch(a ->
+                        a.getActivityId().equals(policy.getActivityId())
+                        && injectableTypes.contains(a.getActivityType()))) {
+                    if (policy.getInjectionPoint() == InjectionPolicy.InjectionPoint.BEFORE) {
+                        hasBefore.put(policy.getActivityId(), true);
+                    } else if (policy.getInjectionPoint() == InjectionPolicy.InjectionPoint.AFTER) {
+                        hasAfter.put(policy.getActivityId(), true);
+                    }
+                }
+            }
+            detail.put("severity", severity);
+            return detail;
+        }).collect(Collectors.toList());
+
+        List<Map<String, Object>> activityCoverage = activityDefs.stream()
+            .filter(a -> injectableTypes.contains(a.getActivityType()))
+            .map(a -> {
+                Map<String, Object> coverage = new LinkedHashMap<>();
+                coverage.put("activityId", a.getActivityId());
+                coverage.put("activityName", a.getActivityName());
+                coverage.put("activityType", a.getActivityType().name());
+                coverage.put("hasBefore", hasBefore.getOrDefault(a.getActivityId(), false));
+                coverage.put("hasAfter", hasAfter.getOrDefault(a.getActivityId(), false));
+                return coverage;
+            })
+            .collect(Collectors.toList());
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("tenantId", tenantId);
+        response.put("processKey", processKey);
+        response.put("processName", processDef.get().getName());
+        response.put("valid", errors.isEmpty());
+        response.put("activities", activityCoverage);
+        response.put("policies", policyDetails);
+        response.put("errors", errors);
+        response.put("warnings", warnings);
+        return ResponseEntity.ok(response);
+    }
+
+    @GetMapping("/audit-logs")    public ResponseEntity<List<PolicyAuditLog>> getAuditLogs(
             HttpServletRequest request,
             @RequestParam(required = false) String tenantId,
             @RequestParam(required = false) String policyId,

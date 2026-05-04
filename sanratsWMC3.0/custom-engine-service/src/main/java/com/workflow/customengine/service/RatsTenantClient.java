@@ -23,18 +23,27 @@ public class RatsTenantClient {
     @Value("${rats.middleware.base-url}")
     private String ratsBaseUrl;
 
+    @Value("${rats.auth.base-url}")
+    private String ratsAuthBaseUrl;
+
+    @SuppressWarnings("unchecked")
     public List<Map<String, Object>> listTenants() {
-        String url = ratsBaseUrl + "/admin/tenants";
+        // Call tabepm-service directly — returns ApiResponse<List<TenantDTO>>
+        String url = ratsAuthBaseUrl + "/api/v1/tenants?activeOnly=true";
         try {
-            ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange(
+            ResponseEntity<Map<String, Object>> response = restTemplate.exchange(
                 url,
                 HttpMethod.GET,
                 null,
                 new ParameterizedTypeReference<>() {}
             );
-            return response.getBody();
+            Map<String, Object> body = response.getBody();
+            if (body == null || body.get("data") == null) {
+                return List.of();
+            }
+            return (List<Map<String, Object>>) body.get("data");
         } catch (RestClientException e) {
-            log.error("Failed to list tenants from RATS: {}", e.getMessage(), e);
+            log.error("Failed to list tenants from tabepm-service: {}", e.getMessage(), e);
             throw e;
         }
     }

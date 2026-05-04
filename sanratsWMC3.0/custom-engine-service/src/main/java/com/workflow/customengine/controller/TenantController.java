@@ -82,16 +82,16 @@ public class TenantController {
         }
     }
     
-    private Map<String, Object> toResponse(Map<String, Object> ratsTenant) {
+    private Map<String, Object> toResponse(Map<String, Object> t) {
         Map<String, Object> response = new HashMap<>();
-        Object status = ratsTenant.get("status");
-        response.put("id", ratsTenant.get("id"));
-        response.put("tenantId", ratsTenant.get("tenant_id"));
-        response.put("name", ratsTenant.get("tenant_name"));
-        response.put("tier", ratsTenant.get("tier"));
-        response.put("active", status != null && "active".equalsIgnoreCase(status.toString()));
-        response.put("createdAt", ratsTenant.get("created_at"));
-        response.put("updatedAt", ratsTenant.get("updated_at"));
+        // tabepm-service returns camelCase TenantDTO fields
+        response.put("tenantId",  t.get("tenantId"));
+        response.put("name",      t.get("tenantName"));
+        response.put("tier",      t.get("planTier"));
+        response.put("industry",  t.get("industry"));
+        response.put("active",    "ACTIVE".equalsIgnoreCase(String.valueOf(t.get("status"))));
+        response.put("createdAt", t.get("createdAt"));
+        response.put("updatedAt", t.get("updatedAt"));
         return response;
     }
 }

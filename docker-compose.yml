@@ -5,7 +5,7 @@ services:
   # ============================================================================
   # INFRASTRUCTURE LAYER
   # ============================================================================
-  
+
   # PostgreSQL Database
   postgres:
     image: postgres:16-alpine
@@ -71,7 +71,15 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8085/actuator/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8085/actuator/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -104,7 +112,15 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8081/actuator/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8081/actuator/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -137,7 +153,15 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8082/actuator/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8082/actuator/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -170,7 +194,15 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8083/actuator/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8083/actuator/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -180,8 +212,7 @@ services:
   payroll-service:
     build:
       context: ./sanratsbe
-      dockerfile: Dockerfile
-      target: payroll
+      dockerfile: payroll-service/Dockerfile
     container_name: sanrats-payroll
     ports:
       - "8084:8084"
@@ -203,7 +234,13 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8084/actuator/health"]
+      test:
+        [
+          "CMD",
+          "curl",
+          "-f",
+          "http://localhost:8084/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -236,7 +273,15 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8091/actuator/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8091/actuator/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -269,7 +314,15 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8092/actuator/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8092/actuator/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -302,7 +355,15 @@ services:
       - sanrats-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8093/actuator/health"]
+      test:
+        [
+          "CMD",
+          "wget",
+          "--no-verbose",
+          "--tries=1",
+          "--spider",
+          "http://localhost:8093/actuator/health",
+        ]
       interval: 10s
       timeout: 10s
       retries: 5
@@ -477,8 +538,224 @@ services:
       - sanrats-network
     restart: unless-stopped
 
+  # ============================================================================
+  # WORKFLOW / WMC SERVICES (merged from sanratsWMC3.0)
+  # ============================================================================
+  wmc-postgres:
+    image: postgres:15-alpine
+    container_name: wmc-workflow-postgres
+    environment:
+      POSTGRES_DB: workflow_db
+      POSTGRES_USER: workflow_user
+      POSTGRES_PASSWORD: workflow123
+    ports:
+      - "5433:5432"
+    volumes:
+      - wmc_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U workflow_user"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - workflow-network
+
+  wmc-custom-engine:
+    build:
+      context: ./sanratsWMC3.0/custom-engine-service
+      dockerfile: Dockerfile
+    container_name: wmc-custom-engine
+    depends_on:
+      wmc-postgres:
+        condition: service_healthy
+      wmc-rabbitmq:
+        condition: service_healthy
+    environment:
+      DB_HOST: wmc-postgres
+      DB_NAME: workflow_db
+      DB_USER: workflow_user
+      DB_PASSWORD: workflow123
+      RABBITMQ_HOST: wmc-rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: admin
+      RABBITMQ_PASSWORD: admin
+      JWT_SECRET: your-super-secret-jwt-key-change-in-production-min-256-bits
+      RATS_MIDDLEWARE_BASE_URL: http://host.docker.internal:8080
+      RATS_AUTH_BASE_URL: http://host.docker.internal:8085
+    ports:
+      - "8181:8081"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-verbose --tries=1 --spider http://localhost:8081/actuator/health || exit 1",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - workflow-network
+
+  wmc-rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: wmc-workflow-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - wmc_rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-validation:
+    build:
+      context: ./sanratsWMC3.0/validation-service
+      dockerfile: Dockerfile
+    container_name: wmc-validation
+    environment:
+      PORT: 3001
+      RABBITMQ_URL: amqp://admin:admin@wmc-rabbitmq:5672
+      ENGINE_SERVICE_URL: http://wmc-custom-engine:8081
+    ports:
+      - "3001:3001"
+    depends_on:
+      wmc-rabbitmq:
+        condition: service_healthy
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-notification:
+    build:
+      context: ./sanratsWMC3.0/notification-service
+      dockerfile: Dockerfile
+    container_name: wmc-notification
+    environment:
+      PORT: 3002
+      RABBITMQ_URL: amqp://admin:admin@wmc-rabbitmq:5672
+      ENGINE_SERVICE_URL: http://wmc-custom-engine:8081
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: 587
+      SMTP_USER: your-email@gmail.com
+      SMTP_PASSWORD: your-app-password
+      EMAIL_FROM: noreply@workflow-platform.com
+    ports:
+      - "3002:3002"
+    depends_on:
+      wmc-rabbitmq:
+        condition: service_healthy
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-frontend:
+    build:
+      context: ./sanratsWMC3.0/frontend-ui
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:3006
+        VITE_RATS_AUTH_BASE_URL: http://localhost:8085
+    container_name: wmc-frontend
+    environment:
+      - VITE_API_BASE_URL=http://localhost:3006
+      - VITE_RATS_AUTH_BASE_URL=http://localhost:8085
+    ports:
+      - "3006:80"
+    depends_on:
+      - wmc-custom-engine
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-fraud-check:
+    build:
+      context: ./sanratsWMC3.0/fraud-check-service
+      dockerfile: Dockerfile
+    container_name: wmc-fraud-check
+    environment:
+      PORT: 3003
+    ports:
+      - "3003:3003"
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-risk-assessment:
+    build:
+      context: ./sanratsWMC3.0/risk-assessment-service
+      dockerfile: Dockerfile
+    container_name: wmc-risk-assessment
+    environment:
+      PORT: 3004
+    ports:
+      - "3004:3004"
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-compliance:
+    build:
+      context: ./sanratsWMC3.0/compliance-check-service
+      dockerfile: Dockerfile
+    container_name: wmc-compliance
+    environment:
+      PORT: 3005
+    ports:
+      - "3005:3005"
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-prometheus:
+    image: prom/prometheus:v2.53.2
+    container_name: wmc-prometheus
+    volumes:
+      - ./sanratsWMC3.0/docker/monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - wmc_prometheus_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    ports:
+      - "9090:9090"
+    depends_on:
+      - wmc-custom-engine
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
+  wmc-grafana:
+    image: grafana/grafana:11.1.4
+    container_name: wmc-grafana
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - ./sanratsWMC3.0/docker/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./sanratsWMC3.0/docker/monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - wmc_grafana_data:/var/lib/grafana
+    ports:
+      - "3010:3000"
+    depends_on:
+      - wmc-prometheus
+    networks:
+      - workflow-network
+    restart: unless-stopped
+
 networks:
   sanrats-network:
+    driver: bridge
+  workflow-network:
     driver: bridge
 
 volumes:
@@ -487,3 +764,11 @@ volumes:
   go_modules_cache:
   admin_node_modules:
   middleware_logs:
+  wmc_postgres_data:
+    driver: local
+  wmc_rabbitmq_data:
+    driver: local
+  wmc_prometheus_data:
+    driver: local
+  wmc_grafana_data:
+    driver: local

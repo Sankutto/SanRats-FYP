@@ -124,4 +124,29 @@ export const policyService = {
     const response = await api.get(`/api/injections?${params.toString()}`);
     return response.data;
   },
+
+  // ===== Tenant / Process / Activity discovery =====
+  async getTenants() {
+    const response = await api.get("/tenants");
+    return response.data;
+  },
+
+  async getAllProcesses() {
+    const response = await api.get("/api/processes");
+    return response.data;
+  },
+
+  async getProcessActivities(processKey) {
+    const response = await api.get(
+      `/api/processes/${encodeURIComponent(processKey)}/activities`
+    );
+    return response.data;
+  },
+
+  async validatePolicies(tenantId, processKey) {
+    const response = await api.get(
+      `/api/policies/validate?tenantId=${encodeURIComponent(tenantId)}&processKey=${encodeURIComponent(processKey)}`
+    );
+    return response.data;
+  },
 };
