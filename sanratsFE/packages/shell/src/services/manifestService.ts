@@ -16,8 +16,17 @@ import { delay } from './mockData';
 import { dbCache } from '../utils/indexedDBCache';
 import { performanceMonitor } from '../utils/performanceMonitoring';
 
-const MANIFEST_VERSION = '1.0.0'; // Increment to invalidate all caches
-const CACHE_TTL = 3600000; // 1 hour
+const MANIFEST_VERSION = '1.1.0'; // Increment to invalidate all caches
+const CACHE_TTL = 5000; // 5 seconds — short TTL so admin-portal toggles reflect quickly during demos
+
+// Middleware base URL: where binding-registry data lives. The shell asks the
+// middleware which customizations are currently *active* for a tenant and
+// filters its widget set accordingly. This is what makes admin-UI toggles
+// drive the live shell.
+const MIDDLEWARE_BASE_URL =
+  (typeof window !== 'undefined' &&
+    (window as unknown as { __MIDDLEWARE_URL__?: string }).__MIDDLEWARE_URL__) ||
+  'http://localhost:8080';
 
 /**
  * Mock Tenant Manifests
@@ -248,17 +257,100 @@ const MOCK_MANIFESTS: Record<TenantId, TenantManifest> = {
 };
 
 /**
- * Fetches manifest from network (without cache)
+ * Fetch the set of customization IDs that are currently active for the
+ * given tenant according to the binding registry. Returns null if the
+ * registry is unreachable so the caller can fall back to the full
+ * (unfiltered) manifest rather than show a blank UI.
+ */
+async function fetchActiveCustomizationIds(tenantId: TenantId): Promise<Set<string> | null> {
+  try {
+    const url = `${MIDDLEWARE_BASE_URL}/admin/api/v1/bindings?tenant_id=${encodeURIComponent(tenantId)}`;
+    const res = await fetch(url, { headers: { Accept: 'application/json' } });
+    if (!res.ok) {
+      console.warn(`[Manifest Service] Bindings fetch returned ${res.status} for ${tenantId}`);
+      return null;
+    }
+    const bindings = (await res.json()) as Array<{
+      customization_id: string;
+      is_active: boolean;
+    }>;
+    const active = new Set(
+      bindings.filter((b) => b.is_active).map((b) => b.customization_id),
+    );
+    return active;
+  } catch (err) {
+    console.warn(`[Manifest Service] Bindings fetch failed for ${tenantId}:`, err);
+    return null;
+  }
+}
+
+/**
+ * Apply binding-registry filter to a manifest: drop any widget whose
+ * customizationId is not in the active set. Remotes that no longer back
+ * any widget are also pruned so the shell does not preload them.
+ */
+function filterManifestByActiveBindings(
+  manifest: TenantManifest,
+  active: Set<string>,
+): TenantManifest {
+  const filteredPages: TenantManifest['layout']['pages'] = {} as TenantManifest['layout']['pages'];
+
+  for (const [pageId, page] of Object.entries(manifest.layout.pages)) {
+    const filteredSlots: typeof page.slots = {};
+    for (const [slotId, widgets] of Object.entries(page.slots)) {
+      const kept = widgets.filter((w) =>
+        w.customizationId ? active.has(w.customizationId) : true,
+      );
+      if (kept.length > 0) {
+        filteredSlots[slotId] = kept;
+      }
+    }
+    filteredPages[pageId as keyof typeof manifest.layout.pages] = { slots: filteredSlots };
+  }
+
+  // Compute the set of remote IDs still in use after filtering.
+  const usedRemoteIds = new Set<string>();
+  for (const page of Object.values(filteredPages)) {
+    for (const widgets of Object.values(page.slots)) {
+      for (const w of widgets) usedRemoteIds.add(w.remoteId);
+    }
+  }
+  const filteredRemotes = manifest.remotes.filter((r) => usedRemoteIds.has(r.id));
+
+  return {
+    ...manifest,
+    remotes: filteredRemotes,
+    layout: { pages: filteredPages },
+  };
+}
+
+/**
+ * Fetches manifest from network. Starts from the local widget catalogue
+ * (representing all customizations the platform offers a tenant) and
+ * filters it down to only the customizations whose bindings are
+ * currently active in the middleware registry. This is what makes the
+ * admin portal's enable/disable toggles drive what the shell renders.
  */
 async function fetchManifestFromNetwork(tenantId: TenantId): Promise<TenantManifest> {
-  // Always use local manifests - they represent what the binding table would serve.
-  // In production, this would fetch from the middleware manifest endpoint.
   await delay(50);
-  const manifest = MOCK_MANIFESTS[tenantId];
-  if (!manifest) {
+  const baseManifest = MOCK_MANIFESTS[tenantId];
+  if (!baseManifest) {
     throw new Error(`Manifest not found for tenant: ${tenantId}`);
   }
-  return manifest;
+
+  const active = await fetchActiveCustomizationIds(tenantId);
+  if (!active) {
+    // Registry unreachable — render the full manifest so the demo still works.
+    console.log('[Manifest Service] Falling back to full manifest (registry unreachable)');
+    return baseManifest;
+  }
+
+  const filtered = filterManifestByActiveBindings(baseManifest, active);
+  console.log(
+    `[Manifest Service] Filtered manifest for ${tenantId}: ` +
+      `${filtered.remotes.length}/${baseManifest.remotes.length} remotes active`,
+  );
+  return filtered;
 }
 
 /**
