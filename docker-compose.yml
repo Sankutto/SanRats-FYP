@@ -180,18 +180,17 @@ services:
   payroll-service:
     build:
       context: ./sanratsbe
-      dockerfile: Dockerfile
-      target: payroll
+      dockerfile: payroll-service/Dockerfile
     container_name: sanrats-payroll
     ports:
       - "8084:8084"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/sanratsdb
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: root
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: 6379
-      TABEPM_SERVICE_URL: http://tabepm-service:8085
+      DATABASE_HOST: postgres
+      DATABASE_PORT: 5432
+      DATABASE_NAME: sanratsdb
+      DATABASE_USER: postgres
+      DATABASE_PASSWORD: root
+      TABEPM_URL: http://tabepm-service:8085
     depends_on:
       postgres:
         condition: service_started

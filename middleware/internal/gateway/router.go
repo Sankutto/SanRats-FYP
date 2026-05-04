@@ -4,6 +4,7 @@ import (
 	"sanrats-middleware/internal/config"
 	"sanrats-middleware/internal/models"
 	"sanrats-middleware/internal/policy"
+	"sanrats-middleware/internal/tabepm"
 	"sanrats-middleware/pkg/cache"
 	"sanrats-middleware/pkg/logger"
 	"sanrats-middleware/pkg/opa"
@@ -113,7 +114,9 @@ func SetupRouter(cfg *config.Config, db *gorm.DB, redis *cache.RedisClient) *gin
 	})
 
 	// Tenant configuration endpoints
-	tenantHandler := NewTenantConfigHandler(db, logger.GetLogger())
+	log.Info("Initializing TABEPM client", zap.String("base_url", cfg.Tabepm.BaseURL), zap.Int("timeout_s", cfg.Tabepm.Timeout))
+	tabepmClient := tabepm.NewClient(cfg.Tabepm.BaseURL, cfg.Tabepm.Timeout, logger.GetLogger())
+	tenantHandler := NewTenantConfigHandler(db, logger.GetLogger(), tabepmClient)
 
 	admin.GET("/tenants", tenantHandler.ListTenantConfigs)
 	admin.POST("/tenants", tenantHandler.CreateTenantConfig)

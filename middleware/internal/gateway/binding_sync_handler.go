@@ -97,13 +97,14 @@ func handleBindingCreate(db *gorm.DB, dto BindingSyncDTO) error {
 
 	now := time.Now()
 	binding := models.CustomizationVersionBinding{
-		TenantID:        dto.TenantID,
-		CustomizationID: dto.CustomizationID,
-		ExpectedVersion: "1.0.0",
-		BindingSource:   source,
-		Confidence:      1.0,
-		IsActive:        true,
-		LastVerified:    now,
+		TenantID:         dto.TenantID,
+		CustomizationID:  dto.CustomizationID,
+		ExpectedVersion:  "1.0.0",
+		BindingSource:    source,
+		Confidence:       1.0,
+		IsActive:         true,
+		LastVerified:     now,
+		VerificationData: "{}",
 	}
 	// Include deleted_at=NULL so a previously soft-deleted row is fully restored
 	return db.Clauses(clause.OnConflict{

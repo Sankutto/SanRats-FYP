@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"sanrats-middleware/internal/models"
+	"sanrats-middleware/internal/tabepm"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -14,14 +15,16 @@ import (
 )
 
 type TenantConfigHandler struct {
-	db     *gorm.DB
-	logger *zap.Logger
+	db           *gorm.DB
+	logger       *zap.Logger
+	tabepmClient *tabepm.Client
 }
 
-func NewTenantConfigHandler(db *gorm.DB, logger *zap.Logger) *TenantConfigHandler {
+func NewTenantConfigHandler(db *gorm.DB, logger *zap.Logger, tabepmClient *tabepm.Client) *TenantConfigHandler {
 	return &TenantConfigHandler{
-		db:     db,
-		logger: logger,
+		db:           db,
+		logger:       logger,
+		tabepmClient: tabepmClient,
 	}
 }
 
@@ -116,6 +119,27 @@ func (h *TenantConfigHandler) CreateTenantConfig(c *gin.Context) {
 			"message": "Failed to create tenant configuration",
 		})
 		return
+	}
+
+	// Mirror tenant into TABEPM so the binding registry's foreign-key
+	// constraints don't reject downstream customization bindings.
+	// Best-effort: log a warning but don't fail the request if TABEPM is
+	// unreachable (the tenant_configs row is the local source of truth and
+	// can be reconciled later).
+	if h.tabepmClient != nil {
+		mirrorReq := tabepm.CreateTenantRequest{
+			TenantID:   req.TenantID,
+			TenantName: req.TenantName,
+			PlanTier:   req.Tier,
+		}
+		if err := h.tabepmClient.CreateTenant(c.Request.Context(), mirrorReq, userEmail); err != nil {
+			h.logger.Warn("Failed to mirror tenant into TABEPM (continuing)",
+				zap.String("tenant_id", req.TenantID),
+				zap.Error(err))
+		} else {
+			h.logger.Info("Mirrored tenant into TABEPM",
+				zap.String("tenant_id", req.TenantID))
+		}
 	}
 
 	c.JSON(http.StatusCreated, config)

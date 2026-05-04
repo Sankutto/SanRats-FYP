@@ -12,9 +12,15 @@ type Config struct {
 	Database      DatabaseConfig
 	Redis         RedisConfig
 	Backend       BackendConfig
+	Tabepm        TabepmConfig
 	Auth          AuthConfig
 	Observability ObservabilityConfig
 	Extension     ExtensionConfig
+}
+
+type TabepmConfig struct {
+	BaseURL string `mapstructure:"base_url"`
+	Timeout int    `mapstructure:"timeout"`
 }
 
 type ServerConfig struct {
@@ -88,6 +94,7 @@ func LoadConfig() (*Config, error) {
 	viper.BindEnv("redis.host", "REDIS_HOST")
 	viper.BindEnv("redis.port", "REDIS_PORT")
 	viper.BindEnv("backend.base_url", "BACKEND_BASE_URL")
+	viper.BindEnv("tabepm.base_url", "TABEPM_SERVICE_URL")
 
 	// Check for CONFIG_FILE environment variable
 	configFile := viper.GetString("CONFIG_FILE")
@@ -137,6 +144,9 @@ func setDefaults() {
 
 	viper.SetDefault("backend.timeout", 10)
 	viper.SetDefault("backend.max_retries", 3)
+
+	viper.SetDefault("tabepm.base_url", "http://tabepm-service:8085")
+	viper.SetDefault("tabepm.timeout", 5)
 
 	viper.SetDefault("auth.jwt_secret", "change-me-in-production")
 	viper.SetDefault("auth.jwt_expiry", 3600)
